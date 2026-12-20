@@ -56,8 +56,7 @@ function todoRow(item, list = false) {
   row.dataset.todoId = item.id;
   const check = el("button", `todo-check${item.completed ? " checked" : ""}`, item.completed ? "✓" : "");
   check.type = "button";
-  check.setAttribute("aria-label", `${item.completed ? "Mark incomplete" : "Choose to complete"} ${item.title}`);
-  if (!item.completed) check.setAttribute("aria-expanded", "false");
+  check.setAttribute("aria-label", `${item.completed ? "Mark incomplete" : "Mark complete"} ${item.title}`);
   const content = el("button", "item-content todo-content");
   content.type = "button";
   content.append(el("strong", "", item.title));
@@ -70,47 +69,21 @@ function todoRow(item, list = false) {
   content.addEventListener("click", () => editItem(item));
   row.append(check, content);
 
-  if (item.completed) {
-    check.addEventListener("click", async (event) => {
-      check.disabled = true;
-      try {
-        await save({ ...item, completed: false });
-        if (event.detail === 0) todoRestoreFocus(item.id);
-      } catch (error) {
-        check.disabled = false;
-        showNotice(error.message);
-        if (event.detail === 0) check.focus();
-      }
-    });
-  } else {
-    const confirmButton = el("button", "todo-confirm", "Complete");
-    confirmButton.type = "button";
-    confirmButton.hidden = true;
-    confirmButton.setAttribute("aria-label", `Confirm completion of ${item.title}`);
-    check.addEventListener("click", (event) => {
-      confirmButton.hidden = !confirmButton.hidden;
-      check.setAttribute("aria-expanded", String(!confirmButton.hidden));
-      if (!confirmButton.hidden && event.detail === 0) confirmButton.focus();
-    });
-    confirmButton.addEventListener("click", async (event) => {
-      const rect = confirmButton.getBoundingClientRect();
-      const x = event.detail && Number.isFinite(event.clientX) ? event.clientX : rect.left + rect.width / 2;
-      const y = event.detail && Number.isFinite(event.clientY) ? event.clientY : rect.top + rect.height / 2;
-      check.disabled = true;
-      confirmButton.disabled = true;
-      try {
-        const saved = await save({ ...item, completed: true });
-        if (saved?.completed) todoConfetti(x, y);
-        if (event.detail === 0) todoRestoreFocus(item.id);
-      } catch (error) {
-        check.disabled = false;
-        confirmButton.disabled = false;
-        showNotice(error.message);
-        if (event.detail === 0) confirmButton.focus();
-      }
-    });
-    row.append(confirmButton);
-  }
+  check.addEventListener("click", async (event) => {
+    const rect = check.getBoundingClientRect();
+    const x = event.detail && Number.isFinite(event.clientX) ? event.clientX : rect.left + rect.width / 2;
+    const y = event.detail && Number.isFinite(event.clientY) ? event.clientY : rect.top + rect.height / 2;
+    check.disabled = true;
+    try {
+      const saved = await save({ ...item, completed: !item.completed });
+      if (!item.completed && saved?.completed) todoConfetti(x, y);
+      if (event.detail === 0) todoRestoreFocus(item.id);
+    } catch (error) {
+      check.disabled = false;
+      showNotice(error.message);
+      if (event.detail === 0) check.focus();
+    }
+  });
   return row;
 }
 

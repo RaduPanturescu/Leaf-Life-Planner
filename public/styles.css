@@ -46,13 +46,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .brand {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 21px;
-  font-weight: 750;
-  letter-spacing: -.07em;
-  color: #171b1c;
+  gap: 6px;
+  color: #78818d;
 }
-.brand-icon { color: #3263d6; font-size: 28px; line-height: 1; }
+.brand-icon { display: block; width: 28px; height: 28px; flex: none; object-fit: contain; }
+.brand-wordmark { font-size: 23px; font-weight: 650; letter-spacing: -.055em; line-height: 1; }
 .nav-label {
   margin: 38px 11px 10px;
   color: #9da4a5;
@@ -297,6 +295,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .side-card { padding: 0 0 0 24px; }
 .side-heading h3 { margin: 0; font-size: 21px; font-weight: 700; letter-spacing: -.035em; }
 .day-subtitle { margin: 6px 0 23px; font-size: 12px; }
+.day-section + .day-section { margin-top: 8px; padding-top: 11px; border-top: 1px solid #eceeef; }
+.day-section-title { margin: 0; padding: 7px 0 0; color: #788284; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.day-section-empty { margin: 0; padding: 8px 0 12px; color: #929a9c; font-size: 11px; }
 .day-entry, .list-entry { display: flex; align-items: flex-start; gap: 10px; padding: 15px 0; border-top: 1px solid #eff1f1; }
 .check {
   position: relative;
@@ -404,7 +405,7 @@ textarea { resize: vertical; }
 .auth-switch { display: block; margin: 20px auto; color: #3561b5; }
 .auth-aside { display: grid; place-items: center; margin: 14px; background: #edf1f8; }
 .auth-art { color: #253f6b; }
-.auth-art span { color: #7294d0; font-size: 54px; }
+.auth-art .brand-icon { width: 64px; height: 64px; }
 .auth-art p { font-size: 40px; font-weight: 700; letter-spacing: -.05em; line-height: 1.1; }
 .auth-art small { color: #8193ad; font-size: 10px; font-weight: 700; letter-spacing: .1em; }
 

@@ -2,7 +2,7 @@
 
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { budgetCents, budgetItemCents, budgetMonthKey, budgetTransactions, budgetTotals } = require("../public/budget.js");
+const { budgetCents, budgetItemCents, budgetMonthKey, budgetTransactions, budgetTotals, budgetNet } = require("../public/budget.js");
 
 test("amounts are exact euro cents with strict limits", () => {
   for (const [value, expected] of [["0", 0], ["1.2", 120], ["12.05", 1205], ["1000000000", 100000000000]]) {
@@ -33,5 +33,7 @@ test("monthly totals include compatible legacy transactions but not cards or oth
   ];
   assert.equal(budgetTransactions(items).length, 4);
   assert.deepEqual(budgetTotals(items, "2026-12"), { income: 2000, expense: 475, categories: { other: 325, food: 150 } });
+  assert.equal(budgetNet(budgetTotals(items, "2026-12")), 1525);
+  assert.equal(budgetNet({ income: 1200, expense: 1450 }), -250);
   assert.equal(budgetMonthKey(new Date(2026, 0, 1)), "2026-01");
 });

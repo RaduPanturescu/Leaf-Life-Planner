@@ -91,21 +91,19 @@ test("list shows no future message, and keeps overdue, undated and completed vis
   assert.equal(container.children[2].open, false);
 });
 
-test("confirmation saves once and celebrates from the click only after success", async () => {
+test("checkbox completes immediately, shows a checkmark, and celebrates only after success", async () => {
   const h = harness();
   const row = h.context.todoRow(item("task", null), true);
   h.container.append(row);
-  const [check, , confirm] = row.children;
-  assert.equal(confirm.hidden, true);
+  const [check] = row.children;
   await check.click();
-  assert.equal(confirm.hidden, false);
-  assert.equal(check.attributes["aria-expanded"], "true");
-  assert.equal(h.saves.length, 0);
-  await confirm.click({ clientX: 123, clientY: 234 });
+  assert.equal(h.saves.length, 1);
   assert.equal(h.saves[0].completed, true);
+  assert.equal(h.container.children[0].children[0].className, "todo-check checked");
+  assert.equal(h.container.children[0].children[0].textContent, "✓");
   const burst = h.body.children[1];
-  assert.equal(burst.style.left, "123px");
-  assert.equal(burst.style.top, "234px");
+  assert.equal(burst.style.left, "55px");
+  assert.equal(burst.style.top, "66px");
   assert.equal(burst.children.length, 32);
   h.timers[0]();
   assert.equal(burst.removed, true);
@@ -114,26 +112,21 @@ test("confirmation saves once and celebrates from the click only after success",
   assert.equal(h.body.children.length, 2);
 });
 
-test("keyboard confirmation restores focus, and reduced motion suppresses confetti", async () => {
+test("keyboard completion restores focus, and reduced motion suppresses confetti", async () => {
   const h = harness({ reduced: true });
   const row = h.context.todoRow(item("task", null), false);
   h.container.append(row);
   await row.children[0].click({ detail: 0 });
-  assert.equal(h.focused, row.children[2]);
-  await row.children[2].click({ detail: 0 });
   assert.equal(h.focused, h.container.children[0].children[0]);
   assert.equal(h.body.children.length, 1);
 });
 
-test("save failure leaves confirmation retryable without confetti", async () => {
+test("save failure leaves the checkbox retryable without confetti", async () => {
   const h = harness({ reject: true });
   const row = h.context.todoRow(item("task", null), false);
   h.container.append(row);
   await row.children[0].click();
-  await row.children[2].click();
   assert.equal(row.children[0].disabled, false);
-  assert.equal(row.children[2].disabled, false);
-  assert.equal(row.children[2].hidden, false);
   assert.equal(h.notices[0], "Save failed");
   assert.equal(h.body.children.length, 1);
 });

@@ -50,6 +50,8 @@ function budgetTotals(items, month) {
   return result;
 }
 
+function budgetNet(totals) { return totals.income - totals.expense; }
+
 function budgetMoney(cents) { return budgetCurrency.format(cents / 100); }
 
 function budgetButton(label, action, className = "budget-button") {
@@ -80,7 +82,7 @@ function renderBudget() {
   const root = el("div", "budget-dashboard");
   const intro = el("div", "budget-intro");
   const introText = el("div", "");
-  introText.append(el("p", "budget-kicker", "YOUR MONEY, IN FOCUS"), el("h2", "", "A clearer picture."), el("p", "budget-muted", "A personal overview of what comes in and goes out."));
+  introText.append(el("p", "budget-kicker", "A personal overview of what comes in and goes out."), el("h2", "", "A clearer picture."));
   const actions = el("div", "budget-actions");
   actions.append(budgetButton("+ Add transaction", () => openBudgetTransaction(), "budget-button budget-primary"), budgetButton("+ Add card", () => openBudgetCard()));
   intro.append(introText, actions); root.append(intro);
@@ -95,7 +97,7 @@ function renderBudget() {
   monthNav.append(previous, monthLabel, next); root.append(monthNav);
 
   const summary = el("div", "budget-summary-grid");
-  [["Net this month", totals.income - totals.expense, "budget-net"], ["Income", totals.income, "budget-income"], ["Spending", totals.expense, "budget-spend"]].forEach(([label, amount, style]) => {
+  [["Net", budgetNet(totals), "budget-net"], ["Income", totals.income, "budget-income"], ["Spending", totals.expense, "budget-spend"]].forEach(([label, amount, style]) => {
     const tile = el("div", `budget-summary ${style}`);
     tile.append(el("span", "", label), el("strong", "", budgetMoney(amount)), el("small", "", "Selected month"));
     summary.append(tile);
@@ -103,30 +105,48 @@ function renderBudget() {
   root.append(summary);
 
   const grid = el("div", "budget-grid");
-  const chart = budgetPanel("Monthly flow", "Income and spending over six months");
+  const chart = budgetPanel("Monthly flow", "Income, spending, and net cash flow over six months");
   const bars = el("div", "budget-chart");
   bars.setAttribute("role", "list");
-  bars.setAttribute("aria-label", "Monthly income and spending");
+  bars.setAttribute("aria-label", "Monthly income, spending, and net cash flow");
   const months = Array.from({ length: 6 }, (_, index) => new Date(budgetMonth.getFullYear(), budgetMonth.getMonth() - 5 + index, 1));
   const monthly = months.map((date) => budgetTotals(items, budgetMonthKey(date)));
-  const max = Math.max(1, ...monthly.flatMap((entry) => [entry.income, entry.expense]));
+  const max = Math.max(1, ...monthly.flatMap((entry) => [entry.income, entry.expense, Math.abs(budgetNet(entry))]));
   months.forEach((date, index) => {
     const column = el("div", "budget-chart-column");
     const pair = el("div", "budget-bars");
-    [["income", "Income"], ["expense", "Spending"]].forEach(([key, label]) => {
+    [["income", "Income", monthly[index].income], ["expense", "Spending", monthly[index].expense], ["net", "Net", budgetNet(monthly[index])]].forEach(([key, label, amount]) => {
       const bar = el("div", `budget-bar budget-bar-${key}`);
-      bar.style.height = `${monthly[index][key] / max * 100}%`;
+      bar.style.height = `${Math.abs(amount) / max * 50}%`;
+      if (key === "net" && amount < 0) bar.style.top = "50%";
+      else bar.style.bottom = "50%";
       bar.setAttribute("aria-hidden", "true");
       pair.append(bar);
     });
     const label = date.toLocaleDateString("en-GB", { month: "short", year: "numeric" });
     column.setAttribute("role", "listitem");
-    column.setAttribute("aria-label", `${label}: income ${budgetMoney(monthly[index].income)}, spending ${budgetMoney(monthly[index].expense)}`);
+    column.setAttribute("aria-label", `${label}: income ${budgetMoney(monthly[index].income)}, spending ${budgetMoney(monthly[index].expense)}, net ${budgetMoney(budgetNet(monthly[index]))}`);
     column.append(pair, el("small", "", date.toLocaleDateString("en-GB", { month: "short" })));
     bars.append(column);
   });
   const legend = el("div", "budget-legend");
-  legend.append(el("span", "budget-legend-income", "Income"), el("span", "budget-legend-spend", "Spending"));
+  const legendSeries = { income: true, expense: true, net: true };
+  [["income", "budget-legend-income", "Income"], ["expense", "budget-legend-spend", "Spending"], ["net", "budget-legend-net", "Net"]].forEach(([key, className, label]) => {
+    const toggle = el("button", `budget-legend-toggle ${className}`, label);
+    toggle.type = "button";
+    toggle.setAttribute("aria-pressed", "true");
+    toggle.setAttribute("aria-label", `Hide ${label.toLowerCase()} series`);
+    toggle.addEventListener("click", () => {
+      legendSeries[key] = !legendSeries[key];
+      bars.querySelectorAll(`.budget-bar-${key}`).forEach((bar) => {
+        bar.hidden = !legendSeries[key];
+      });
+      toggle.setAttribute("aria-pressed", String(legendSeries[key]));
+      toggle.classList.toggle("is-hidden", !legendSeries[key]);
+      toggle.setAttribute("aria-label", `${legendSeries[key] ? "Hide" : "Show"} ${label.toLowerCase()} series`);
+    });
+    legend.append(toggle);
+  });
   chart.panel.append(bars, legend); grid.append(chart.panel);
 
   const cardPanel = budgetPanel("Credit cards", "Manually tracked · no bank connection");
@@ -272,4 +292,4 @@ function budgetEditor(type, item, date = null) {
   dialog.showModal();
 }
 
-if (typeof module !== "undefined" && module.exports) module.exports = { budgetCents, budgetItemCents, budgetMonthKey, budgetTransactions, budgetTotals };
+if (typeof module !== "undefined" && module.exports) module.exports = { budgetCents, budgetItemCents, budgetMonthKey, budgetTransactions, budgetTotals, budgetNet };
