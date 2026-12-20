@@ -64,12 +64,15 @@ function itemRow(item, list = false) {
   content.type = "button";
   content.append(el("strong", "", item.title), el("small", "", itemDescription(item)));
   content.addEventListener("click", () => editItem(item));
-  if (item.kind !== "anniversary") row.append(check);
+  if (item.kind !== "anniversary" && !item.details?.budget_type) row.append(check);
   row.append(content);
-  if (list) row.append(el("span", `priority ${item.priority}`, item.priority));
+  if (list || item.date) row.append(el("span", `priority ${item.priority}`, `${item.priority} priority`));
   return row;
 }
 function editItem(item) {
+  if (item.kind === "anniversary") { openAnniversary(item); return; }
+  if (item.kind === "budget" && item.details?.budget_type === "transaction") { openBudgetTransaction(item); return; }
+  if (item.kind === "budget" && item.details?.budget_type === "card") { openBudgetCard(item); return; }
   if (item.details?.entity_type === "record") { openRecord(item.kind, item); return; }
   if (item.details?.entity_type === "activity") {
     const parent = state.items.find((entry) => entry.id === item.details.parent_id);
@@ -80,13 +83,13 @@ function editItem(item) {
   openItem(item);
 }
 function calendarRow(entry) {
-  if (!entry.derived) return itemRow(entry.item);
+  if (!entry.derived) return entry.item.kind === "todo" ? todoRow(entry.item) : itemRow(entry.item);
   const row = el("div", "day-entry");
   const content = el("button", "item-content");
   content.type = "button";
   content.append(el("strong", "", entry.title), el("small", "", `Document · ${parseDate(entry.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`));
   content.addEventListener("click", () => editItem(entry.item));
-  row.append(content);
+  row.append(content, el("span", `priority ${entry.item.priority}`, `${entry.item.priority} priority`));
   return row;
 }
 function renderCalendar() {
@@ -106,7 +109,10 @@ function renderCalendar() {
     cell.append(el("span", `date-number${key === dateKey(new Date()) ? " is-today" : ""}`, String(day.getDate())));
     const items = calendarEntries(state.items, key);
     items.slice(0, 3).forEach(({ item, title, derived }) => {
-      const entry = el("button", `calendar-entry ${item.kind}${item.completed ? " done" : ""}`, title);
+      const { priority, imminent } = priorityAppearance(item, key);
+      const entry = el("button", `calendar-entry ${item.kind} priority-${priority}${imminent ? " imminent" : ""}${item.completed ? " done" : ""}`);
+      entry.append(el("span", "priority-mark", priority === "high" ? "!!" : priority === "medium" ? "!" : "·"), document.createTextNode(title));
+      entry.setAttribute("aria-label", `${title}, ${priority} priority${imminent ? ", due soon or overdue" : ""}`);
       entry.type = "button"; entry.draggable = !derived;
       entry.addEventListener("click", (event) => { event.stopPropagation(); editItem(item); });
       if (!derived) entry.addEventListener("dragstart", (event) => event.dataTransfer.setData("text/plain", item.id));
@@ -160,15 +166,12 @@ function renderList() {
   $("#list-count").textContent = `${items.length} ${items.length === 1 ? "item" : "items"}`;
   if (recordKinds.includes(state.view)) renderRecords(state.view);
   else if (state.view === "shopping") renderShopping(items);
+  else if (state.view === "anniversary") renderAnniversaries(items);
+  else if (state.view === "todo") renderTodos(items);
+  else if (state.view === "budget") renderBudget();
   else $("#list-items").replaceChildren(...(items.length ? items.map((item) => itemRow(item, true)) : [el("p", "empty", "No items yet.")]));
   const summary = $("#finance-summary");
-  summary.classList.toggle("hidden", state.view !== "budget");
-  if (state.view === "budget") {
-    const income = items.filter((i) => i.details.direction === "income").reduce((n, i) => n + (Number(i.details.amount) || 0), 0);
-    const expense = items.filter((i) => i.details.direction === "expense").reduce((n, i) => n + (Number(i.details.amount) || 0), 0);
-    summary.textContent = `All entries · Income ${euro.format(income)}   /   Expenses ${euro.format(expense)}   /   Balance ${euro.format(income - expense)}`;
-    summary.className = "finance-summary";
-  }
+  summary.classList.add("hidden");
 }
 function renderAdmin() {
   const container = $("#admin-view");
@@ -338,15 +341,35 @@ function openItem(item = null, date = null) {
   state.receipts = [...(item?.details.receipts || [])];
   form.elements.title.value = item?.title || "";
   form.elements.kind.value = item?.kind || (state.view === "calendar" ? "event" : state.view);
-  form.elements.date.required = form.elements.kind.value === "anniversary";
   form.elements.date.value = item?.date || date || "";
   form.elements.priority.value = item?.priority || "medium";
   form.elements.notes.value = item?.notes || "";
-  $("#dialog-title").textContent = item ? "Edit item" : "Add something";
   $("#delete-button").classList.toggle("hidden", !item);
+  updateItemLabels();
   renderExtras(form.elements.kind.value, item?.details);
   $("#item-dialog").showModal();
   animateFromOrigin($("#item-dialog"), origin);
+}
+function updateItemLabels() {
+  const kind = form.elements.kind.value;
+  const labels = {
+    event: ["event", "Event name", "Date"],
+    todo: ["task", "Task name", "Due date"],
+    shopping: ["shopping item", "Item name", "Shopping date"],
+    anniversary: ["anniversary", "Occasion", "Anniversary date"],
+    document: ["document", "Document name", "Date"],
+    vehicle: ["vehicle entry", "Entry name", "Date"],
+    medication: ["medication", "Medication name", "Start date"],
+    pet: ["pet entry", "Entry name", "Date"],
+    budget: ["transaction", "Description", "Date"],
+    loan: ["loan or mortgage", "Name", "Date"]
+  };
+  const [name, title, date] = labels[kind];
+  $("#dialog-title").textContent = `${state.editing ? "Edit" : "Add"} ${name}`;
+  form.elements.title.parentElement.firstChild.textContent = title;
+  form.elements.date.parentElement.firstChild.textContent = date;
+  form.elements.date.required = kind === "anniversary";
+  form.elements.priority.parentElement.hidden = ["anniversary", "budget", "loan"].includes(kind);
 }
 $("#kind-select").addEventListener("change", () => {
   state.receipts = [];
@@ -356,7 +379,18 @@ $("#kind-select").addEventListener("change", () => {
     openRecord(kind);
     return;
   }
-  form.elements.date.required = form.elements.kind.value === "anniversary";
+  if (!state.editing && form.elements.kind.value === "anniversary") {
+    $("#item-dialog").close();
+    openAnniversary();
+    return;
+  }
+  if (!state.editing && form.elements.kind.value === "budget") {
+    const selectedDate = form.elements.date.value;
+    $("#item-dialog").close();
+    openBudgetTransaction(null, selectedDate);
+    return;
+  }
+  updateItemLabels();
   renderExtras(form.elements.kind.value);
 });
 form.addEventListener("submit", async (event) => {
@@ -413,6 +447,8 @@ $("#cancel-dialog").addEventListener("click", () => $("#item-dialog").close());
 $("#item-dialog").addEventListener("cancel", (event) => { if (itemBusy) event.preventDefault(); });
 $("#add-button").addEventListener("click", () => {
   if (recordKinds.includes(state.view)) openRecord(state.view);
+  else if (state.view === "anniversary") openAnniversary();
+  else if (state.view === "budget") openBudgetTransaction();
   else openItem();
 });
 $("#add-day").addEventListener("click", () => openItem(null, state.selected));

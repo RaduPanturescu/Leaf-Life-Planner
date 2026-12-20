@@ -183,11 +183,101 @@ pub fn validate_item(input: &ItemInput) -> Result<Option<NaiveDate>, &'static st
     if input.kind == "anniversary" && date.is_none() {
         return Err("An anniversary requires a date.");
     }
+    if input.kind == "budget" && input.details.get("budget_type").is_some() {
+        validate_budget_item(input, date)?;
+    }
     Ok(date)
+}
+
+fn validate_budget_item(input: &ItemInput, date: Option<NaiveDate>) -> Result<(), &'static str> {
+    let fields = input.details.as_object().ok_or("Invalid budget details.")?;
+    let kind = fields.get("budget_type").and_then(Value::as_str);
+    let allowed: &[&str] = match kind {
+        Some("transaction") => &["budget_type", "direction", "amount", "category"],
+        Some("card") => &["budget_type", "debt", "limit"],
+        _ => return Err("Invalid budget type."),
+    };
+    if fields.len() != allowed.len() || fields.keys().any(|key| !allowed.contains(&key.as_str())) {
+        return Err("Invalid budget details.");
+    }
+    if !input.notes.is_empty() || input.completed {
+        return Err("Budget entries cannot contain notes or completion status.");
+    }
+    let money = |key: &str, positive: bool| -> Result<u64, &'static str> {
+        let value = fields
+            .get(key)
+            .and_then(Value::as_str)
+            .ok_or("Invalid amount.")?;
+        let (whole, fractional) = value.split_once('.').unwrap_or((value, ""));
+        if whole.is_empty()
+            || whole.len() > 10
+            || !whole.bytes().all(|b| b.is_ascii_digit())
+            || fractional.len() > 2
+            || !fractional.bytes().all(|b| b.is_ascii_digit())
+            || (value.contains('.') && fractional.is_empty())
+        {
+            return Err("Enter an amount with at most two decimal places.");
+        }
+        let euros = whole.parse::<u64>().map_err(|_| "Invalid amount.")?;
+        let cents = if fractional.is_empty() {
+            0
+        } else {
+            fractional.parse::<u64>().map_err(|_| "Invalid amount.")?
+                * if fractional.len() == 1 { 10 } else { 1 }
+        };
+        let total = euros * 100 + cents;
+        if total > 100_000_000_000 || (positive && total == 0) {
+            return Err("Amount is out of range.");
+        }
+        Ok(total)
+    };
+    match kind {
+        Some("transaction") => {
+            if date.is_none()
+                || input.date.as_ref().is_none_or(|value| {
+                    value.len() != 10 || date.unwrap().format("%Y-%m-%d").to_string() != *value
+                })
+            {
+                return Err("A transaction requires a valid date (YYYY-MM-DD).");
+            }
+            if !matches!(
+                fields.get("direction").and_then(Value::as_str),
+                Some("income" | "expense")
+            ) || !matches!(
+                fields.get("category").and_then(Value::as_str),
+                Some(
+                    "food"
+                        | "housing"
+                        | "transport"
+                        | "shopping"
+                        | "health"
+                        | "leisure"
+                        | "bills"
+                        | "income"
+                        | "other"
+                )
+            ) {
+                return Err("Invalid transaction type or category.");
+            }
+            money("amount", true)?;
+        }
+        Some("card") => {
+            if input.date.is_some() {
+                return Err("A credit card must not have a date.");
+            }
+            money("debt", false)?;
+            money("limit", true)?;
+        }
+        _ => unreachable!(),
+    }
+    Ok(())
 }
 
 fn validate_details(kind: &str, details: &Value) -> Result<(), &'static str> {
     let fields = details.as_object().ok_or("Invalid item details.")?;
+    if kind == "budget" && fields.contains_key("budget_type") {
+        return Ok(());
+    }
     let grouped =
         matches!(kind, "vehicle" | "pet" | "document") && fields.contains_key("entity_type");
     let entity_type = if grouped {
@@ -254,7 +344,7 @@ fn validate_details(kind: &str, details: &Value) -> Result<(), &'static str> {
         ("event", _) => &["time", "location"],
         ("todo", _) => &["list"],
         ("shopping", _) => &["list", "quantity"],
-        ("anniversary", _) => &["person"],
+        ("anniversary", _) => &["person", "photo", "gift_ideas"],
         ("document", _) => &["document_type", "reference"],
         ("vehicle", _) => &["vehicle", "mileage", "record_type", "receipts"],
         ("medication", _) => &["doses_per_day", "dosage"],
@@ -294,7 +384,18 @@ fn validate_details(kind: &str, details: &Value) -> Result<(), &'static str> {
             continue;
         }
         let text = value.as_str().ok_or("Invalid item detail value.")?;
-        if text.len() > 500 || text.contains('\0') {
+        if kind == "anniversary" && key == "photo" {
+            if !text.is_empty() && !valid_anniversary_photo(text) {
+                return Err("Invalid anniversary photo.");
+            }
+            continue;
+        }
+        let max_len = if kind == "anniversary" && key == "gift_ideas" {
+            5000
+        } else {
+            500
+        };
+        if text.len() > max_len || text.contains('\0') {
             return Err("Invalid item detail value.");
         }
         if key == "reminder_days"
@@ -345,6 +446,74 @@ fn validate_details(kind: &str, details: &Value) -> Result<(), &'static str> {
     Ok(())
 }
 
+fn valid_anniversary_photo(photo: &str) -> bool {
+    let Some((prefix, data)) = photo.split_once(',') else {
+        return false;
+    };
+    if !matches!(
+        prefix,
+        "data:image/jpeg;base64" | "data:image/png;base64" | "data:image/webp;base64"
+    ) || data.is_empty()
+        || data.len() % 4 != 0
+        || data.len() > ((1024 * 1024 + 2) / 3) * 4
+    {
+        return false;
+    }
+    let bytes = data.as_bytes();
+    let padding = if bytes.ends_with(b"==") {
+        2
+    } else if bytes.ends_with(b"=") {
+        1
+    } else {
+        0
+    };
+    let decode = |byte: u8| -> Option<u8> {
+        match byte {
+            b'A'..=b'Z' => Some(byte - b'A'),
+            b'a'..=b'z' => Some(byte - b'a' + 26),
+            b'0'..=b'9' => Some(byte - b'0' + 52),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    };
+    let data_len = bytes.len() - padding;
+    if bytes[..data_len].iter().any(|&b| decode(b).is_none())
+        || data_len / 4 * 3
+            + match data_len % 4 {
+                2 => 1,
+                3 => 2,
+                _ => 0,
+            }
+            > 1024 * 1024
+        || (padding == 2 && decode(bytes[data_len - 1]).unwrap_or(1) & 15 != 0)
+        || (padding == 1 && decode(bytes[data_len - 1]).unwrap_or(1) & 3 != 0)
+    {
+        return false;
+    }
+    let mut header = Vec::with_capacity(12);
+    for chunk in bytes.chunks_exact(4).take(4) {
+        let a = decode(chunk[0]).unwrap_or(0);
+        let b = decode(chunk[1]).unwrap_or(0);
+        header.push((a << 2) | (b >> 4));
+        if chunk[2] != b'=' {
+            let c = decode(chunk[2]).unwrap_or(0);
+            header.push((b << 4) | (c >> 2));
+            if chunk[3] != b'=' {
+                header.push((c << 6) | decode(chunk[3]).unwrap_or(0));
+            }
+        }
+    }
+    match prefix {
+        "data:image/png;base64" => header.starts_with(b"\x89PNG\r\n\x1a\n"),
+        "data:image/jpeg;base64" => header.starts_with(b"\xff\xd8\xff"),
+        "data:image/webp;base64" => {
+            header.len() >= 12 && &header[..4] == b"RIFF" && &header[8..12] == b"WEBP"
+        }
+        _ => false,
+    }
+}
+
 pub fn normalize_email(email: &str) -> Result<String, &'static str> {
     let email = email.trim().to_lowercase();
     if email.len() > 254
@@ -375,6 +544,62 @@ mod tests {
             notes: String::new(),
             completed: false,
             details: json!({}),
+        }
+    }
+
+    mod budget_tests {
+        use super::*;
+
+        fn budget(details: Value, date: Option<&str>) -> ItemInput {
+            ItemInput {
+                kind: "budget".into(),
+                title: "Example".into(),
+                date: date.map(str::to_owned),
+                priority: "medium".into(),
+                notes: String::new(),
+                completed: false,
+                details,
+            }
+        }
+
+        #[test]
+        fn budget_transactions_are_strict_and_legacy_items_still_work() {
+            let valid = json!({"budget_type":"transaction","direction":"expense","amount":"12.50","category":"food"});
+            assert!(validate_item(&budget(valid.clone(), Some("2026-12-20"))).is_ok());
+            for invalid in [
+                json!({"budget_type":"transaction","direction":"expense","amount":"0","category":"food"}),
+                json!({"budget_type":"transaction","direction":"expense","amount":"1.001","category":"food"}),
+                json!({"budget_type":"transaction","direction":"expense","amount":"1e2","category":"food"}),
+                json!({"budget_type":"transaction","direction":"expense","amount":"1000000000.01","category":"food"}),
+                json!({"budget_type":"transaction","direction":"expense","amount":"1","category":"invalid"}),
+                json!({"budget_type":"transaction","direction":"expense","amount":"1","category":"food","card_number":"123"}),
+                json!({"budget_type":null}),
+            ] {
+                assert!(validate_item(&budget(invalid, Some("2026-12-20"))).is_err());
+            }
+            assert!(validate_item(&budget(valid.clone(), None)).is_err());
+            assert!(validate_item(&budget(valid, Some("2026-2-01"))).is_err());
+            assert!(
+                validate_item(&budget(json!({"direction":"expense","amount":"5"}), None)).is_ok()
+            );
+        }
+
+        #[test]
+        fn budget_cards_are_manual_and_reject_sensitive_fields() {
+            let valid = json!({"budget_type":"card","debt":"120.25","limit":"1000"});
+            assert!(validate_item(&budget(valid.clone(), None)).is_ok());
+            assert!(validate_item(&budget(valid.clone(), Some("2026-12-20"))).is_err());
+            let mut with_notes = budget(valid, None);
+            with_notes.notes = "secret".into();
+            assert!(validate_item(&with_notes).is_err());
+            for invalid in [
+                json!({"budget_type":"card","debt":"1","limit":"0"}),
+                json!({"budget_type":"card","debt":"-1","limit":"10"}),
+                json!({"budget_type":"card","debt":"1","limit":"10","cvv":"123"}),
+                json!({"budget_type":"card","debt":1,"limit":"10"}),
+            ] {
+                assert!(validate_item(&budget(invalid, None)).is_err());
+            }
         }
     }
 
@@ -428,6 +653,52 @@ mod tests {
         input.date = None;
         assert!(validate_item(&input).is_err());
         input.date = Some("2000-02-29".into());
+        assert!(validate_item(&input).is_ok());
+    }
+
+    #[test]
+    fn validates_anniversary_photo_and_gift_ideas() {
+        let mut input = item();
+        input.kind = "anniversary".into();
+        for photo in [
+            "data:image/png;base64,iVBORw0KGgo=",
+            "data:image/jpeg;base64,/9j/",
+            "data:image/webp;base64,UklGRgAAAABXRUJQ",
+            "",
+        ] {
+            input.details = json!({"person":"Sam", "photo":photo, "gift_ideas":"x".repeat(5000)});
+            assert!(validate_item(&input).is_ok(), "{photo}");
+        }
+        for photo in [
+            "data:image/svg+xml;base64,PHN2Zz4=",
+            "data:image/png;base64,aGVsbG8=",
+            "data:image/png;base64,iVBORw0KGgo",
+            "data:image/png;base64,iVBORw0KGg==",
+            "data:image/jpeg;base64,/9j/====",
+            "data:image/png;base64,/9j/",
+        ] {
+            input.details = json!({"photo":photo});
+            assert!(validate_item(&input).is_err(), "{photo}");
+        }
+        input.details = json!({"gift_ideas":"x".repeat(5001)});
+        assert!(validate_item(&input).is_err());
+        input.details = json!({"gift_ideas":"a\0b"});
+        assert!(validate_item(&input).is_err());
+        input.details = json!({"photo":[]});
+        assert!(validate_item(&input).is_err());
+        let maximum = format!(
+            "data:image/png;base64,iVBORw0KGgoA{}AA==",
+            "AAAA".repeat(349_522)
+        );
+        input.details = json!({"photo":maximum});
+        assert!(validate_item(&input).is_ok());
+        let too_large = format!(
+            "data:image/png;base64,iVBORw0KGgoA{}",
+            "AAAA".repeat(349_524)
+        );
+        input.details = json!({"photo":too_large});
+        assert!(validate_item(&input).is_err());
+        input.details = json!({"person":"Sam"});
         assert!(validate_item(&input).is_ok());
     }
 

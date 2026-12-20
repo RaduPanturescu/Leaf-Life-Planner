@@ -54,6 +54,12 @@
 [data-theme="dark"] .calendar-entry.budget,
 [data-theme="dark"] .calendar-entry.loan { background: transparent; color: #dce5e6; }
 [data-theme="dark"] .calendar-entry.anniversary { background: transparent; color: #dce5e6; }
+[data-theme="dark"] .calendar-entry.priority-medium:not(.done) { background: #493316; }
+[data-theme="dark"] .calendar-entry.priority-high:not(.done) { background: #5e252c; }
+[data-theme="dark"] .calendar-entry.priority-high.imminent:not(.done) { background: #792c36; }
+[data-theme="dark"] .priority-mark, [data-theme="dark"] .priority.low { color: #88dba8; }
+[data-theme="dark"] .calendar-entry.priority-medium .priority-mark, [data-theme="dark"] .priority { color: #ffbf6b; }
+[data-theme="dark"] .calendar-entry.priority-high .priority-mark, [data-theme="dark"] .priority.high { color: #ff9ca2; }
 [data-theme="dark"] .check.checked { background: #567ed3; border-color: #567ed3; }
 [data-theme="dark"] .add-day,
 [data-theme="dark"] .auth-switch { color: #a7c4ff; }

@@ -2,14 +2,14 @@
 
 A personal planning app with a Rust server and PostgreSQL. Each account has its own data. Open it in a browser on desktop or mobile; on supported devices, use the browser's **Install app** or **Add to Home Screen** option.
 
-The budget records income and expenses in euros. The mortgage calculator estimates a fixed-rate principal-and-interest payment; it does not include fees, taxes or insurance and is not financial advice.
+The budget records income and expenses in euros, shows monthly totals and manually tracks credit card debt and limits. It does not connect to banks or transfer money; never enter full card numbers or security codes. The mortgage calculator estimates a fixed-rate principal-and-interest payment; it does not include fees, taxes or insurance and is not financial advice.
 Anniversaries repeat yearly from their original date. February 29 anniversaries appear on February 28 in non-leap years.
 
 Vehicles, pets, and documents have separate profiles. Add dated activities to a profile to place them on the calendar; receipts can be attached to activities and document profiles. When an expiry date is set, the document's expiration and optional advance reminder are displayed on the calendar. Old flat entries remain available in their category. Shopping items are grouped by list name; calendar category colours are saved per account.
 
 ## Run locally
 
-Install Rust and create a PostgreSQL database. Set environment variables before starting:
+Install Rust and create a PostgreSQL database. Set environment variables before starting (or use an ignored `.env` file):
 
 ```powershell
 $env:DATABASE_URL = "postgres://USER:PASSWORD@HOST:5432/DATABASE"
@@ -17,7 +17,9 @@ $env:COOKIE_SECURE = "false"
 cargo run
 ```
 
-Open `http://localhost:3000`. `COOKIE_SECURE=false` is for local HTTP development only. The server creates its tables on startup. Run tests with `cargo test` and `node --test tests\domain.test.js`.
+Open `http://localhost:3000`. `COOKIE_SECURE=false` is for local HTTP development only. The server creates its tables on startup. Run tests with `cargo test` and `node --test tests\domain.test.js tests\budget.test.js tests\todos.test.js`.
+
+Select your account to change your display name or password. Password changes require the current password and sign out other sessions. Email-based password recovery is not available.
 
 ## Deploy for phone and desktop
 
@@ -37,6 +39,7 @@ Configuration:
 | --- | --- | --- |
 | `DATABASE_URL` | PostgreSQL connection string | Required |
 | `PORT` | Listening port | `3000` |
+| `BIND_ADDRESS` | Listening IP address | `127.0.0.1` with insecure cookies; otherwise `0.0.0.0` |
 | `COOKIE_SECURE` | Set to `false` only for local HTTP | `true` |
 | `AUTH_REQUESTS_PER_MINUTE` | Login and registration attempts per connecting IP per instance | `10` |
 | `ADMIN_EMAIL` | Email of the single bootstrap administrator | Unset |

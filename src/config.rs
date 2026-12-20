@@ -1,4 +1,8 @@
-use std::{env, error::Error, net::SocketAddr};
+use std::{
+    env,
+    error::Error,
+    net::{IpAddr, SocketAddr},
+};
 
 pub struct Config {
     pub database_url: String,
@@ -48,6 +52,16 @@ impl Config {
             Ok("true") | Err(_) => true,
             Ok(_) => return Err("COOKIE_SECURE must be true or false".into()),
         };
+        let host = optional_env("BIND_ADDRESS")?
+            .unwrap_or_else(|| {
+                if secure_cookie {
+                    "0.0.0.0"
+                } else {
+                    "127.0.0.1"
+                }
+                .into()
+            })
+            .parse::<IpAddr>()?;
         let auth_requests_per_minute = env::var("AUTH_REQUESTS_PER_MINUTE")
             .unwrap_or_else(|_| "10".into())
             .parse::<usize>()?;
@@ -56,7 +70,7 @@ impl Config {
         }
         Ok(Self {
             database_url: env::var("DATABASE_URL")?,
-            address: ([0, 0, 0, 0], port).into(),
+            address: (host, port).into(),
             secure_cookie,
             auth_requests_per_minute,
             admin: admin_config(

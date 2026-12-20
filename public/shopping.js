@@ -25,7 +25,29 @@ function renderShopping(items) {
       openItem();
       form.elements.extra_list.value = name === "Shopping list" ? "" : name;
     });
-    header.append(heading, add);
+    const actions = el("div", "shopping-actions");
+    const clear = el("button", "shopping-clear hold-button");
+    clear.type = "button";
+    clear.append(el("span", "hold-fill"), el("span", "hold-label", "Hold to delete all"));
+    clear.setAttribute("aria-label", `Hold to delete all items in ${name}, or activate for a confirmation prompt`);
+    setupHoldToConfirm(clear, async () => {
+      clear.disabled = true;
+      try {
+        const ids = entries.map((item) => item.id);
+        const deleted = state.preview ? ids : await api("/api/shopping/delete", {
+          method: "POST", body: JSON.stringify({ ids, list: name })
+        });
+        const removed = new Set(deleted);
+        state.items = state.items.filter((item) => !removed.has(item.id));
+        render();
+        if (deleted.length !== ids.length) showNotice("Some items had already changed or were removed. Refresh to see the latest list.");
+      } catch (error) {
+        clear.disabled = false;
+        showNotice(error.message);
+      }
+    }, `Delete all ${entries.length} items in "${name}"? This cannot be undone.`);
+    actions.append(add, clear);
+    header.append(heading, actions);
     board.append(header);
     const list = el("ul", "shopping-items");
     entries.forEach((item) => {

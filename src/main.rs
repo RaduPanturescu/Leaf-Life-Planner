@@ -1,6 +1,8 @@
 mod config;
 mod limit;
 mod model;
+#[cfg(test)]
+mod profile_tests;
 
 use argon2::{
     password_hash::{rand_core::OsRng, PasswordHash, PasswordHasher, PasswordVerifier, SaltString},
@@ -19,7 +21,7 @@ use limit::RateLimiter;
 use model::{
     AccountStatus, AdminUser, Credentials, Item, ItemInput, Preferences, RegistrationSetting, User,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sqlx::{postgres::PgPoolOptions, PgPool};
 use std::{net::SocketAddr, sync::Arc};
@@ -141,16 +143,27 @@ fn limit_auth(state: &App, addr: SocketAddr) -> Result<()> {
     }
 }
 
-async fn start_session(state: &App, user: User) -> Result<Response> {
+async fn start_session(state: &App, user: User, expected_hash: Option<&str>) -> Result<Response> {
     let token = Uuid::new_v4();
     let mut tx = state.db.begin().await?;
-    let user = sqlx::query_as::<_, User>(
-        "SELECT id, email, is_admin FROM users WHERE id = $1 AND is_active FOR UPDATE",
+    let (id, email, is_admin, hash): (Uuid, String, bool, String) = sqlx::query_as(
+        "SELECT id, email, is_admin, password_hash FROM users WHERE id = $1 AND is_active FOR UPDATE",
     )
     .bind(user.id)
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(AppError(StatusCode::UNAUTHORIZED, "Please sign in."))?;
+    if expected_hash.is_some_and(|expected| expected != hash) {
+        return Err(AppError(
+            StatusCode::UNAUTHORIZED,
+            "Invalid email or password.",
+        ));
+    }
+    let user = User {
+        id,
+        email,
+        is_admin,
+    };
     sqlx::query("INSERT INTO sessions (id, user_id, expires_at) VALUES ($1, $2, now() + interval '30 days')")
         .bind(token).bind(user.id).execute(&mut *tx).await?;
     tx.commit().await?;
@@ -217,7 +230,7 @@ async fn register(
     )
     .bind(Uuid::new_v4())
     .bind(email)
-    .bind(hash)
+    .bind(&hash)
     .fetch_one(&mut *tx)
     .await;
     let user = match result {
@@ -231,7 +244,7 @@ async fn register(
         Err(error) => return Err(error.into()),
     };
     tx.commit().await?;
-    start_session(&state, user).await
+    start_session(&state, user, Some(&hash)).await
 }
 
 async fn login(
@@ -259,8 +272,9 @@ async fn login(
         "Invalid email or password.",
     ))?;
     let password = credentials.password;
+    let verified_hash = hash.clone();
     let verified = tokio::task::spawn_blocking(move || {
-        PasswordHash::new(&hash)
+        PasswordHash::new(&verified_hash)
             .map(|parsed| {
                 Argon2::default()
                     .verify_password(password.as_bytes(), &parsed)
@@ -283,6 +297,7 @@ async fn login(
             email,
             is_admin,
         },
+        Some(&hash),
     )
     .await
 }
@@ -421,6 +436,171 @@ mod admin_tests {
 
 async fn me(State(state): State<App>, headers: HeaderMap) -> Result<Json<User>> {
     Ok(Json(authenticated_user(&state, &headers).await?))
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+struct Profile {
+    email: String,
+    display_name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ProfileInput {
+    display_name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PasswordInput {
+    current_password: String,
+    new_password: String,
+}
+
+fn validate_display_name(name: &str) -> Result<&str> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 100 || name.chars().any(char::is_control) {
+        return Err(AppError(
+            StatusCode::BAD_REQUEST,
+            "Display name must be 1 to 100 characters without control characters.",
+        ));
+    }
+    Ok(name)
+}
+
+fn validate_password_change(input: &PasswordInput) -> Result<()> {
+    if input.current_password.is_empty() || input.current_password.len() > 1024 {
+        return Err(AppError(
+            StatusCode::BAD_REQUEST,
+            "Current password must be between 1 and 1024 bytes.",
+        ));
+    }
+    if !(10..=1024).contains(&input.new_password.len()) {
+        return Err(AppError(
+            StatusCode::BAD_REQUEST,
+            "New password must be between 10 and 1024 bytes.",
+        ));
+    }
+    Ok(())
+}
+
+async fn get_profile(State(state): State<App>, headers: HeaderMap) -> Result<Json<Profile>> {
+    let token =
+        session_id(&headers).ok_or(AppError(StatusCode::UNAUTHORIZED, "Please sign in."))?;
+    let profile = sqlx::query_as::<_, Profile>(
+        "SELECT users.email, users.display_name FROM users JOIN sessions ON sessions.user_id = users.id \
+         WHERE sessions.id = $1 AND sessions.expires_at > now() AND users.is_active",
+    )
+    .bind(token)
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(AppError(StatusCode::UNAUTHORIZED, "Please sign in."))?;
+    Ok(Json(profile))
+}
+
+async fn put_profile(
+    State(state): State<App>,
+    headers: HeaderMap,
+    body: std::result::Result<Json<ProfileInput>, JsonRejection>,
+) -> Result<Json<Profile>> {
+    let user = authenticated_user(&state, &headers).await?;
+    let token =
+        session_id(&headers).ok_or(AppError(StatusCode::UNAUTHORIZED, "Please sign in."))?;
+    let Json(input) = body.map_err(|_| AppError(StatusCode::BAD_REQUEST, "Invalid profile."))?;
+    let name = validate_display_name(&input.display_name)?;
+    let profile = sqlx::query_as::<_, Profile>(
+        "UPDATE users SET display_name = $1 WHERE id = $2 AND is_active AND EXISTS \
+         (SELECT 1 FROM sessions WHERE id = $3 AND user_id = users.id AND expires_at > now()) \
+         RETURNING email, display_name",
+    )
+    .bind(name)
+    .bind(user.id)
+    .bind(token)
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(AppError(StatusCode::UNAUTHORIZED, "Please sign in."))?;
+    Ok(Json(profile))
+}
+
+async fn change_password(
+    State(state): State<App>,
+    ConnectInfo(addr): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    body: std::result::Result<Json<PasswordInput>, JsonRejection>,
+) -> Result<StatusCode> {
+    limit_auth(&state, addr)?;
+    let user = authenticated_user(&state, &headers).await?;
+    let token =
+        session_id(&headers).ok_or(AppError(StatusCode::UNAUTHORIZED, "Please sign in."))?;
+    let Json(input) =
+        body.map_err(|_| AppError(StatusCode::BAD_REQUEST, "Invalid password change."))?;
+    validate_password_change(&input)?;
+    let mut tx = state.db.begin().await?;
+    let hash: String = sqlx::query_scalar(
+        "SELECT users.password_hash FROM users JOIN sessions ON sessions.user_id = users.id \
+         WHERE users.id = $1 AND users.is_active AND sessions.id = $2 AND sessions.expires_at > now() \
+         FOR UPDATE OF users",
+    )
+    .bind(user.id)
+    .bind(token)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(AppError(StatusCode::UNAUTHORIZED, "Please sign in."))?;
+    let new_hash = tokio::task::spawn_blocking(move || {
+        let valid = PasswordHash::new(&hash)
+            .map(|parsed| {
+                Argon2::default()
+                    .verify_password(input.current_password.as_bytes(), &parsed)
+                    .is_ok()
+            })
+            .unwrap_or(false);
+        if !valid {
+            return Ok(None);
+        }
+        Argon2::default()
+            .hash_password(
+                input.new_password.as_bytes(),
+                &SaltString::generate(&mut OsRng),
+            )
+            .map(|hash| Some(hash.to_string()))
+    })
+    .await
+    .map_err(|_| {
+        AppError(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Could not change password.",
+        )
+    })?
+    .map_err(|_| {
+        AppError(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Could not change password.",
+        )
+    })?
+    .ok_or(AppError(
+        StatusCode::UNAUTHORIZED,
+        "Current password is incorrect.",
+    ))?;
+    // Recheck the session after taking the user lock; a concurrent logout can revoke it.
+    let updated = sqlx::query(
+        "UPDATE users SET password_hash = $1 WHERE id = $2 AND is_active AND EXISTS \
+         (SELECT 1 FROM sessions WHERE id = $3 AND user_id = users.id AND expires_at > now())",
+    )
+    .bind(new_hash)
+    .bind(user.id)
+    .bind(token)
+    .execute(&mut *tx)
+    .await?;
+    if updated.rows_affected() != 1 {
+        return Err(AppError(StatusCode::UNAUTHORIZED, "Please sign in."));
+    }
+    sqlx::query("DELETE FROM sessions WHERE user_id = $1 AND id <> $2")
+        .bind(user.id)
+        .bind(token)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn logout(
@@ -666,6 +846,55 @@ async fn delete_item(
     Ok(StatusCode::NO_CONTENT)
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ShoppingDelete {
+    ids: Vec<Uuid>,
+    list: String,
+}
+
+async fn delete_shopping_items(
+    State(state): State<App>,
+    headers: HeaderMap,
+    Json(input): Json<ShoppingDelete>,
+) -> Result<Json<Vec<Uuid>>> {
+    let user = authenticated_user(&state, &headers).await?;
+    if input.ids.is_empty() || input.ids.len() > 10_000 {
+        return Err(AppError(
+            StatusCode::BAD_REQUEST,
+            "Choose between 1 and 10,000 shopping items.",
+        ));
+    }
+    if input.list.is_empty() || input.list.len() > 500 || input.list.contains('\0') {
+        return Err(AppError(
+            StatusCode::BAD_REQUEST,
+            "Invalid shopping list name.",
+        ));
+    }
+    let mut tx = state.db.begin().await?;
+    lock_item_owner(&mut tx, user.id).await?;
+    let deleted = delete_owned_shopping(&mut tx, user.id, &input.ids, &input.list).await?;
+    tx.commit().await?;
+    Ok(Json(deleted))
+}
+
+async fn delete_owned_shopping(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    user_id: Uuid,
+    ids: &[Uuid],
+    list: &str,
+) -> std::result::Result<Vec<Uuid>, sqlx::Error> {
+    sqlx::query_scalar(
+        "DELETE FROM items WHERE user_id = $1 AND kind = 'shopping' AND id = ANY($2) \
+         AND COALESCE(NULLIF(BTRIM(details->>'list'), ''), 'Shopping list') = $3 RETURNING id",
+    )
+    .bind(user_id)
+    .bind(ids)
+    .bind(list)
+    .fetch_all(&mut **tx)
+    .await
+}
+
 #[cfg(test)]
 mod grouped_tests {
     use super::*;
@@ -755,6 +984,36 @@ mod grouped_tests {
         assert!(validate_parent(&mut tx, owner, Uuid::new_v4(), &mut nested)
             .await
             .is_err());
+        let own_shopping = Uuid::new_v4();
+        let other_shopping = Uuid::new_v4();
+        let moved_shopping = Uuid::new_v4();
+        sqlx::query(
+            "INSERT INTO items VALUES ($1, $2, 'shopping', '{}'), ($3, $4, 'shopping', '{}'), \
+             ($5, $2, 'shopping', '{\"list\":\"Other\"}')",
+        )
+        .bind(own_shopping)
+        .bind(owner)
+        .bind(other_shopping)
+        .bind(other)
+        .bind(moved_shopping)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        let deleted = delete_owned_shopping(
+            &mut tx,
+            owner,
+            &[own_shopping, other_shopping, parent, moved_shopping],
+            "Shopping list",
+        )
+        .await
+        .unwrap();
+        assert_eq!(deleted, vec![own_shopping]);
+        let remaining: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM items WHERE id = ANY($1)")
+            .bind(&[other_shopping, parent, moved_shopping][..])
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+        assert_eq!(remaining, 3);
         tx.rollback().await.unwrap();
     }
 }
@@ -781,6 +1040,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         );
         ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin BOOLEAN NOT NULL DEFAULT FALSE;
         ALTER TABLE users ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
+        ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name TEXT NOT NULL DEFAULT '';
         CREATE TABLE IF NOT EXISTS app_settings (
             id INTEGER PRIMARY KEY CHECK (id = 1),
             registration_open BOOLEAN NOT NULL DEFAULT TRUE
@@ -862,6 +1122,8 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         .route("/api/login", post(login))
         .route("/api/logout", post(logout))
         .route("/api/me", get(me))
+        .route("/api/profile", get(get_profile).put(put_profile))
+        .route("/api/profile/password", put(change_password))
         .route(
             "/api/preferences",
             get(get_preferences).put(put_preferences),
@@ -870,6 +1132,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         .route("/api/admin/registration", put(set_registration))
         .route("/api/admin/users/:id", put(set_account_status))
         .route("/api/items", get(list_items).post(create_item))
+        .route("/api/shopping/delete", post(delete_shopping_items))
         .route(
             "/api/items/:id",
             axum::routing::put(update_item).delete(delete_item),

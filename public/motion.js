@@ -59,7 +59,7 @@ function glideNavigation(previous, next) {
   animation.oncancel = () => marker.remove();
 }
 
-function setupHoldToConfirm(button, confirmAction) {
+function setupHoldToConfirm(button, confirmAction, confirmation = "Delete this item?") {
   let timer = null;
   let holding = false;
   let completed = false;
@@ -116,9 +116,10 @@ function setupHoldToConfirm(button, confirmAction) {
   button.addEventListener("blur", cancel);
   button.addEventListener("click", (event) => {
     if (event.detail !== 0 || completed) return;
-    if (window.confirm("Delete this item?")) confirmAction();
+    if (window.confirm(confirmation)) confirmAction();
   });
-  button.closest("dialog").addEventListener("close", () => { pointerId = null; cancel(); completed = false; });
+  const dialog = button.closest("dialog");
+  if (dialog) dialog.addEventListener("close", () => { pointerId = null; cancel(); completed = false; });
 }
 
 document.addEventListener("DOMContentLoaded", () => {

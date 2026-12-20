@@ -18,7 +18,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   outline: 2px solid #3263d6;
   outline-offset: 2px;
 }
-.hidden { display: none !important; }
+.hidden, [hidden] { display: none !important; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .muted { color: #7d8587; }
 .eyebrow {
@@ -276,6 +276,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   --entry-color: var(--calendar-admin);
 }
 .calendar-entry.anniversary { --entry-color: var(--calendar-event); }
+.priority-mark { display: inline-block; min-width: 13px; margin-right: 2px; color: #26804b; font-weight: 800; }
+.calendar-entry.priority-medium .priority-mark { color: #a45b08; }
+.calendar-entry.priority-medium:not(.done) { background: #fff3df; box-shadow: 0 0 5px #ef9b3b55; }
+.calendar-entry.priority-high .priority-mark { color: #b51e2d; }
+.calendar-entry.priority-high:not(.done) { background: #ffe5e5; box-shadow: 0 0 0 1px #e75a64, 0 0 9px #ed535577; font-weight: 700; }
+.calendar-entry.priority-high.imminent:not(.done) { background: #ffd1d3; box-shadow: 0 0 0 2px #df3445, 0 0 14px #f0445599; }
 .calendar-entry.done { opacity: .6; text-decoration: line-through; }
 .more-items { padding-left: 4px; color: #8d9698; font-size: 10px; }
 .calendar-footer { display: flex; flex-wrap: wrap; gap: 17px; padding: 15px 0; color: #929b9d; font-size: 10px; }
@@ -331,9 +337,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .list-entry { align-items: center; padding: 18px 0; }
 .list-entry .item-content { flex: 1; }
 .list-entry .item-content strong { font-size: 13px; }
-.priority { color: #939b9c; font-size: 11px; text-transform: capitalize; }
-.priority.high { color: #b26152; }
-.priority.low { color: #60837b; }
+.priority { color: #a45b08; font-size: 11px; text-transform: capitalize; }
+.priority.high { color: #b51e2d; font-weight: 700; }
+.priority.low { color: #26804b; }
 .finance-summary { margin: 0 0 5px; padding: 15px 0 20px; color: #697577; font-size: 12px; line-height: 1.8; }
 
 .admin-view { border-top: 1px solid #e9eced; }

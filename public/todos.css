@@ -1,0 +1,40 @@
+.todo-group { padding: 14px 0 4px; }
+.todo-group-title { margin: 0 0 8px; font-size: 15px; font-weight: 700; }
+.todo-completed summary { cursor: pointer; }
+.todo-empty, .todo-no-future { margin: 0; padding: 9px 0 16px; color: #687578; font-size: 12px; }
+.todo-row { align-items: center; gap: 8px; }
+.todo-check {
+  flex: none; display: grid; place-items: center; width: 44px; height: 44px;
+  padding: 0; border: 0; background: transparent; color: #fff; cursor: pointer;
+}
+.todo-check::before {
+  grid-area: 1 / 1; content: ""; width: 17px; height: 17px;
+  border: 1px solid #879496; border-radius: 3px; background: #fff;
+}
+.todo-check.checked { color: #fff; }
+.todo-check.checked::before { border-color: #3263d6; background: #3263d6; }
+.todo-check.checked { font-size: 0; }
+.todo-check.checked::after { grid-area: 1 / 1; content: "✓"; font-size: 12px; z-index: 1; }
+.todo-content { flex: 1; }
+.todo-done .todo-content strong { text-decoration: line-through; }
+.todo-confirm {
+  flex: none; min-height: 44px; padding: 0 12px; border: 1px solid #3263d6;
+  border-radius: 6px; background: #3263d6; color: #fff; font: inherit; font-size: 12px; cursor: pointer;
+}
+.todo-confirm[hidden] { display: none; }
+.todo-check:focus-visible, .todo-confirm:focus-visible, .todo-content:focus-visible { outline: 2px solid #3263d6; outline-offset: 2px; }
+.todo-check:disabled, .todo-confirm:disabled { opacity: .55; cursor: wait; }
+.todo-confetti { position: fixed; z-index: 10000; width: 0; height: 0; pointer-events: none; }
+.todo-confetti-piece {
+  position: absolute; width: 6px; height: 9px; border-radius: 2px;
+  background: var(--todo-colour); animation: todo-burst 1.5s cubic-bezier(.08,.75,.22,1) forwards;
+}
+@keyframes todo-burst {
+  from { opacity: 1; transform: translate(-50%, -50%) rotate(0); }
+  65% { opacity: 1; }
+  to { opacity: 0; transform: translate(var(--todo-x), var(--todo-y)) rotate(var(--todo-rotation)); }
+}
+[data-theme="dark"] .todo-check::before { background: #171b1c; border-color: #a0aaac; }
+[data-theme="dark"] .todo-check.checked::before { background: #567ed3; border-color: #567ed3; }
+[data-theme="dark"] .todo-empty, [data-theme="dark"] .todo-no-future { color: #b6c0c1; }
+@media (prefers-reduced-motion: reduce) { .todo-confetti { display: none; } }

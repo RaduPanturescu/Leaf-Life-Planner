@@ -2,7 +2,7 @@
 
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { dateKey, parseDate, mortgagePayment, occursOn, documentOccurrences, calendarEntries } = require("../public/domain.js");
+const { dateKey, parseDate, mortgagePayment, occursOn, documentOccurrences, calendarEntries, priorityAppearance } = require("../public/domain.js");
 
 test("mortgage estimates fixed-rate monthly payments", () => {
   assert.ok(Math.abs(mortgagePayment(200000, 3, 25) - 948.4226277) < 0.001);
@@ -23,6 +23,15 @@ test("records stay off the calendar except document expiry and advance reminder"
 
 test("local calendar dates round-trip", () => {
   assert.equal(dateKey(parseDate("2026-12-20")), "2026-12-20");
+});
+
+test("high priority becomes imminent within seven days, including overdue items", () => {
+  const item = { priority: "high", completed: false };
+  assert.deepEqual(priorityAppearance(item, "2027-01-02", "2026-12-26"), { priority: "high", imminent: true });
+  assert.equal(priorityAppearance(item, "2027-01-03", "2026-12-26").imminent, false);
+  assert.equal(priorityAppearance(item, "2026-12-01", "2026-12-26").imminent, true);
+  assert.equal(priorityAppearance({ ...item, completed: true }, "2026-12-26", "2026-12-26").imminent, false);
+  assert.equal(priorityAppearance({ priority: "medium" }, "2026-12-26", "2026-12-26").imminent, false);
 });
 
 test("anniversaries recur yearly with a February 28 leap-day fallback", () => {

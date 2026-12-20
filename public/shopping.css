@@ -4,6 +4,9 @@
 .shopping-board h3 { margin: 0; font-size: 20px; letter-spacing: -.03em; overflow-wrap: anywhere; }
 .shopping-board-header p { margin: 6px 0 0; font-size: 11px; color: #8d8876; }
 .shopping-add { flex: none; padding: 8px; border: 0; background: transparent; color: #596c91; font-weight: 650; font-size: 12px; }
+.shopping-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px; }
+.shopping-clear { padding: 8px; border: 0; background: transparent; color: #a43832; font-weight: 650; font-size: 12px; }
+.shopping-clear:disabled { opacity: .5; }
 .shopping-items { margin: 0; padding: 0; list-style: none; }
 .shopping-line { display: flex; align-items: center; gap: 12px; min-height: 48px; border-bottom: 1px solid #ece5d1; }
 .shopping-toggle { width: 23px; height: 23px; flex: none; border: 1px solid #bdb8a8; background: transparent; border-radius: 2px; color: #bd4d46; font-size: 16px; }
@@ -15,3 +18,4 @@
 [data-theme="dark"] .shopping-board { background: #2c2a22; border-color: #514c3c; color: #f0eee5; }
 [data-theme="dark"] .shopping-line, [data-theme="dark"] .shopping-board-header { border-color: #4c483b; }
 [data-theme="dark"] .shopping-add { color: #a7c4ff; }
+[data-theme="dark"] .shopping-clear { color: #ffaaa0; }

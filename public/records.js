@@ -17,6 +17,7 @@ const recordFields = {
 };
 const recordExpanded = new Set();
 const recordPastExpanded = new Set();
+const recordNames = { vehicle: "car", pet: "pet", document: "document" };
 const recordPhotoPattern = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 const recordPhotoLimit = 3 * 1024 * 1024;
 let recordDialogBusy = false;
@@ -55,7 +56,7 @@ function recordActivityRow(parent, activity) {
   if (activity.completed) parts.push("Completed");
   info.append(el("p", "records-muted", parts.join(" · ")));
   if (activity.notes) info.append(el("p", "records-notes", activity.notes));
-  row.append(info, recordButton("Edit activity", () => openRecordActivity(parent, activity)));
+  row.append(info, recordButton("Edit element", () => openRecordActivity(parent, activity)));
   return row;
 }
 
@@ -80,7 +81,7 @@ function renderRecords(kind) {
       if (card.open) recordExpanded.add(parent.id); else recordExpanded.delete(parent.id);
     });
     const summary = el("summary", "records-summary");
-    summary.append(el("strong", "", parent.title), el("span", "records-muted", `${children.length} ${children.length === 1 ? "activity" : "activities"}`));
+    summary.append(el("strong", "", parent.title), el("span", "records-muted", `${children.length} ${children.length === 1 ? "element" : "elements"}`));
     card.append(summary);
     const body = el("div", "records-body");
     const facts = el("dl", "records-facts");
@@ -95,7 +96,7 @@ function renderRecords(kind) {
     if (facts.childElementCount) body.append(facts);
     if (parent.notes) body.append(el("p", "records-notes", parent.notes));
     const actions = el("div", "records-actions");
-    actions.append(recordButton("Edit record", () => openRecord(kind, parent)), recordButton("Add activity", () => openRecordActivity(parent)));
+    actions.append(recordButton(`Edit ${recordNames[kind]} info`, () => openRecord(kind, parent)), recordButton(`Add element to ${recordNames[kind]}`, () => openRecordActivity(parent)));
     body.append(actions);
     const upcoming = children.filter((item) => !item.completed && (!item.date || item.date >= today));
     const past = children.filter((item) => item.completed || (item.date && item.date < today));
@@ -103,7 +104,7 @@ function renderRecords(kind) {
     past.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
     body.append(el("h3", "", "Upcoming"));
     if (upcoming.length) upcoming.forEach((item) => body.append(recordActivityRow(parent, item)));
-    else body.append(el("p", "records-muted", "No upcoming activities."));
+    else body.append(el("p", "records-muted", "No upcoming elements."));
     const pastBox = el("details", "records-past");
     pastBox.open = recordPastExpanded.has(parent.id);
     pastBox.addEventListener("toggle", () => {
@@ -111,7 +112,7 @@ function renderRecords(kind) {
     });
     pastBox.append(el("summary", "", `Past and completed (${past.length})`));
     if (past.length) past.forEach((item) => pastBox.append(recordActivityRow(parent, item)));
-    else pastBox.append(el("p", "records-muted", "No past or completed activities."));
+    else pastBox.append(el("p", "records-muted", "No past or completed elements."));
     body.append(pastBox);
     const photos = [];
     if (kind === "document" && Array.isArray(parent.details.receipts)) {
@@ -167,6 +168,7 @@ function recordSelect(grid, labelText, name, value, choices) {
   select.value = value;
   label.append(select);
   grid.append(label);
+  return select;
 }
 
 function openRecord(kind, record = null) {
@@ -190,8 +192,10 @@ function recordEditor(kind, item, parent) {
   let photos = Array.isArray(details.receipts) ? details.receipts.slice() : [];
   const dialog = el("dialog", "records-dialog");
   const form = document.createElement("form");
-  const recordName = kind === "vehicle" ? "vehicle" : kind === "pet" ? "pet" : "document";
-  const title = el("h2", "", `${item ? "Edit" : "Add"} ${isActivity ? "activity" : recordName}`);
+  const recordName = recordNames[kind];
+  const title = el("h2", "", isActivity
+    ? `${item ? "Edit element of" : "Add element to"} ${parent.title}`
+    : item ? `Edit ${recordName} info` : `Add ${recordName}`);
   title.id = "records-dialog-title";
   dialog.setAttribute("aria-labelledby", title.id);
   form.append(title);
@@ -199,13 +203,17 @@ function recordEditor(kind, item, parent) {
   fieldset.className = "records-fieldset";
   const grid = el("div", "records-form-grid");
   if (isActivity) {
-    recordInput(grid, "Activity name", "name", "text", item && item.title, true);
-    recordSelect(grid, "Type", "activity_type", details.activity_type || "other", [
-      ["maintenance", "Maintenance"], ["repair", "Repair"], ["receipt", "Receipt"],
-      ["reminder", "Reminder"], ["appointment", "Appointment"], ["other", "Other"]
-    ]);
-    recordInput(grid, "Date", "date", "date", item && item.date, true);
-    recordSelect(grid, "Priority", "priority", item && item.priority || "medium", [["low", "Low"], ["medium", "Medium"], ["high", "High"]]);
+    recordInput(grid, "Element name", "name", "text", item && item.title, true);
+    const choices = kind === "vehicle"
+      ? [["maintenance", "Maintenance"], ["repair", "Repair"], ["receipt", "Receipt"], ["reminder", "Reminder"], ["appointment", "Appointment"], ["other", "Other"]]
+      : [["appointment", "Appointment"], ["reminder", "Reminder"], ["receipt", "Receipt"], ["other", "Other"]];
+    if (details.activity_type && !choices.some(([key]) => key === details.activity_type)) choices.push([details.activity_type, details.activity_type]);
+    const type = recordSelect(grid, "Type", "activity_type", details.activity_type || "other", choices);
+    recordInput(grid, "Date", "date", "date", item && item.date);
+    const priority = recordSelect(grid, "Priority", "priority", item && item.priority || "medium", [["low", "Low"], ["medium", "Medium"], ["high", "High"]]);
+    const updatePriority = () => { priority.closest("label").hidden = type.value === "receipt"; };
+    type.addEventListener("change", updatePriority);
+    updatePriority();
     recordInput(grid, "Notes", "notes", "textarea", item && item.notes);
     const completedLabel = el("label", "records-checkbox", "Completed");
     const completed = document.createElement("input");
@@ -219,7 +227,13 @@ function recordEditor(kind, item, parent) {
       if ((key === "vehicle" || key === "pet_name") && !value && item) value = item.title;
       recordInput(grid, label, name, type || "text", value, required);
     });
-    recordSelect(grid, "Priority", "priority", item && item.priority || "medium", [["low", "Low"], ["medium", "Medium"], ["high", "High"]]);
+    if (kind === "document") {
+      const priority = recordSelect(grid, "Expiry priority", "priority", item && item.priority || "medium", [["low", "Low"], ["medium", "Medium"], ["high", "High"]]);
+      const expiry = grid.querySelector('[name="expiry_date"]');
+      const updatePriority = () => { priority.closest("label").hidden = !expiry.value; };
+      expiry.addEventListener("input", updatePriority);
+      updatePriority();
+    }
     recordInput(grid, "Notes", "notes", "textarea", item && item.notes);
   }
   fieldset.append(grid);
@@ -280,10 +294,10 @@ function recordEditor(kind, item, parent) {
   submit.type = "submit";
   let deleteButton;
   if (item) {
-    deleteButton = recordButton(isActivity ? "Delete activity" : "Delete record", async () => {
+    deleteButton = recordButton(isActivity ? "Delete element" : `Delete ${recordName}`, async () => {
       if (recordDialogBusy) return;
       if (!isActivity && state.items.some((entry) => entry.details && entry.details.entity_type === "activity" && entry.details.parent_id === item.id)) {
-        error.textContent = "Delete this record's activities first.";
+        error.textContent = `Delete this ${recordName}'s elements first.`;
         return;
       }
       if (!window.confirm(`Delete "${item.title}"? This cannot be undone.`)) return;
@@ -329,7 +343,7 @@ function recordEditor(kind, item, parent) {
     }
     const updated = {
       ...(item || {}), kind, title: titleValue, date: isActivity ? data.get("date") : null,
-      priority: data.get("priority"),
+      priority: data.get("priority") || item?.priority || "medium",
       notes: String(data.get("notes") || ""),
       completed: isActivity ? data.has("completed") : !!(item && item.completed), details: updatedDetails
     };

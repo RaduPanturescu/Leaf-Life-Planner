@@ -51,6 +51,13 @@ function calendarEntries(items, day) {
   });
 }
 
+function priorityAppearance(item, day, today = dateKey(new Date())) {
+  const priority = ["low", "medium", "high"].includes(item.priority) ? item.priority : "medium";
+  const imminentLimit = parseDate(today);
+  imminentLimit.setDate(imminentLimit.getDate() + 7);
+  return { priority, imminent: priority === "high" && !item.completed && day <= dateKey(imminentLimit) };
+}
+
 if (typeof module !== "undefined") {
-  module.exports = { dateKey, parseDate, mortgagePayment, occursOn, documentOccurrences, calendarEntries };
+  module.exports = { dateKey, parseDate, mortgagePayment, occursOn, documentOccurrences, calendarEntries, priorityAppearance };
 }
