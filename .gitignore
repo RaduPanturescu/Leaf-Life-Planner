@@ -2,3 +2,15 @@
 /.env
 /.env.*
 !/.env.example
+node_modules/
+.svelte-kit/
+.wrangler/
+.dev.vars*
+!.dev.vars.example
+web/.env*
+web/build/
+web/wrangler.local.jsonc
+web/wrangler.deploy.jsonc
+web/test-results/
+web/playwright-report/
+private/

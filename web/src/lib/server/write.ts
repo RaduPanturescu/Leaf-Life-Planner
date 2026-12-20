@@ -1,0 +1,173 @@
+import { error, isHttpError } from '@sveltejs/kit';
+import type { Attachment, Command, Member } from '../model';
+import { GB, storageRate } from '../domain';
+import { checkAttachments, cleanup, stage, validateFile } from './storage';
+type Env = App.Platform['env'];
+/** Store a complete draft, retaining only this owner's explicitly selected attachments. */
+async function save(env: Env, user: Member, c: Extract<Command, { op: 'save' }>, uploads: File[]) {
+  const db = env.DB,
+    owner = user.id,
+    id = c.id ?? crypto.randomUUID(),
+    i = c.item;
+  const prior = c.id
+    ? (
+        await db
+          .prepare("SELECT id,mime,bytes,position FROM files WHERE owner=? AND item=? AND state='ready'")
+          .bind(owner, id)
+          .all<Attachment & { position: number }>()
+      ).results
+    : [];
+  const retained = prior.filter((f) => c.keep.includes(f.id));
+  if (retained.length !== c.keep.length) error(400, 'Invalid attachments.');
+  if (
+    c.id &&
+    !(await db
+      .prepare('SELECT 1 FROM items WHERE owner=? AND id=? AND updated_at=?')
+      .bind(owner, id, c.version ?? '')
+      .first())
+  )
+    error(409, 'This entry changed. Reload before editing.');
+  const added = uploads.map((file) => ({ id: crypto.randomUUID(), mime: file.type, bytes: file.size }));
+  checkAttachments(i, [...retained, ...added]);
+  for (const f of uploads) await validateFile(f);
+  await stage(env, owner, uploads, added);
+  const stamp = new Date(Math.max(Date.now(), (Date.parse(c.version || '') || 0) + 1)).toISOString();
+  const args = [
+    i.kind,
+    i.title,
+    i.date,
+    i.priority,
+    i.notes,
+    +i.completed,
+    JSON.stringify(i.details),
+    stamp
+  ];
+  const batch = c.id
+    ? [
+        db
+          .prepare(
+            'UPDATE items SET kind=?,title=?,date=?,priority=?,notes=?,completed=?,details=?,updated_at=? WHERE id=? AND owner=? AND updated_at=?'
+          )
+          .bind(...args, id, owner, c.version!),
+        db.prepare("INSERT INTO write_guard SELECT 'conflict' WHERE changes()=0"),
+        db
+          .prepare(
+            "UPDATE files SET item=NULL,state='trash' WHERE owner=? AND item=? AND id NOT IN (SELECT value FROM json_each(?))"
+          )
+          .bind(owner, id, JSON.stringify(c.keep))
+      ]
+    : [
+        db
+          .prepare(
+            'INSERT INTO items(kind,title,date,priority,notes,completed,details,updated_at,id,owner,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)'
+          )
+          .bind(...args, id, owner, stamp)
+      ];
+  // Removing a file leaves a gap. Append after the last retained position.
+  const nextPosition = retained.reduce((n, file) => Math.max(n, file.position + 1), 0);
+  for (const [idx, file] of added.entries()) {
+    batch.push(
+      db
+        .prepare(
+          "UPDATE files SET item=?,state='ready',position=? WHERE id=? AND owner=? AND state='pending'"
+        )
+        .bind(id, nextPosition + idx, file.id, owner),
+      db.prepare("INSERT INTO write_guard SELECT 'expired' WHERE changes()=0")
+    );
+  }
+  try {
+    await db.batch(batch);
+  } catch (e) {
+    if (added.length)
+      await db
+        .prepare(
+          "UPDATE files SET state='trash' WHERE owner=? AND state='pending' AND id IN (SELECT value FROM json_each(?))"
+        )
+        .bind(owner, JSON.stringify(added.map((f) => f.id)))
+        .run();
+    throw e;
+  }
+  if (prior.length !== retained.length) await cleanup(env).catch(() => {}); // retained quota, retried by admin
+}
+/** Every command runs after the Access hook. The account ID is never accepted as an owner. */
+export async function mutate(env: Env, user: Member, c: Command, uploads: File[] = []) {
+  const db = env.DB;
+  try {
+    if (uploads.length && c.op !== 'save') error(400, 'Unexpected files.');
+    switch (c.op) {
+      case 'save':
+        return await save(env, user, c, uploads);
+      case 'delete': {
+        const r = await db.prepare('DELETE FROM items WHERE owner=? AND id=?').bind(user.id, c.id).run();
+        if (!r.meta.changes) error(404, 'Entry unavailable.');
+        await cleanup(env).catch(() => {});
+        return;
+      }
+      case 'clear': {
+        const r = await db
+          .prepare(
+            `DELETE FROM items WHERE owner=? AND kind='shopping' AND coalesce(nullif(trim(json_extract(details,'$.list')),''),'Shopping list')=? AND id IN (SELECT value FROM json_each(?))`
+          )
+          .bind(user.id, c.list, JSON.stringify(c.ids))
+          .run();
+        return r.meta.changes === c.ids.length
+          ? ''
+          : 'Some items had already changed. The list has been refreshed.';
+      }
+      case 'profile':
+        await db.prepare('UPDATE users SET name=? WHERE id=?').bind(c.name, user.id).run();
+        user.name = c.name;
+        return;
+      case 'colors':
+        await db
+          .prepare('UPDATE users SET colors=? WHERE id=?')
+          .bind(JSON.stringify(c.colors), user.id)
+          .run();
+        user.colors = c.colors;
+        return;
+    }
+    if (!user.admin) error(403, 'Administrator access required.');
+    let stmt: D1PreparedStatement;
+    switch (c.op) {
+      case 'allow':
+        stmt = db
+          .prepare(
+            `INSERT INTO users(id,email) VALUES(?,?) ON CONFLICT(email) DO UPDATE SET allowed=1 WHERE admin=0 AND allowed=0`
+          )
+          .bind(crypto.randomUUID(), c.email);
+        break;
+      case 'account':
+        stmt = db
+          .prepare(
+            `UPDATE users SET ${c.action === 'remove' ? 'allowed=0' : 'active=?'} WHERE id=? AND admin=0 AND id<>? AND allowed=1`
+          )
+          .bind(...(c.action === 'remove' ? [] : [+(c.action === 'enable')]), c.id, user.id);
+        break;
+      case 'registration':
+        stmt = db.prepare('UPDATE settings SET registration=? WHERE id=1').bind(+c.open);
+        break;
+      case 'cap':
+        if (
+          (c.gb > 10 && c.gb * GB > c.previous && !c.confirmed) ||
+          c.rate !== storageRate(env.R2_SUBSCRIBED_BEFORE_2027 === 'true')
+        )
+          error(400, 'Review current prices and confirm the new storage limit.');
+        stmt = db.prepare('UPDATE settings SET cap=? WHERE id=1 AND cap=?').bind(c.gb * GB, c.previous);
+        break;
+      case 'cleanup':
+        return await cleanup(env);
+    }
+    await db.batch([
+      stmt,
+      db.prepare("INSERT INTO write_guard SELECT 'conflict' WHERE changes()=0"),
+      db.prepare('INSERT INTO changes(actor,action) VALUES(?,?)').bind(user.id, JSON.stringify(c))
+    ]);
+  } catch (e) {
+    if (isHttpError(e)) throw e;
+    if (String(e).includes('FOREIGN KEY'))
+      error(409, 'Remove linked activities before deleting this profile.');
+    if (/invalid parent|immutable relation|stale_write/.test(String(e)))
+      error(409, 'Entry unavailable, duplicate or changed. Reload and retry.');
+    throw e;
+  }
+}

@@ -1,0 +1,87 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  dayKey,
+  day,
+  calendarEntries,
+  shift,
+  todoGroups,
+  cents,
+  totals,
+  payment,
+  storageCost,
+  storageRate,
+  GB
+} from '../src/lib/domain';
+import { blank, type Item, type Kind } from '../src/lib/model';
+import { command, draft } from '../src/lib/server/validation';
+const item = (kind: Kind, date: string | null): Item => ({
+  ...blank(kind, date),
+  title: 'Example',
+  id: crypto.randomUUID(),
+  files: [],
+  created_at: '',
+  updated_at: ''
+});
+test('local dates, leap birthdays and expiry reminders', () => {
+  assert.equal(dayKey(day('2024-02-29')), '2024-02-29');
+  assert.equal(shift('2027-01-01', -1), '2026-12-31');
+  const b = item('anniversary', '2020-02-29');
+  assert.equal(calendarEntries([b], '2019-02-28').length, 0);
+  assert.equal(calendarEntries([b], '2023-02-28').length, 1);
+  assert.equal(calendarEntries([b], '2024-02-28').length, 0);
+  const d = item('document', null);
+  d.details.expiry_date = '2026-01-01';
+  assert.equal(calendarEntries([d], '2025-12-02')[0].derived, true);
+  assert.equal(calendarEntries([d], '2026-01-01').length, 1);
+  d.details.reminder_days = '0';
+  assert.equal(calendarEntries([d], '2025-12-02').length, 0);
+});
+test('empty tomorrow, overdue, completed and undated tasks', () => {
+  const rows = ['2026-03-01', '2026-03-03', '2026-02-01', null].map((d) => item('todo', d));
+  const groups = todoGroups([...rows, { ...rows[0], completed: true }], '2026-03-01');
+  assert.equal(groups[0].items.length, 1);
+  assert.equal(groups[1].label, 'Tomorrow');
+  assert.equal(groups[1].items.length, 0);
+  assert.match(groups[3].label, /Overdue/);
+  assert.equal(groups[4].label, 'No date');
+});
+test('exact cents, legacy amounts, card exclusion and mortgage estimates', () => {
+  assert.equal(cents('1.01'), 101);
+  assert.equal(cents('1.000'), null);
+  assert.equal(cents('1e3'), null);
+  const b = item('budget', '2026-08-28');
+  b.details.amount = '12.45';
+  const old = { ...b, details: { amount: '2.000', direction: 'income' as const } };
+  assert.deepEqual(totals([b, old, { ...b, date: '2026-09-01' }], '2026-08'), {
+    income: 200,
+    expense: 1245,
+    net: -1045,
+    breakdown: { other: 1245 }
+  });
+  assert.equal(payment({ principal: '1200', interest: '0', years: '1' }), 100);
+  assert.equal(payment({ principal: '200000', interest: '5', years: '30' })!.toFixed(2), '1073.64');
+});
+test('server rejects forged owner, injected fields, bad amounts and invalid records', () => {
+  const b = item('budget', '2026-02-29');
+  assert(!draft.safeParse({ ...blank('event'), title: 'test', owner: b.id }).success);
+  assert(!draft.safeParse({ ...blank('todo'), title: 'test', details: { parent_id: b.id } }).success);
+  assert(
+    !draft.safeParse({
+      ...blank('budget', b.date),
+      title: 'test',
+      details: { budget_type: 'card', limit: '12', debt: '5', cvv: '000' }
+    }).success
+  );
+  assert(!command.safeParse({ op: 'account', id: b.id, action: 'promote' }).success);
+  assert(!command.safeParse({ op: 'allow', email: '*@example.org' }).success);
+  assert(!draft.safeParse({ ...blank('document', b.date), title: 'test' }).success);
+});
+test('full month storage scenarios use whole GB-months and effective rates', () => {
+  assert.equal(storageCost(10 * GB, 0.015), '$0.00');
+  assert.equal(storageCost(10 * GB + 1, 0.015), '$0.02');
+  assert.equal(storageCost(50 * GB, 0.0185), '$0.74');
+  assert.equal(storageRate(true, new Date('2027-03-14')), 0.015);
+  assert.equal(storageRate(false, new Date('2027-01-01')), 0.0185);
+  assert.equal(storageRate(true, new Date('2027-03-15')), 0.0185);
+});

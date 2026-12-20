@@ -1,59 +1,194 @@
-# Seedly
+# Leaf · personal life planner
 
-A personal planning app with a Rust server and PostgreSQL. Each account has its own data. Open it in a browser on desktop or mobile; on supported devices, use the browser's **Install app** or **Add to Home Screen** option.
+Leaf brings your calendar, tasks, shopping lists, birthdays, documents, vehicles, pets, medication and finances into one private planner. Everyone opens the same URL. Each account owns its entries and files. Administrators manage admission and storage without browsing another person's planner.
 
-The budget records income and expenses in euros, shows monthly totals and manually tracks credit card debt and limits. It does not connect to banks or transfer money; never enter full card numbers or security codes. The mortgage calculator estimates a fixed-rate principal-and-interest payment; it does not include fees, taxes or insurance and is not financial advice.
-Anniversaries repeat yearly from their original date. February 29 anniversaries appear on February 28 in non-leap years.
+**Use [web/](web/) for the SvelteKit application.** It runs on Cloudflare Workers with D1, private R2 Standard storage and Cloudflare Access using Google. Node.js is needed for development and deployment. The Rust server, PostgreSQL, Dockerfile and plain JavaScript client at the repository root remain available for [legacy installations](docs/legacy-rust.md). The optional legacy Neon MCP configuration is unnecessary for Leaf. Leave it disconnected.
 
-Vehicles, pets, and documents have separate profiles. Add dated activities to a profile to place them on the calendar; receipts can be attached to activities and document profiles. When an expiry date is set, the document's expiration and optional advance reminder are displayed on the calendar. Old flat entries remain available in their category. Shopping items are grouped by list name; calendar category colours are saved per account.
+- [Local setup](#run-locally)
+- [Deploy on Cloudflare](#deploy-on-cloudflare)
+- [Administration and billing](#administration-and-billing)
+- [Move an existing PostgreSQL planner](docs/import-postgres.md)
+- [Tests and editor setup](#tests-and-editor-setup)
+- [Troubleshooting](#troubleshooting)
+
+## What is included
+
+| Area | Workflows |
+| --- | --- |
+| Overview | Month grid, selected day with tasks and events, counts, priority highlights, calendar colors, drag to reschedule and date editing |
+| Daily planning | Events with time and location, grouped to-dos, completion and reopening, named shopping lists with quantity and bulk deletion, yearly birthdays with photos and gift ideas |
+| Life admin | Document expiry and advance reminders, vehicle and pet profiles, upcoming and past activities, galleries, medication dosage and start dates |
+| Finances | Manual euro transactions, categories, monthly totals, six-month income, spending and net chart, manual credit card debt, mortgage estimate |
+| Account | Display name, Google sign-in through Access, sign-out, device theme, attachment management, mobile navigation and installable manifest |
+| Administration | Exact email allowlist, enrollment switch, account suspension, shared upload cap, per-user storage totals, cost preview and file cleanup |
+
+Dated activities appear in the calendar. A February 29 anniversary appears on February 28 in ordinary years. Reminders are calendar entries only. There are no scheduled notifications, offline synchronization, shared household data, bank connections or automatic medication schedules. Never enter payment credentials. Mortgage estimates cover principal and interest only.
 
 ## Run locally
 
-Install Rust and create a PostgreSQL database. Set environment variables before starting (or use an ignored `.env` file):
+Use Node.js 24 LTS and npm. Commands below use PowerShell and start at the repository root. Wrangler is installed by the lockfile. Local D1 and R2 run through Cloudflare's development runtime. No Cloudflare login or API key is required for local testing.
 
 ```powershell
-$env:DATABASE_URL = "postgres://USER:PASSWORD@HOST:5432/DATABASE"
-$env:COOKIE_SECURE = "false"
-cargo run
+Set-Location web
+npm ci
+npm run db:local
+npm run db:seed
+$env:LEAF_DEV_EMAIL = "admin@example.test"
+npm run dev
 ```
 
-Open `http://localhost:3000`. `COOKIE_SECURE=false` is for local HTTP development only. The server creates its tables on startup. Run tests with `cargo test` and `node --test tests\domain.test.js tests\budget.test.js tests\todos.test.js`.
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173). To try a normal user, stop Vite, change the email to `member@example.test` and restart it. For a temporary demo use [the preview route](http://127.0.0.1:5173/?preview=1). Refreshing discards demo changes. Use synthetic data.
 
-Select your account to change your display name or password. Password changes require the current password and sign out other sessions. Email-based password recovery is not available.
+Local login needs both SvelteKit development mode and a loopback host. Do not expose the dev server through a tunnel, shared proxy or public network. Keep the local binding configuration separate from production. The production build ignores `LEAF_DEV_EMAIL` and the demo switch. Without valid Access configuration it denies requests. After local use, run `Remove-Item Env:LEAF_DEV_EMAIL -ErrorAction SilentlyContinue` to clear the shell setting.
 
-## Deploy for phone and desktop
+## Deploy on Cloudflare
 
-Provision a managed PostgreSQL database and deploy the included Dockerfile to a hosting provider that supplies HTTPS. Set `DATABASE_URL` to the provider's connection string, including the TLS settings required by the provider. Set `PORT` if needed. Secure cookies are enabled by default and require HTTPS. Configure the provider to redirect HTTP to HTTPS; the app adds HSTS and basic browser security headers when secure cookies are enabled. Static files are gzip-compressed when supported by the browser. The app does not set up hosting or a database account automatically.
+Run all commands in **web/**. Complete the steps separately for test and production environments, with distinct names, D1 IDs, private buckets, Access policies and audiences. Do not point a preview deployment at live data.
 
-### Neon free PostgreSQL
+### 1. Prepare the account and CLI
 
-Neon's [free plan](https://neon.com/pricing) is suitable for occasional use and does not require a credit card. Create a Neon project in a nearby region, select **Connect**, and copy its PostgreSQL connection string into your deployment provider's secret environment variable `DATABASE_URL`. Set `sslmode=verify-full` in the URL to verify the server certificate and hostname. Do not paste credentials into chat or commit them; use the placeholder-only [`.env.example`](.env.example) as a template. The Rust server uses PostgreSQL directly and creates its tables at startup.
+1. Create a Cloudflare account with multifactor authentication, enable Workers Free and select your free `workers.dev` subdomain. A paid domain is optional.
+2. Open Cloudflare Zero Trust and create a Free organization. Record the team slug from **Zero Trust → Settings → Team name and domain**. For `family.cloudflareaccess.com` the slug is `family`.
+3. Enable [R2](https://developers.cloudflare.com/r2/get-started/) and review the subscription and overage terms. R2 can incur charges. Set [billing alerts](https://developers.cloudflare.com/billing/manage/budget-alerts/) before storing real data.
+4. Sign in with the local Wrangler CLI. Check the displayed account before any remote command. If you have several accounts, set `CLOUDFLARE_ACCOUNT_ID` locally to the intended account ID.
 
-Neon scales to zero when idle, so the first request after inactivity may take longer. Free-tier usage and storage are limited; receipt images consume database space. Free recovery history is short, so arrange independent, encrypted backups. A Neon database alone does not host this app: the Rust server also needs an HTTPS hosting provider before it can be used from your phone.
+```powershell
+npm ci
+npx wrangler login
+npx wrangler whoami
+npm run check
+npm test
+npm run build
+```
 
-The workspace includes an optional Neon MCP configuration for development. It scopes access to this project, hides secrets in tool results, and uses browser sign-in. Review its permissions before authorizing it; use it only with development data. The project scope includes all branches, so select the intended branch explicitly. MCP setup does not configure the app's `DATABASE_URL`.
+Wrangler authenticates through a browser. Keep its credentials on the deployment machine. Leaf does not need a Cloudflare API token, a Google client secret, an R2 S3 access key, a signing private key or a PostgreSQL connection string at runtime.
 
-Configuration:
+### 2. Create and bind the database and bucket
 
-| Variable | Purpose | Default |
-| --- | --- | --- |
-| `DATABASE_URL` | PostgreSQL connection string | Required |
-| `PORT` | Listening port | `3000` |
-| `BIND_ADDRESS` | Listening IP address | `127.0.0.1` with insecure cookies; otherwise `0.0.0.0` |
-| `COOKIE_SECURE` | Set to `false` only for local HTTP | `true` |
-| `AUTH_REQUESTS_PER_MINUTE` | Login and registration attempts per connecting IP per instance | `10` |
-| `ADMIN_EMAIL` | Email of the single bootstrap administrator | Unset |
-| `ADMIN_BOOTSTRAP_PASSWORD` | Bootstrap administrator password (10–1024 bytes); required whenever `ADMIN_EMAIL` is set | Unset |
-| `RUST_LOG` | Server logging filter | Unset |
+For a fresh deployment run these commands once. Adjust the resource names if needed. If Wrangler offers to edit the tracked configuration, decline and edit the ignored deployment copy instead.
 
-The in-process rate limiter uses the actual connecting IP, not untrusted forwarding headers. Behind a reverse proxy, connections may share the proxy's IP; configure a rate limit at the trusted edge as well. The limiter is per instance and resets on restart. The application stores uploaded receipt images in the database; requests are limited to 4 MiB. Plan database storage and backups accordingly.
+```powershell
+Copy-Item wrangler.jsonc wrangler.deploy.jsonc
+npx wrangler d1 create leaf-db
+npx wrangler r2 bucket create leaf-private
+```
 
-### Administration API
+Edit `web/wrangler.deploy.jsonc`. Keep `web/wrangler.jsonc` as the local template. Do not put credentials in either file.
 
-Set both administrator variables securely on **every instance** before starting the server. On first startup, the server normalizes the email and creates the admin account with an Argon2 password hash before accepting requests. If that email already belongs to a non-admin account, startup fails instead of promoting it; public registration never grants admin rights. Existing administrators must match the configured email and remain active, otherwise startup fails. Keep the variables configured on subsequent starts. The bootstrap password is used only when creating the account; changing it later does not change the stored password. Protect environment variables and deployment logs; do not commit credentials. With neither variable set and no existing administrator, the app runs without an admin.
+| Setting | Value |
+| --- | --- |
+| `name` | Worker name, for example `leaf` |
+| `d1_databases[0].binding` | `DB` |
+| `d1_databases[0].database_name` and `database_id` | Name and UUID returned by D1. Replace the all-zero ID. |
+| `r2_buckets[0].binding` and `bucket_name` | `FILES` and the private bucket's exact name |
+| `vars.ACCESS_TEAM` | Team slug only, without protocol or suffix |
+| `vars.ACCESS_AUD` | Leave empty for the first locked deployment. Fill in the Access application audience in step 5. |
+| `vars.R2_SUBSCRIBED_BEFORE_2027` | String `"true"` only if this R2 subscription started before January 1, 2027. Used for cost estimates. |
+| `preview_urls` | Keep `false`. Preserve the adapter-generated output paths and compatibility flags. |
 
-After signing in, administrators can use **Admin** to manage registration and account access. `GET /api/admin` returns `{registration_open, users}` (each user has `id`, `email`, `is_active`, `is_admin`); `PUT /api/admin/registration` with `{"registration_open": false}` closes registration, and `PUT /api/admin/users/:id` with `{"is_active": false}` disables an account and revokes its sessions. Use `true` to reverse either setting. Administrator accounts cannot be enabled or disabled via the API. Settings persist in PostgreSQL. These APIs expose account metadata only; planner data remains scoped to its owner. `/api/me`, login, and registration responses include `is_admin`.
+In **R2 → leaf-private → Settings**, keep the public development URL disabled, add no custom domains and grant no public CORS access. Use a dedicated bucket. Only the Worker reads or writes files using its [R2 binding](https://developers.cloudflare.com/r2/api/workers/workers-api-usage/).
 
-This is an initial release, not a medical reminder service: it does not send notifications, provide offline sync, or replace medical advice. Before hosting sensitive personal or medical information, arrange appropriate access controls, backups, privacy protections, monitoring, and a production security review.
+```powershell
+npx wrangler d1 migrations apply DB --remote --config wrangler.deploy.jsonc
+npx wrangler deploy --dry-run --config wrangler.deploy.jsonc
+npx wrangler deploy --config wrangler.deploy.jsonc
+```
 
-For a visual-only demo without a database, run `python -m http.server 8765 --bind 127.0.0.1 --directory public` and open `http://127.0.0.1:8765/?preview=1`. Demo changes are temporary and disappear when the page is reloaded. Do not enter real private information in the demo.
+Check the dry run for `DB`, `FILES` and the intended Worker name before deploying. Record the resulting `https://leaf.<account-subdomain>.workers.dev` URL. At this stage the app rejects data requests because the audience is empty. Do not enter real planner data yet.
+
+### 3. Connect personal Google accounts to Access
+
+Follow [Cloudflare's Google identity provider guide](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/google/). A Google Workspace subscription is unnecessary.
+
+1. In Google Cloud Console create a project. Open **Google Auth Platform** and configure Branding, support contact and an **External** audience. If the project is in Testing, add the two Google accounts as test users.
+2. Create an OAuth client of type **Web application**. Replace `TEAM` with the slug from step 1. The origin and callback belong to Cloudflare Access.
+
+```text
+Authorized JavaScript origin
+https://TEAM.cloudflareaccess.com
+
+Authorized redirect URI
+https://TEAM.cloudflareaccess.com/cdn-cgi/access/callback
+```
+
+3. In **Cloudflare Zero Trust → Integrations → Identity providers**, add **Google**. Enter the OAuth client ID and secret directly in Cloudflare's secure configuration screen. Test the integration and save. Keep the secret out of this project, chat, source control, frontend environment variables and deployment logs.
+4. The provider setup and OAuth exchanges use HTTPS. The browser will see ordinary authentication redirects, a public client identifier and session cookies. The Google client secret remains with the identity provider configuration. Use the same team slug for the app's issuer check.
+
+### 4. Protect the entire Worker
+
+1. In **Workers & Pages → Leaf → Access**, select **Protect this Worker behind Access**. Cover production and any preview routes. If the dashboard uses the hostname workflow instead, protect the entire `workers.dev` hostname with no path restriction. Check for additional domains and remove any bypass. See [Workers Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/).
+2. Open that application in **Zero Trust → Access controls → Applications**. Select Google as the sole login method. Disable other login providers for this application, including one-time PIN. Verify the login page displays Google. Choose a session duration, for example 24 hours.
+3. Create a single **Allow** policy. For a private two-person deployment, choose **Include → Emails** and enter the exact two addresses. Remove automatically created broad policies. Do not use Bypass or a wildcard email domain. Review [policy evaluation](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/).
+4. Leaf also checks the administrator's D1 list on every request. With the two-address policy, adding a third person requires updating both lists. For a single list managed exclusively inside Leaf, an alternative is an Access policy permitting authenticated users of the configured Google login method. In that mode other Google users can pass the outer sign-in gate and potentially consume Access seats. Leaf still denies them all planner data until approved. Keep registration closed during setup.
+
+**Why two controls?** Access authenticates the visitor. Leaf owns admission, account suspension, data ownership and admin rights. Leaf never calls Cloudflare's management API to rewrite a policy. This keeps management credentials out of the Worker.
+
+### 5. Configure the audience and first administrator
+
+Copy the **Application Audience (AUD) Tag** from this Access application. Paste the exact tag into `vars.ACCESS_AUD` in `wrangler.deploy.jsonc`. Use the application audience, not the Google client ID or Cloudflare account ID.
+
+For a migration, follow [the import guide](docs/import-postgres.md) now instead of seeding an account. For an empty installation open **Storage & databases → D1 → leaf-db → Console**. Replace the example email with your actual verified Google address and replace the example ID with a fresh UUID generated using `node -p "crypto.randomUUID()"`. Run once.
+
+```sql
+INSERT INTO users (id,email,name,admin)
+VALUES ('00000000-0000-4000-8000-000000000003','owner@example.com','Owner',1);
+```
+
+The database allows one administrator. Signing in first cannot grant that role. Never run `scripts/dev.sql` remotely. Finish deployment with the same config used to provision the resources.
+
+```powershell
+npm run build
+npx wrangler deploy --config wrangler.deploy.jsonc
+```
+
+The [server hook](web/src/hooks.server.ts) checks the Access assertion with [Cloudflare's public signing keys](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/), issuer, audience, type and timestamp checks. It binds the verified subject to the pre-approved account at first enrollment. A later subject change requires manual recovery. No provider token is returned in page data. Mutations check the origin and reject stale tabs signed in as another account.
+
+### 6. Verify before real use
+
+- In a private browser, open the common Worker URL. Expect Access first. Sign in with the designated administrator. Confirm **Administration** is visible.
+- In **Administration → Allowed emails**, add the second exact email and allow enrollment. Sign in as that person in another browser profile. Pause registration after setup if desired. Existing enrolled users still work.
+- Create different sample tasks for each person. Try the other person's attachment URL. Expect a denial or 404. Confirm a third account cannot access Leaf and a member cannot access admin controls.
+- Disable the test member. Their next request should be denied. Re-enable, sign out of Access and authenticate again. Confirm the original data remains.
+- Test PDF download, phone navigation, calendar dates, a failed upload and a second sign-in after session expiry. Check the network inspector locally for same-origin Leaf calls. Never share raw HAR files, session cookies or JWTs.
+- Inspect Worker metrics, usage and errors with realistic data. Use the browser's install or add-to-home-screen command on supported devices. Test Access login in standalone mode separately.
+
+## Administration and billing
+
+**Allow email** adds an exact address to D1. **Pause registration** blocks first-time enrollment. **Disable** suspends an account and **Remove** takes it off the in-app allowlist. Both retain data, and older Access assertions stay revoked after restoration. Re-allowing a disabled account also requires enabling it. For permanent removal, remove any outer policy allowance and [revoke Access sessions](https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/). Access logout can affect other apps in the same organization.
+
+**Storage and costs** starts at 8 decimal GB shared across both accounts. Administrators get an 80% warning and everyone sees a warning from 95%. A D1 reservation checks each incoming attachment before writing to R2. Concurrent uploads, replacements and pending deletions count against space. Under **My account → My attachments**, open the largest entries and remove unwanted files. Admins can retry cleanup. Interrupted reservations become eligible after 24 hours.
+
+The administrator can set 1–1,000 GB. Increasing into paid storage requires acknowledgment. The estimate compares today's volume with the proposed maximum for a full month. Lowering a cap preserves files. Leaf limits its own uploads and downloads to 100,000 writes and 1 million reads per UTC calendar month.
+
+**This is not a guaranteed billing cap.** [R2 Standard pricing](https://developers.cloudflare.com/r2/pricing/) includes 10 GB-month, 1 million Class A and 10 million Class B operations per month. Billing averages daily storage peaks and rounds to billing units. The estimator uses $0.015 per additional GB-month until the subscription's announced transition to $0.0185 on January 1 or March 15, 2027. It excludes operations, taxes, backups and other buckets. Check the rate in [domain.ts](web/src/lib/domain.ts) when pricing changes. [Workers spending limits](https://developers.cloudflare.com/billing/manage/spend-management/) exclude R2. Budget alerts send email and do not stop usage.
+
+The browser optimizes images and eligible PDFs locally. Review legibility before saving or select the original. Signed, encrypted and form PDFs detected by the optimizer are preserved. Keep independent originals for important records. Limits include 1 MiB per anniversary image, up to 20 files per entry, 3 MiB of encoded receipt images, 5 MB per PDF and 12 MB per save including form overhead. The server validates file headers and sizes. It does not scan for malware.
+
+## Tests and editor setup
+
+```powershell
+npm run check
+npm test
+npx playwright install chromium
+npm run test:e2e
+npm run build
+npx wrangler deploy --dry-run
+```
+
+The integration tests exercise disposable bindings. Browser tests use separate local storage in `.wrangler/browser-db`. To use an existing Edge or Chromium installation, set `LEAF_BROWSER` to its executable path instead of downloading Chromium. Build checks scan for known sensitive markers in client assets. Review any new server-to-client return values as part of code review.
+
+Open this repository in VS Code, install the suggested Svelte extension and select the workspace TypeScript version. For a quick symbol index use `npm run --silent context -- authenticate` or `npm run --silent context -- storage`. See [AGENTS.md](AGENTS.md) and the [Copilot skill](.github/skills/leaf-navigation/SKILL.md) for language servers and feature-specific entry points.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| 403 before Leaf opens | Check the correct Access application, production hostname, Google test audience and exact policy emails. |
+| 403 from Leaf | Verify the team slug, AUD tag, enrollment switch, D1 address, active flag and whether Access needs a fresh session. Inspect identity metadata privately. Never paste an assertion into an online debugger. |
+| Google redirect mismatch | Match the configured team URL and callback path exactly. |
+| Local sign-in fails | Run local migrations and seed, set the dev email before starting Vite and use the loopback address. |
+| Database unavailable | Check that the selected deployment config binds the migrated D1 database as `DB`. |
+| Attachment upload fails | Check the private `FILES` binding, file and operation limits, remaining capacity and pending cleanup. |
+| Costs look different | Compare account-wide usage and billing dates to Leaf's storage-only estimates. Check all projects and backups. |
+
+For updates run tests and build, back up D1 and the matching R2 objects, review new migrations, then apply them and redeploy with the same ignored config. Practice restoring both stores. [D1 Time Travel](https://developers.cloudflare.com/d1/platform/limits/) alone cannot restore deleted R2 objects. Avoid live credentials and user data in staging, telemetry, screenshots or bug reports.
