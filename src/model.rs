@@ -37,6 +37,45 @@ pub struct AccountStatus {
     pub is_active: bool,
 }
 
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Preferences {
+    pub colors: Colors,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Colors {
+    pub event: String,
+    pub todo: String,
+    pub admin: String,
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            colors: Colors {
+                event: "#5281dd".into(),
+                todo: "#ca9453".into(),
+                admin: "#628e86".into(),
+            },
+        }
+    }
+}
+
+impl Preferences {
+    pub fn validate(&self) -> Result<(), &'static str> {
+        for color in [&self.colors.event, &self.colors.todo, &self.colors.admin] {
+            let bytes = color.as_bytes();
+            if bytes.len() != 7 || bytes[0] != b'#' || !bytes[1..].iter().all(u8::is_ascii_hexdigit)
+            {
+                return Err("Colors must be six-digit hex strings such as #5281dd.");
+            }
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod admin_tests {
     use super::*;
@@ -130,6 +169,11 @@ pub fn validate_item(input: &ItemInput) -> Result<Option<NaiveDate>, &'static st
         return Err("Invalid item details.");
     }
     validate_details(&input.kind, &input.details)?;
+    if input.details.get("entity_type").and_then(Value::as_str) == Some("record")
+        && input.date.is_some()
+    {
+        return Err("A record must not have a calendar date.");
+    }
     let date = input
         .date
         .as_deref()
@@ -144,17 +188,79 @@ pub fn validate_item(input: &ItemInput) -> Result<Option<NaiveDate>, &'static st
 
 fn validate_details(kind: &str, details: &Value) -> Result<(), &'static str> {
     let fields = details.as_object().ok_or("Invalid item details.")?;
-    let allowed: &[&str] = match kind {
-        "event" => &["time", "location"],
-        "todo" => &["list"],
-        "shopping" => &["list", "quantity"],
-        "anniversary" => &["person"],
-        "document" => &["document_type", "reference"],
-        "vehicle" => &["vehicle", "mileage", "record_type", "receipts"],
-        "medication" => &["doses_per_day", "dosage"],
-        "pet" => &["pet_name", "breed"],
-        "budget" => &["direction", "amount"],
-        "loan" => &["principal", "interest", "years"],
+    let grouped =
+        matches!(kind, "vehicle" | "pet" | "document") && fields.contains_key("entity_type");
+    let entity_type = if grouped {
+        match fields.get("entity_type").and_then(Value::as_str) {
+            Some("record") => {
+                if kind == "document" {
+                    if fields
+                        .get("expiry_date")
+                        .and_then(Value::as_str)
+                        .is_some_and(|s| !s.is_empty())
+                        && fields
+                            .get("reminder_days")
+                            .and_then(Value::as_str)
+                            .filter(|s| !s.is_empty())
+                            .is_none()
+                    {
+                        return Err("A document record requires reminder days.");
+                    }
+                }
+                "record"
+            }
+            Some("activity") => {
+                let parent = fields
+                    .get("parent_id")
+                    .and_then(Value::as_str)
+                    .ok_or("An activity requires a parent ID.")?;
+                Uuid::parse_str(parent).map_err(|_| "Invalid parent ID.")?;
+                if !matches!(
+                    fields.get("activity_type").and_then(Value::as_str),
+                    Some(
+                        "maintenance" | "repair" | "receipt" | "reminder" | "appointment" | "other"
+                    )
+                ) {
+                    return Err("Invalid activity type.");
+                }
+                "activity"
+            }
+            _ => return Err("Invalid entity type."),
+        }
+    } else {
+        ""
+    };
+    let allowed: &[&str] = match (kind, entity_type) {
+        (_, "record") => &[
+            "entity_type",
+            "vehicle",
+            "make",
+            "model",
+            "registration",
+            "mileage",
+            "year",
+            "pet_name",
+            "species",
+            "breed",
+            "birthday",
+            "document_type",
+            "reference",
+            "issued_date",
+            "expiry_date",
+            "reminder_days",
+            "receipts",
+        ],
+        (_, "activity") => &["entity_type", "parent_id", "activity_type", "receipts"],
+        ("event", _) => &["time", "location"],
+        ("todo", _) => &["list"],
+        ("shopping", _) => &["list", "quantity"],
+        ("anniversary", _) => &["person"],
+        ("document", _) => &["document_type", "reference"],
+        ("vehicle", _) => &["vehicle", "mileage", "record_type", "receipts"],
+        ("medication", _) => &["doses_per_day", "dosage"],
+        ("pet", _) => &["pet_name", "breed"],
+        ("budget", _) => &["direction", "amount"],
+        ("loan", _) => &["principal", "interest", "years"],
         _ => return Err("Invalid item category."),
     };
     for (key, value) in fields {
@@ -191,7 +297,22 @@ fn validate_details(kind: &str, details: &Value) -> Result<(), &'static str> {
         if text.len() > 500 || text.contains('\0') {
             return Err("Invalid item detail value.");
         }
+        if key == "reminder_days"
+            && !text.is_empty()
+            && (!text.bytes().all(|b| b.is_ascii_digit())
+                || text.parse::<u32>().map(|n| n > 3650).unwrap_or(true))
+        {
+            return Err("Reminder days must be an integer from 0 to 3650.");
+        }
         if !text.is_empty() {
+            if matches!(key.as_str(), "birthday" | "issued_date" | "expiry_date")
+                && (text.len() != 10
+                    || NaiveDate::parse_from_str(text, "%Y-%m-%d")
+                        .map(|date| date.format("%Y-%m-%d").to_string() != text)
+                        .unwrap_or(true))
+            {
+                return Err("Invalid detail date; use YYYY-MM-DD.");
+            }
             let bounds = match key.as_str() {
                 "mileage" => Some((0.0, 100_000_000.0)),
                 "doses_per_day" => Some((1.0, 100.0)),
@@ -308,5 +429,102 @@ mod tests {
         assert!(validate_item(&input).is_err());
         input.date = Some("2000-02-29".into());
         assert!(validate_item(&input).is_ok());
+    }
+
+    #[test]
+    fn validates_grouped_records_and_legacy_items() {
+        let mut input = item();
+        input.kind = "vehicle".into();
+        input.details = json!({"vehicle":"Car","record_type":"repair","mileage":"123"});
+        assert!(validate_item(&input).is_ok());
+        input.details = json!({"entity_type":"record","make":"Example","mileage":"123","receipts":["data:image/png;base64,YQ=="]});
+        assert!(validate_item(&input).is_err());
+        input.date = None;
+        assert!(validate_item(&input).is_ok());
+        input.details["receipts"] = json!(["data:image/svg+xml;base64,YQ=="]);
+        assert!(validate_item(&input).is_err());
+        input.details =
+            json!({"entity_type":"record", "birthday":"2024-02-29", "issued_date":"2024-01-01"});
+        assert!(validate_item(&input).is_ok());
+        input.details["birthday"] = json!("2023-02-29");
+        assert!(validate_item(&input).is_err());
+        input.details["birthday"] = json!("2024-2-29");
+        assert!(validate_item(&input).is_err());
+        input.kind = "document".into();
+        input.details =
+            json!({"entity_type":"record","expiry_date":"2026-12-20","reminder_days":"3650"});
+        assert!(validate_item(&input).is_ok());
+        for invalid in ["3651", "-1", "1.5", "", "NaN"] {
+            input.details["reminder_days"] = json!(invalid);
+            assert!(validate_item(&input).is_err());
+        }
+        input.details = json!({"entity_type":"record","reminder_days":"0"});
+        assert!(validate_item(&input).is_ok());
+        input.kind = "pet".into();
+        input.details = json!({"entity_type":"record","pet_name":"Pip"});
+        assert!(validate_item(&input).is_ok());
+        input.details = json!({"pet_name":"Pip","breed":"Mixed"});
+        assert!(validate_item(&input).is_ok());
+        input.kind = "document".into();
+        input.details = json!({"document_type":"Passport","reference":"123"});
+        assert!(validate_item(&input).is_ok());
+    }
+
+    #[test]
+    fn validates_activities() {
+        let mut input = item();
+        input.kind = "pet".into();
+        let parent = Uuid::new_v4().to_string();
+        for kind in [
+            "maintenance",
+            "repair",
+            "receipt",
+            "reminder",
+            "appointment",
+            "other",
+        ] {
+            input.details = json!({"entity_type":"activity","parent_id":parent,"activity_type":kind,"receipts":[]});
+            assert!(validate_item(&input).is_ok());
+        }
+        for details in [
+            json!({"entity_type":"activity","parent_id":"bad","activity_type":"other"}),
+            json!({"entity_type":"activity","activity_type":"other"}),
+            json!({"entity_type":"activity","parent_id":parent,"activity_type":"bad"}),
+            json!({"entity_type":"record","parent_id":parent}),
+            json!({"entity_type":"wrong"}),
+            json!({"entity_type":null}),
+            json!({"entity_type":"activity","parent_id":parent,"activity_type":"other","extra":"x"}),
+        ] {
+            input.details = details;
+            assert!(validate_item(&input).is_err());
+        }
+    }
+
+    #[test]
+    fn validates_preferences() {
+        let defaults = Preferences::default();
+        assert_eq!(
+            serde_json::to_value(&defaults).unwrap(),
+            json!({
+                "colors":{"event":"#5281dd","todo":"#ca9453","admin":"#628e86"}
+            })
+        );
+        assert!(defaults.validate().is_ok());
+        for body in [
+            json!({"colors":{"event":"#aAbBcC","todo":"#000000","admin":"#FFFFFF"}}),
+            json!({"colors":{"event":"#abc","todo":"#000000","admin":"#ffffff"}}),
+            json!({"colors":{"event":"#gg0000","todo":"#000000","admin":"#ffffff"}}),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let preferences: Preferences = serde_json::from_value(body.1).unwrap();
+            assert_eq!(preferences.validate().is_ok(), body.0 == 0);
+        }
+        assert!(serde_json::from_value::<Preferences>(
+            json!({"colors":{"event":"#ffffff","todo":"#ffffff"}})
+        )
+        .is_err());
+        assert!(serde_json::from_value::<Preferences>(json!({"colors":{"event":"#ffffff","todo":"#ffffff","admin":"#ffffff","extra":"#ffffff"}})).is_err());
     }
 }

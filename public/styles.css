@@ -5,6 +5,9 @@
   font-size: 14px;
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;
+  --calendar-event: #5281dd;
+  --calendar-todo: #ca9453;
+  --calendar-admin: #628e86;
 }
 
 * { box-sizing: border-box; }
@@ -16,6 +19,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   outline-offset: 2px;
 }
 .hidden { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .muted { color: #7d8587; }
 .eyebrow {
   margin: 0 0 9px;
@@ -219,7 +223,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   font-size: 18px;
 }
 .calendar-actions button:hover { background: #f4f6f6; }
-.calendar-actions button:first-child { margin-right: 6px; font-size: 11px; font-weight: 650; }
+.calendar-actions #today-button { margin-right: 6px; font-size: 11px; font-weight: 650; }
+.calendar-actions #colors-button { font-size: 16px; }
 .weekdays, .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .weekdays { border-top: 1px solid #e9eced; border-bottom: 1px solid #e9eced; }
 .weekdays span { padding: 12px 9px; color: #9ba3a5; font-size: 9px; font-weight: 700; letter-spacing: .06em; }
@@ -236,6 +241,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .calendar-day:hover { background: #fafbfc; }
 .calendar-day.outside { background: #fafbfb; }
 .calendar-day.selected { background: #f4f7fc; }
+.calendar-day.drop-target { box-shadow: inset 0 0 0 2px #5281dd; }
 .date-number {
   display: grid;
   place-items: center;
@@ -255,29 +261,30 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   margin: 4px 0;
   padding: 4px 4px 4px 6px;
   border: 0;
-  border-left: 2px solid #5281dd;
-  background: #f0f4fc;
-  color: #395d9d;
+  border-left: 3px solid var(--entry-color, var(--calendar-event));
+  background: transparent;
+  color: #34444a;
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 10px;
   cursor: grab;
 }
-.calendar-entry.todo, .calendar-entry.shopping { border-left-color: #ca9453; background: #fbf5eb; color: #88643c; }
+.calendar-entry.todo, .calendar-entry.shopping { --entry-color: var(--calendar-todo); }
 .calendar-entry.document, .calendar-entry.vehicle, .calendar-entry.medication,
 .calendar-entry.pet, .calendar-entry.budget, .calendar-entry.loan {
-  border-left-color: #628e86;
-  background: #edf5f3;
-  color: #4b746c;
+  --entry-color: var(--calendar-admin);
 }
-.calendar-entry.anniversary { border-left-color: #cb8374; background: #fbf2ef; color: #995f54; }
+.calendar-entry.anniversary { --entry-color: var(--calendar-event); }
 .calendar-entry.done { opacity: .6; text-decoration: line-through; }
 .more-items { padding-left: 4px; color: #8d9698; font-size: 10px; }
 .calendar-footer { display: flex; flex-wrap: wrap; gap: 17px; padding: 15px 0; color: #929b9d; font-size: 10px; }
-.legend-dot { display: inline-block; width: 7px; height: 7px; margin-right: 5px; background: #5281dd; }
-.task-dot { background: #ca9453; }
-.admin-dot { background: #628e86; }
+.legend-dot { display: inline-block; width: 7px; height: 7px; margin-right: 5px; background: var(--calendar-event); }
+.task-dot { background: var(--calendar-todo); }
+.admin-dot { background: var(--calendar-admin); }
+.color-fields { display: grid; gap: 12px; }
+.color-fields label { display: flex; align-items: center; justify-content: space-between; }
+.color-fields input { width: 50px; height: 40px; margin: 0; padding: 3px; }
 .drag-hint { margin-left: auto; }
 
 .right-column { min-width: 0; border-left: 1px solid #eceeef; }
@@ -286,6 +293,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .day-subtitle { margin: 6px 0 23px; font-size: 12px; }
 .day-entry, .list-entry { display: flex; align-items: flex-start; gap: 10px; padding: 15px 0; border-top: 1px solid #eff1f1; }
 .check {
+  position: relative;
   display: grid;
   flex: none;
   place-items: center;
@@ -298,6 +306,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   color: #fff;
   font-size: 11px;
 }
+.check::before { position: absolute; width: 44px; height: 44px; content: ""; }
 .check.checked { border-color: #3263d6; background: #3263d6; }
 .item-content { min-width: 0; padding: 0; border: 0; background: none; color: inherit; text-align: left; }
 .item-content strong, .item-content small { display: block; overflow-wrap: anywhere; }
@@ -371,7 +380,7 @@ input, select, textarea {
 }
 textarea { resize: vertical; }
 .dialog-actions { display: flex; align-items: center; gap: 9px; margin-top: 20px; }
-.dialog-actions span { flex: 1; }
+.dialog-actions > span { flex: 1; }
 .secondary { min-height: 41px; padding: 0 15px; border: 1px solid #dfe4e5; border-radius: 5px; background: #fff; color: #596365; font-size: 12px; }
 .delete-button, .text-button { padding: 0; border: 0; background: none; color: #b35e54; font-size: 12px; }
 .error { color: #b54c43; font-size: 12px; }
@@ -427,6 +436,8 @@ textarea { resize: vertical; }
   .stat strong { font-size: 22px; }
   .stat span { font-size: 10px; }
   .calendar-head h2 { font-size: 19px; }
+  .calendar-actions button { min-width: 44px; height: 44px; }
+  .close { width: 44px; height: 44px; }
   .weekdays span { padding: 10px 4px; font-size: 8px; }
   .calendar-day { min-height: 83px; padding: 5px 2px; }
   .date-number { width: 20px; height: 20px; font-size: 10px; }

@@ -18,6 +18,7 @@ function mortgagePayment(principal, annualRate, years) {
 }
 
 function occursOn(item, day) {
+  if (item.details?.entity_type === "record") return false;
   if (!item.date) return false;
   if (item.kind !== "anniversary") return item.date === day;
   const original = parseDate(item.date), current = parseDate(day);
@@ -27,6 +28,29 @@ function occursOn(item, day) {
   return current.getMonth() === month && current.getDate() === (leapFallback ? 28 : date);
 }
 
+function documentOccurrences(item) {
+  if (item.kind !== "document" || item.details?.entity_type !== "record" || !item.details.expiry_date) return [];
+  const expiry = item.details.expiry_date;
+  const days = Number(item.details.reminder_days || 0);
+  const result = [{ date: expiry, label: `${item.title} expires`, type: "expiry" }];
+  if (Number.isInteger(days) && days > 0) {
+    const reminder = parseDate(expiry);
+    reminder.setDate(reminder.getDate() - days);
+    result.push({ date: dateKey(reminder), label: `${item.title} renewal reminder`, type: "reminder" });
+  }
+  return result;
+}
+
+function calendarEntries(items, day) {
+  return items.flatMap((item) => {
+    const entries = occursOn(item, day) ? [{ item, title: item.title, date: day, derived: false }] : [];
+    for (const occurrence of documentOccurrences(item)) {
+      if (occurrence.date === day) entries.push({ item, title: occurrence.label, date: day, derived: true });
+    }
+    return entries;
+  });
+}
+
 if (typeof module !== "undefined") {
-  module.exports = { dateKey, parseDate, mortgagePayment, occursOn };
+  module.exports = { dateKey, parseDate, mortgagePayment, occursOn, documentOccurrences, calendarEntries };
 }

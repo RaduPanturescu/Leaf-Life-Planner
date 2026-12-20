@@ -2,6 +2,14 @@
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
+function revealDay(element) {
+  if (reducedMotion.matches || !element.animate) return;
+  element.animate(
+    [{ clipPath: "inset(0 0 100% 0)", opacity: .7 }, { clipPath: "inset(0)", opacity: 1 }],
+    { duration: 180, easing: "ease-out" }
+  );
+}
+
 function animateFromOrigin(dialog, origin) {
   if (reducedMotion.matches || !origin || !dialog.animate) return;
   const source = origin.getBoundingClientRect();

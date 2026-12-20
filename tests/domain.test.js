@@ -2,12 +2,23 @@
 
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { dateKey, parseDate, mortgagePayment, occursOn } = require("../public/domain.js");
+const { dateKey, parseDate, mortgagePayment, occursOn, documentOccurrences, calendarEntries } = require("../public/domain.js");
 
 test("mortgage estimates fixed-rate monthly payments", () => {
   assert.ok(Math.abs(mortgagePayment(200000, 3, 25) - 948.4226277) < 0.001);
   assert.equal(mortgagePayment(120000, 0, 10), 1000);
   assert.equal(mortgagePayment(0, 3, 25), null);
+});
+
+test("records stay off the calendar except document expiry and advance reminder", () => {
+  const record = { kind: "document", title: "Passport", date: null, details: { entity_type: "record", expiry_date: "2027-01-05", reminder_days: "10" } };
+  assert.deepEqual(documentOccurrences(record).map((entry) => entry.date), ["2027-01-05", "2026-12-26"]);
+  assert.equal(occursOn(record, "2027-01-05"), false);
+  assert.equal(calendarEntries([record], "2026-12-26")[0].title, "Passport renewal reminder");
+  assert.equal(calendarEntries([record], "2027-01-05")[0].title, "Passport expires");
+  assert.equal(calendarEntries([record], "2027-01-04").length, 0);
+  record.details.reminder_days = "0";
+  assert.equal(documentOccurrences(record).length, 1);
 });
 
 test("local calendar dates round-trip", () => {

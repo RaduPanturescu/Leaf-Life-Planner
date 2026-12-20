@@ -16,7 +16,9 @@ use axum::{
 };
 use config::Config;
 use limit::RateLimiter;
-use model::{AccountStatus, AdminUser, Credentials, Item, ItemInput, RegistrationSetting, User};
+use model::{
+    AccountStatus, AdminUser, Credentials, Item, ItemInput, Preferences, RegistrationSetting, User,
+};
 use serde::Serialize;
 use serde_json::{json, Value};
 use sqlx::{postgres::PgPoolOptions, PgPool};
@@ -33,6 +35,7 @@ struct AppState {
 type App = Arc<AppState>;
 type Result<T> = std::result::Result<T, AppError>;
 
+#[derive(Debug)]
 struct AppError(StatusCode, &'static str);
 
 // Shared by bootstrap and registration, including across server instances.
@@ -450,20 +453,145 @@ async fn list_items(State(state): State<App>, headers: HeaderMap) -> Result<Json
     Ok(Json(items))
 }
 
+async fn get_preferences(
+    State(state): State<App>,
+    headers: HeaderMap,
+) -> Result<Json<Preferences>> {
+    let user = authenticated_user(&state, &headers).await?;
+    let colors: Option<Value> =
+        sqlx::query_scalar("SELECT colors FROM user_preferences WHERE user_id = $1")
+            .bind(user.id)
+            .fetch_optional(&state.db)
+            .await?;
+    let preferences = match colors {
+        Some(colors) => serde_json::from_value(json!({ "colors": colors })).map_err(|_| {
+            AppError(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Invalid stored preferences.",
+            )
+        })?,
+        None => Preferences::default(),
+    };
+    Ok(Json(preferences))
+}
+
+async fn put_preferences(
+    State(state): State<App>,
+    headers: HeaderMap,
+    body: std::result::Result<Json<Preferences>, JsonRejection>,
+) -> Result<Json<Preferences>> {
+    let user = authenticated_user(&state, &headers).await?;
+    let Json(preferences) = body.map_err(|_| {
+        AppError(
+            StatusCode::BAD_REQUEST,
+            "Expected colors with event, todo and admin hex strings.",
+        )
+    })?;
+    preferences
+        .validate()
+        .map_err(|e| AppError(StatusCode::BAD_REQUEST, e))?;
+    sqlx::query(
+        "INSERT INTO user_preferences (user_id, colors) VALUES ($1, $2) \
+         ON CONFLICT (user_id) DO UPDATE SET colors = EXCLUDED.colors",
+    )
+    .bind(user.id)
+    .bind(serde_json::to_value(&preferences.colors).expect("colors serialize"))
+    .execute(&state.db)
+    .await?;
+    Ok(Json(preferences))
+}
+
+// Serialize item mutations for a user, including parent checks and child insertion.
+async fn lock_item_owner(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    user_id: Uuid,
+) -> Result<()> {
+    sqlx::query("SELECT id FROM users WHERE id = $1 FOR UPDATE")
+        .bind(user_id)
+        .fetch_one(&mut **tx)
+        .await?;
+    Ok(())
+}
+
+async fn validate_parent(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    user_id: Uuid,
+    id: Uuid,
+    input: &mut ItemInput,
+) -> Result<()> {
+    if input.details.get("entity_type").and_then(Value::as_str) != Some("activity") {
+        return Ok(());
+    }
+    let parent_id = input
+        .details
+        .get("parent_id")
+        .and_then(Value::as_str)
+        .and_then(|value| Uuid::parse_str(value).ok())
+        .ok_or(AppError(StatusCode::BAD_REQUEST, "Invalid parent ID."))?;
+    if parent_id == id {
+        return Err(AppError(
+            StatusCode::BAD_REQUEST,
+            "An activity cannot be its own parent.",
+        ));
+    }
+    let exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM items WHERE id = $1 AND user_id = $2 \
+         AND kind = $3 AND details->>'entity_type' = 'record')",
+    )
+    .bind(parent_id)
+    .bind(user_id)
+    .bind(&input.kind)
+    .fetch_one(&mut **tx)
+    .await?;
+    if !exists {
+        return Err(AppError(
+            StatusCode::BAD_REQUEST,
+            "Parent record not found for this category.",
+        ));
+    }
+    input.details["parent_id"] = json!(parent_id.to_string());
+    Ok(())
+}
+
+async fn has_children(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    user_id: Uuid,
+    id: Uuid,
+) -> Result<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM items WHERE user_id = $1 \
+         AND details->>'entity_type' = 'activity' AND details->>'parent_id' = $2)",
+    )
+    .bind(user_id)
+    .bind(id.to_string())
+    .fetch_one(&mut **tx)
+    .await?)
+}
+
+fn preserves_children(current_kind: &str, input: &ItemInput) -> bool {
+    current_kind == input.kind
+        && input.details.get("entity_type").and_then(Value::as_str) == Some("record")
+}
+
 async fn create_item(
     State(state): State<App>,
     headers: HeaderMap,
-    Json(input): Json<ItemInput>,
+    Json(mut input): Json<ItemInput>,
 ) -> Result<(StatusCode, Json<Item>)> {
     let user = authenticated_user(&state, &headers).await?;
     let date = model::validate_item(&input).map_err(|e| AppError(StatusCode::BAD_REQUEST, e))?;
+    let id = Uuid::new_v4();
+    let mut tx = state.db.begin().await?;
+    lock_item_owner(&mut tx, user.id).await?;
+    validate_parent(&mut tx, user.id, id, &mut input).await?;
     let item = sqlx::query_as::<_, Item>(
         "INSERT INTO items (id, user_id, kind, title, date, priority, notes, completed, details) \
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) \
          RETURNING id, kind, title, date, priority, notes, completed, details, created_at, updated_at",
-    ).bind(Uuid::new_v4()).bind(user.id).bind(input.kind).bind(input.title.trim())
+    ).bind(id).bind(user.id).bind(input.kind).bind(input.title.trim())
         .bind(date).bind(input.priority).bind(input.notes).bind(input.completed).bind(input.details)
-        .fetch_one(&state.db).await?;
+        .fetch_one(&mut *tx).await?;
+    tx.commit().await?;
     Ok((StatusCode::CREATED, Json(item)))
 }
 
@@ -471,18 +599,35 @@ async fn update_item(
     State(state): State<App>,
     Path(id): Path<Uuid>,
     headers: HeaderMap,
-    Json(input): Json<ItemInput>,
+    Json(mut input): Json<ItemInput>,
 ) -> Result<Json<Item>> {
     let user = authenticated_user(&state, &headers).await?;
     let date = model::validate_item(&input).map_err(|e| AppError(StatusCode::BAD_REQUEST, e))?;
+    let mut tx = state.db.begin().await?;
+    lock_item_owner(&mut tx, user.id).await?;
+    let current_kind: String =
+        sqlx::query_scalar("SELECT kind FROM items WHERE id = $1 AND user_id = $2")
+            .bind(id)
+            .bind(user.id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or(AppError(StatusCode::NOT_FOUND, "Item not found."))?;
+    if !preserves_children(&current_kind, &input) && has_children(&mut tx, user.id, id).await? {
+        return Err(AppError(
+            StatusCode::CONFLICT,
+            "Cannot change a record with linked activities.",
+        ));
+    }
+    validate_parent(&mut tx, user.id, id, &mut input).await?;
     let item = sqlx::query_as::<_, Item>(
         "UPDATE items SET kind=$1, title=$2, date=$3, priority=$4, notes=$5, completed=$6, \
          details=$7, updated_at=now() WHERE id=$8 AND user_id=$9 \
          RETURNING id, kind, title, date, priority, notes, completed, details, created_at, updated_at",
     ).bind(input.kind).bind(input.title.trim()).bind(date).bind(input.priority)
         .bind(input.notes).bind(input.completed).bind(input.details).bind(id).bind(user.id)
-        .fetch_optional(&state.db).await?
+        .fetch_optional(&mut *tx).await?
         .ok_or(AppError(StatusCode::NOT_FOUND, "Item not found."))?;
+    tx.commit().await?;
     Ok(Json(item))
 }
 
@@ -492,15 +637,126 @@ async fn delete_item(
     headers: HeaderMap,
 ) -> Result<StatusCode> {
     let user = authenticated_user(&state, &headers).await?;
+    let mut tx = state.db.begin().await?;
+    lock_item_owner(&mut tx, user.id).await?;
+    let exists: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM items WHERE id = $1 AND user_id = $2)")
+            .bind(id)
+            .bind(user.id)
+            .fetch_one(&mut *tx)
+            .await?;
+    if !exists {
+        return Err(AppError(StatusCode::NOT_FOUND, "Item not found."));
+    }
+    if has_children(&mut tx, user.id, id).await? {
+        return Err(AppError(
+            StatusCode::CONFLICT,
+            "Cannot delete a record with linked activities. Delete or move the activities first.",
+        ));
+    }
     let result = sqlx::query("DELETE FROM items WHERE id=$1 AND user_id=$2")
         .bind(id)
         .bind(user.id)
-        .execute(&state.db)
+        .execute(&mut *tx)
         .await?;
     if result.rows_affected() == 0 {
         return Err(AppError(StatusCode::NOT_FOUND, "Item not found."));
     }
+    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod grouped_tests {
+    use super::*;
+
+    fn activity(parent: Uuid, kind: &str) -> ItemInput {
+        ItemInput {
+            kind: kind.into(),
+            title: "Activity".into(),
+            date: None,
+            priority: "medium".into(),
+            notes: String::new(),
+            completed: false,
+            details: json!({"entity_type":"activity","parent_id":parent.to_string(),"activity_type":"other"}),
+        }
+    }
+
+    #[test]
+    fn parent_with_children_cannot_change_kind_or_type() {
+        let mut input = activity(Uuid::new_v4(), "vehicle");
+        assert!(!preserves_children("vehicle", &input));
+        input.details = json!({"entity_type":"record"});
+        assert!(preserves_children("vehicle", &input));
+        assert!(!preserves_children("pet", &input));
+        input.details = json!({});
+        assert!(!preserves_children("vehicle", &input));
+    }
+
+    // Set TEST_DATABASE_URL to exercise the relationship queries against PostgreSQL.
+    #[tokio::test]
+    async fn relationship_queries_enforce_owner_kind_and_parent_type() {
+        let url = match std::env::var("TEST_DATABASE_URL") {
+            Ok(url) => url,
+            Err(_) => return,
+        };
+        let pool = PgPoolOptions::new()
+            .max_connections(1)
+            .connect(&url)
+            .await
+            .unwrap();
+        let mut tx = pool.begin().await.unwrap();
+        sqlx::raw_sql(
+            "CREATE TEMP TABLE users (id UUID PRIMARY KEY) ON COMMIT DROP;
+             CREATE TEMP TABLE items (id UUID PRIMARY KEY, user_id UUID NOT NULL, kind TEXT NOT NULL, details JSONB NOT NULL) ON COMMIT DROP;"
+        ).execute(&mut *tx).await.unwrap();
+        let owner = Uuid::new_v4();
+        let other = Uuid::new_v4();
+        let parent = Uuid::new_v4();
+        let child = Uuid::new_v4();
+        sqlx::query("INSERT INTO users VALUES ($1), ($2)")
+            .bind(owner)
+            .bind(other)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        lock_item_owner(&mut tx, owner).await.unwrap();
+        sqlx::query("INSERT INTO items VALUES ($1, $2, 'vehicle', $3)")
+            .bind(parent)
+            .bind(owner)
+            .bind(json!({"entity_type":"record"}))
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        let mut input = activity(parent, "vehicle");
+        assert!(validate_parent(&mut tx, owner, child, &mut input)
+            .await
+            .is_ok());
+        assert!(validate_parent(&mut tx, other, child, &mut input)
+            .await
+            .is_err());
+        assert!(validate_parent(&mut tx, owner, parent, &mut input)
+            .await
+            .is_err());
+        let mut wrong_kind = activity(parent, "pet");
+        assert!(validate_parent(&mut tx, owner, child, &mut wrong_kind)
+            .await
+            .is_err());
+        sqlx::query("INSERT INTO items VALUES ($1, $2, 'vehicle', $3)")
+            .bind(child)
+            .bind(owner)
+            .bind(&input.details)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        assert!(has_children(&mut tx, owner, parent).await.unwrap());
+        assert!(!has_children(&mut tx, other, parent).await.unwrap());
+        let mut nested = activity(child, "vehicle");
+        assert!(validate_parent(&mut tx, owner, Uuid::new_v4(), &mut nested)
+            .await
+            .is_err());
+        tx.rollback().await.unwrap();
+    }
 }
 
 #[tokio::main]
@@ -534,6 +790,10 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
             id UUID PRIMARY KEY, user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             expires_at TIMESTAMPTZ NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS user_preferences (
+            user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+            colors JSONB NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS items (
             id UUID PRIMARY KEY, user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             kind TEXT NOT NULL, title TEXT NOT NULL, date DATE, priority TEXT NOT NULL,
@@ -542,6 +802,8 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
             updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
         );
         CREATE INDEX IF NOT EXISTS items_user_id_idx ON items(user_id);
+        CREATE INDEX IF NOT EXISTS items_parent_idx ON items(user_id, (details->>'parent_id'))
+            WHERE details->>'entity_type' = 'activity';
         DELETE FROM sessions WHERE expires_at <= now();",
     )
     .execute(&mut *tx)
@@ -600,6 +862,10 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         .route("/api/login", post(login))
         .route("/api/logout", post(logout))
         .route("/api/me", get(me))
+        .route(
+            "/api/preferences",
+            get(get_preferences).put(put_preferences),
+        )
         .route("/api/admin", get(admin_overview))
         .route("/api/admin/registration", put(set_registration))
         .route("/api/admin/users/:id", put(set_account_status))

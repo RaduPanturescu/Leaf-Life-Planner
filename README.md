@@ -5,6 +5,8 @@ A personal planning app with a Rust server and PostgreSQL. Each account has its 
 The budget records income and expenses in euros. The mortgage calculator estimates a fixed-rate principal-and-interest payment; it does not include fees, taxes or insurance and is not financial advice.
 Anniversaries repeat yearly from their original date. February 29 anniversaries appear on February 28 in non-leap years.
 
+Vehicles, pets, and documents have separate profiles. Add dated activities to a profile to place them on the calendar; receipts can be attached to activities and document profiles. When an expiry date is set, the document's expiration and optional advance reminder are displayed on the calendar. Old flat entries remain available in their category. Shopping items are grouped by list name; calendar category colours are saved per account.
+
 ## Run locally
 
 Install Rust and create a PostgreSQL database. Set environment variables before starting:
@@ -20,6 +22,14 @@ Open `http://localhost:3000`. `COOKIE_SECURE=false` is for local HTTP developmen
 ## Deploy for phone and desktop
 
 Provision a managed PostgreSQL database and deploy the included Dockerfile to a hosting provider that supplies HTTPS. Set `DATABASE_URL` to the provider's connection string, including the TLS settings required by the provider. Set `PORT` if needed. Secure cookies are enabled by default and require HTTPS. Configure the provider to redirect HTTP to HTTPS; the app adds HSTS and basic browser security headers when secure cookies are enabled. Static files are gzip-compressed when supported by the browser. The app does not set up hosting or a database account automatically.
+
+### Neon free PostgreSQL
+
+Neon's [free plan](https://neon.com/pricing) is suitable for occasional use and does not require a credit card. Create a Neon project in a nearby region, select **Connect**, and copy its PostgreSQL connection string into your deployment provider's secret environment variable `DATABASE_URL`. Set `sslmode=verify-full` in the URL to verify the server certificate and hostname. Do not paste credentials into chat or commit them; use the placeholder-only [`.env.example`](.env.example) as a template. The Rust server uses PostgreSQL directly and creates its tables at startup.
+
+Neon scales to zero when idle, so the first request after inactivity may take longer. Free-tier usage and storage are limited; receipt images consume database space. Free recovery history is short, so arrange independent, encrypted backups. A Neon database alone does not host this app: the Rust server also needs an HTTPS hosting provider before it can be used from your phone.
+
+The workspace includes an optional Neon MCP configuration for development. It scopes access to this project, hides secrets in tool results, and uses browser sign-in. Review its permissions before authorizing it; use it only with development data. The project scope includes all branches, so select the intended branch explicitly. MCP setup does not configure the app's `DATABASE_URL`.
 
 Configuration:
 

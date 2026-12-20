@@ -4,6 +4,8 @@ const $ = (selector) => document.querySelector(selector);
 const names = { calendar: "Overview", event: "Event", todo: "To-do lists", shopping: "Shopping", anniversary: "Anniversaries", document: "Documents", vehicle: "Vehicles", medication: "Medication", pet: "Pets", budget: "Budget", loan: "Loans & mortgage", admin: "Admin" };
 const state = { items: [], view: "calendar", month: new Date(), selected: dateKey(new Date()), editing: null, receipts: [], register: false, preview: new URLSearchParams(location.search).has("preview"), user: null, admin: null };
 const form = $("#item-form");
+let itemBusy = false;
+const recordKinds = ["vehicle", "pet", "document"];
 function el(tag, className, text) {
   const element = document.createElement(tag);
   if (className) element.className = className;
@@ -20,18 +22,23 @@ function payload(item) {
   return { kind, title, date: date || null, priority, notes, completed, details };
 }
 async function save(item) {
+  let saved = item;
   if (state.preview) {
-    if (!item.id) item.id = `preview-${Date.now()}`;
+    if (!item.id) item.id = crypto.randomUUID();
     state.items = [item, ...state.items.filter((entry) => entry.id !== item.id)];
   } else {
-    const saved = await api(item.id ? `/api/items/${encodeURIComponent(item.id)}` : "/api/items", {
+    saved = await api(item.id ? `/api/items/${encodeURIComponent(item.id)}` : "/api/items", {
       method: item.id ? "PUT" : "POST", body: JSON.stringify(payload(item))
     });
     state.items = [saved, ...state.items.filter((entry) => entry.id !== saved.id)];
   }
   render();
+  return saved;
 }
 async function remove(item) {
+  if (state.preview && item.details?.entity_type === "record" && state.items.some((entry) => entry.details?.parent_id === item.id)) {
+    throw new Error("Remove linked activities before deleting this record.");
+  }
   if (!state.preview) await api(`/api/items/${encodeURIComponent(item.id)}`, { method: "DELETE" });
   state.items = state.items.filter((entry) => entry.id !== item.id);
   render();
@@ -56,10 +63,30 @@ function itemRow(item, list = false) {
   const content = el("button", "item-content");
   content.type = "button";
   content.append(el("strong", "", item.title), el("small", "", itemDescription(item)));
-  content.addEventListener("click", () => openItem(item));
+  content.addEventListener("click", () => editItem(item));
   if (item.kind !== "anniversary") row.append(check);
   row.append(content);
   if (list) row.append(el("span", `priority ${item.priority}`, item.priority));
+  return row;
+}
+function editItem(item) {
+  if (item.details?.entity_type === "record") { openRecord(item.kind, item); return; }
+  if (item.details?.entity_type === "activity") {
+    const parent = state.items.find((entry) => entry.id === item.details.parent_id);
+    if (!parent) { showNotice("The linked record could not be found."); return; }
+    openRecordActivity(parent, item);
+    return;
+  }
+  openItem(item);
+}
+function calendarRow(entry) {
+  if (!entry.derived) return itemRow(entry.item);
+  const row = el("div", "day-entry");
+  const content = el("button", "item-content");
+  content.type = "button";
+  content.append(el("strong", "", entry.title), el("small", "", `Document · ${parseDate(entry.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`));
+  content.addEventListener("click", () => editItem(entry.item));
+  row.append(content);
   return row;
 }
 function renderCalendar() {
@@ -77,24 +104,30 @@ function renderCalendar() {
     cell.setAttribute("role", "button");
     cell.setAttribute("aria-label", day.toLocaleDateString("en-GB", { dateStyle: "full" }));
     cell.append(el("span", `date-number${key === dateKey(new Date()) ? " is-today" : ""}`, String(day.getDate())));
-    const items = state.items.filter((item) => occursOn(item, key));
-    items.slice(0, 3).forEach((item) => {
-      const entry = el("button", `calendar-entry ${item.kind}${item.completed ? " done" : ""}`, item.title);
-      entry.type = "button"; entry.draggable = true;
-      entry.addEventListener("click", (event) => { event.stopPropagation(); openItem(item); });
-      entry.addEventListener("dragstart", (event) => event.dataTransfer.setData("text/plain", item.id));
+    const items = calendarEntries(state.items, key);
+    items.slice(0, 3).forEach(({ item, title, derived }) => {
+      const entry = el("button", `calendar-entry ${item.kind}${item.completed ? " done" : ""}`, title);
+      entry.type = "button"; entry.draggable = !derived;
+      entry.addEventListener("click", (event) => { event.stopPropagation(); editItem(item); });
+      if (!derived) entry.addEventListener("dragstart", (event) => event.dataTransfer.setData("text/plain", item.id));
       cell.append(entry);
     });
     if (items.length > 3) cell.append(el("span", "more-items", `+ ${items.length - 3} more`));
     const select = () => {
       state.selected = key; renderCalendar(); renderDay();
-      if (window.innerWidth <= 1100) document.querySelector(".day-card").scrollIntoView({ behavior: "smooth", block: "start" });
+      revealDay($("#day-items"));
+      if (window.innerWidth <= 1100) document.querySelector(".day-card").scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth", block: "start" });
     };
     cell.addEventListener("click", select);
     cell.addEventListener("keydown", (event) => { if (event.target === cell && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); select(); } });
     cell.addEventListener("dragover", (event) => event.preventDefault());
+    cell.addEventListener("dragenter", () => cell.classList.add("drop-target"));
+    cell.addEventListener("dragleave", (event) => {
+      if (!cell.contains(event.relatedTarget)) cell.classList.remove("drop-target");
+    });
     cell.addEventListener("drop", async (event) => {
       event.preventDefault();
+      cell.classList.remove("drop-target");
       const item = state.items.find((entry) => entry.id === event.dataTransfer.getData("text/plain"));
       if (!item) return;
       let newDate = key;
@@ -114,15 +147,20 @@ function renderDay() {
   const selected = parseDate(state.selected);
   $("#day-title").textContent = state.selected === dateKey(new Date()) ? "Today" : selected.toLocaleDateString("en-GB", { weekday: "long" });
   $("#day-subtitle").textContent = selected.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-  const items = state.items.filter((item) => occursOn(item, state.selected));
+  const items = calendarEntries(state.items, state.selected);
   const container = $("#day-items");
-  container.replaceChildren(...(items.length ? items.map((item) => itemRow(item)) : [el("p", "empty", "Nothing planned for this day.")]));
+  container.replaceChildren(...(items.length ? items.map(calendarRow) : [el("p", "empty", "Nothing planned for this day.")]));
 }
 function renderList() {
   const items = state.items.filter((item) => item.kind === state.view);
   $("#list-title").textContent = names[state.view];
+  $("#add-button .magnetic-label").textContent = recordKinds.includes(state.view)
+    ? `+ Add ${state.view === "vehicle" ? "vehicle" : state.view === "pet" ? "pet" : "document"}`
+    : "+ Add new";
   $("#list-count").textContent = `${items.length} ${items.length === 1 ? "item" : "items"}`;
-  $("#list-items").replaceChildren(...(items.length ? items.map((item) => itemRow(item, true)) : [el("p", "empty", "No items yet.")]));
+  if (recordKinds.includes(state.view)) renderRecords(state.view);
+  else if (state.view === "shopping") renderShopping(items);
+  else $("#list-items").replaceChildren(...(items.length ? items.map((item) => itemRow(item, true)) : [el("p", "empty", "No items yet.")]));
   const summary = $("#finance-summary");
   summary.classList.toggle("hidden", state.view !== "budget");
   if (state.view === "budget") {
@@ -202,6 +240,7 @@ async function loadAdmin() {
 function render() {
   const overview = state.view === "calendar";
   const admin = state.view === "admin";
+  if (overview) $("#add-button .magnetic-label").textContent = "+ Add new";
   $("#overview").classList.toggle("hidden", !overview);
   $("#list-view").classList.toggle("hidden", overview || admin);
   $("#admin-view").classList.toggle("hidden", !admin);
@@ -216,11 +255,11 @@ function render() {
   const today = new Date(); today.setHours(0, 0, 0, 0);
   $("#stat-month").textContent = state.items.filter((item) => {
     const days = new Date(state.month.getFullYear(), state.month.getMonth() + 1, 0).getDate();
-    return Array.from({ length: days }, (_, index) => `${monthPrefix}-${String(index + 1).padStart(2, "0")}`).some((day) => occursOn(item, day));
+    return Array.from({ length: days }, (_, index) => `${monthPrefix}-${String(index + 1).padStart(2, "0")}`).some((day) => calendarEntries([item], day).length);
   }).length;
   $("#stat-todo").textContent = state.items.filter((i) => i.kind === "todo" && !i.completed).length;
   $("#stat-upcoming").textContent = state.items.filter((item) => !item.completed && Array.from({ length: 8 }, (_, index) => {
-    const day = new Date(today); day.setDate(day.getDate() + index); return occursOn(item, dateKey(day));
+    const day = new Date(today); day.setDate(day.getDate() + index); return calendarEntries([item], dateKey(day)).length > 0;
   }).some(Boolean)).length;
   renderCalendar(); renderDay();
 }
@@ -295,6 +334,7 @@ function renderReceiptList() {
 function openItem(item = null, date = null) {
   const origin = document.activeElement;
   state.editing = item; form.reset(); $("#form-error").textContent = "";
+  $("#save-status").textContent = "";
   state.receipts = [...(item?.details.receipts || [])];
   form.elements.title.value = item?.title || "";
   form.elements.kind.value = item?.kind || (state.view === "calendar" ? "event" : state.view);
@@ -308,20 +348,58 @@ function openItem(item = null, date = null) {
   $("#item-dialog").showModal();
   animateFromOrigin($("#item-dialog"), origin);
 }
-$("#kind-select").addEventListener("change", () => { state.receipts = []; form.elements.date.required = form.elements.kind.value === "anniversary"; renderExtras(form.elements.kind.value); });
+$("#kind-select").addEventListener("change", () => {
+  state.receipts = [];
+  if (!state.editing && recordKinds.includes(form.elements.kind.value)) {
+    const kind = form.elements.kind.value;
+    $("#item-dialog").close();
+    openRecord(kind);
+    return;
+  }
+  form.elements.date.required = form.elements.kind.value === "anniversary";
+  renderExtras(form.elements.kind.value);
+});
 form.addEventListener("submit", async (event) => {
   event.preventDefault(); $("#form-error").textContent = "";
+  if (itemBusy) return;
   const details = {};
   for (const element of form.querySelectorAll("[name^=extra_]")) details[element.name.slice(6)] = element.value;
   if (form.elements.kind.value === "vehicle") details.receipts = state.receipts;
   const item = { id: state.editing?.id, kind: form.elements.kind.value, title: form.elements.title.value.trim(), date: form.elements.date.value || null, priority: form.elements.priority.value, notes: form.elements.notes.value, completed: state.editing?.completed || false, details };
   if (!item.title) { $("#form-error").textContent = "Please enter a title."; return; }
+  if (!state.editing && recordKinds.includes(item.kind)) {
+    $("#item-dialog").close();
+    openRecord(item.kind);
+    return;
+  }
   const button = $("#save-button");
+  itemBusy = true;
   button.disabled = true;
+  $(".form-grid").inert = true;
+  $("#close-dialog").disabled = true;
+  $("#cancel-dialog").disabled = true;
+  $("#delete-button").disabled = true;
   button.classList.add("is-loading");
-  button.setAttribute("aria-label", "Saving item");
-  try { await save(item); $("#item-dialog").close(); } catch (error) { $("#form-error").textContent = error.message; }
-  finally { button.disabled = false; button.classList.remove("is-loading"); button.removeAttribute("aria-label"); }
+  $("#save-status").textContent = "Saving item.";
+  try {
+    await save(item);
+    button.classList.remove("is-loading");
+    button.classList.add("is-success");
+    $("#save-status").textContent = state.preview ? "Saved in preview only." : "Item saved.";
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    $("#item-dialog").close();
+  } catch (error) {
+    $("#save-status").textContent = "";
+    $("#form-error").textContent = error.message;
+  } finally {
+    itemBusy = false;
+    button.disabled = false;
+    $(".form-grid").inert = false;
+    $("#close-dialog").disabled = false;
+    $("#cancel-dialog").disabled = false;
+    $("#delete-button").disabled = false;
+    button.classList.remove("is-loading", "is-success");
+  }
 });
 setupHoldToConfirm($("#delete-button"), async () => {
   if (!state.editing || $("#delete-button").disabled) return;
@@ -332,7 +410,11 @@ setupHoldToConfirm($("#delete-button"), async () => {
 });
 $("#close-dialog").addEventListener("click", () => $("#item-dialog").close());
 $("#cancel-dialog").addEventListener("click", () => $("#item-dialog").close());
-$("#add-button").addEventListener("click", () => openItem());
+$("#item-dialog").addEventListener("cancel", (event) => { if (itemBusy) event.preventDefault(); });
+$("#add-button").addEventListener("click", () => {
+  if (recordKinds.includes(state.view)) openRecord(state.view);
+  else openItem();
+});
 $("#add-day").addEventListener("click", () => openItem(null, state.selected));
 $("#prev-month").addEventListener("click", () => { state.month = new Date(state.month.getFullYear(), state.month.getMonth() - 1, 1); render(); });
 $("#next-month").addEventListener("click", () => { state.month = new Date(state.month.getFullYear(), state.month.getMonth() + 1, 1); render(); });
@@ -374,7 +456,12 @@ $("#logout").addEventListener("click", async () => {
 });
 async function enter(user) {
   state.user = user;
+  showNotice("");
   state.items = state.preview ? sampleItems() : await api("/api/items");
+  try { await loadColors(); } catch (error) {
+    savedColors = null;
+    showNotice(`Could not load calendar colours: ${error.message}`);
+  }
   $("#admin-nav").classList.toggle("hidden", !user.is_admin);
   $("#account-name").textContent = user.email; $("#avatar").textContent = user.email[0].toUpperCase(); $("#top-avatar").textContent = user.email[0].toUpperCase();
   $("#today-label").textContent = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
@@ -389,6 +476,7 @@ function sampleItems() {
   return [make("1", "event", "Coffee with Anna", 0, { time: "10:00" }), make("2", "todo", "Plan the week", 0, { list: "Personal" }), make("3", "document", "Renew passport", 2), make("4", "shopping", "Pick up groceries", 3), make("5", "vehicle", "Car service", 5, { vehicle: "My car", mileage: "48000", receipts: [] }), make("6", "event", "A little time for me", -2)];
 }
 (async () => {
+  setupColors();
   if (state.preview) { await enter({ email: "hello@daymark.app", is_admin: true }); return; }
   try { const user = await api("/api/me"); await enter(user); }
   catch (error) { $("#auth").classList.remove("hidden"); if (!error.message.includes("sign in")) $("#auth-error").textContent = error.message; }

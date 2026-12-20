@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "neon": {
+      "type": "http",
+      "url": "https://mcp.neon.tech/mcp?projectId=orange-fire-84957415&secrets=none&category=branches&category=querying&category=schema",
+      "tools": ["*"]
+    }
+  }
+}
