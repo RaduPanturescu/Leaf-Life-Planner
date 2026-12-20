@@ -1,0 +1,46 @@
+# Daymark
+
+A personal planning app with a Rust server and PostgreSQL. Each account has its own data. Open it in a browser on desktop or mobile; on supported devices, use the browser's **Install app** or **Add to Home Screen** option.
+
+The budget records income and expenses in euros. The mortgage calculator estimates a fixed-rate principal-and-interest payment; it does not include fees, taxes or insurance and is not financial advice.
+Anniversaries repeat yearly from their original date. February 29 anniversaries appear on February 28 in non-leap years.
+
+## Run locally
+
+Install Rust and create a PostgreSQL database. Set environment variables before starting:
+
+```powershell
+$env:DATABASE_URL = "postgres://USER:PASSWORD@HOST:5432/DATABASE"
+$env:COOKIE_SECURE = "false"
+cargo run
+```
+
+Open `http://localhost:3000`. `COOKIE_SECURE=false` is for local HTTP development only. The server creates its tables on startup. Run tests with `cargo test` and `node --test tests\domain.test.js`.
+
+## Deploy for phone and desktop
+
+Provision a managed PostgreSQL database and deploy the included Dockerfile to a hosting provider that supplies HTTPS. Set `DATABASE_URL` to the provider's connection string, including the TLS settings required by the provider. Set `PORT` if needed. Secure cookies are enabled by default and require HTTPS. Configure the provider to redirect HTTP to HTTPS; the app adds HSTS and basic browser security headers when secure cookies are enabled. Static files are gzip-compressed when supported by the browser. The app does not set up hosting or a database account automatically.
+
+Configuration:
+
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `DATABASE_URL` | PostgreSQL connection string | Required |
+| `PORT` | Listening port | `3000` |
+| `COOKIE_SECURE` | Set to `false` only for local HTTP | `true` |
+| `AUTH_REQUESTS_PER_MINUTE` | Login and registration attempts per connecting IP per instance | `10` |
+| `ADMIN_EMAIL` | Email of the single bootstrap administrator | Unset |
+| `ADMIN_BOOTSTRAP_PASSWORD` | Bootstrap administrator password (10–1024 bytes); required whenever `ADMIN_EMAIL` is set | Unset |
+| `RUST_LOG` | Server logging filter | Unset |
+
+The in-process rate limiter uses the actual connecting IP, not untrusted forwarding headers. Behind a reverse proxy, connections may share the proxy's IP; configure a rate limit at the trusted edge as well. The limiter is per instance and resets on restart. The application stores uploaded receipt images in the database; requests are limited to 4 MiB. Plan database storage and backups accordingly.
+
+### Administration API
+
+Set both administrator variables securely on **every instance** before starting the server. On first startup, the server normalizes the email and creates the admin account with an Argon2 password hash before accepting requests. If that email already belongs to a non-admin account, startup fails instead of promoting it; public registration never grants admin rights. Existing administrators must match the configured email and remain active, otherwise startup fails. Keep the variables configured on subsequent starts. The bootstrap password is used only when creating the account; changing it later does not change the stored password. Protect environment variables and deployment logs; do not commit credentials. With neither variable set and no existing administrator, the app runs without an admin.
+
+After signing in, administrators can use **Admin** to manage registration and account access. `GET /api/admin` returns `{registration_open, users}` (each user has `id`, `email`, `is_active`, `is_admin`); `PUT /api/admin/registration` with `{"registration_open": false}` closes registration, and `PUT /api/admin/users/:id` with `{"is_active": false}` disables an account and revokes its sessions. Use `true` to reverse either setting. Administrator accounts cannot be enabled or disabled via the API. Settings persist in PostgreSQL. These APIs expose account metadata only; planner data remains scoped to its owner. `/api/me`, login, and registration responses include `is_admin`.
+
+This is an initial release, not a medical reminder service: it does not send notifications, provide offline sync, or replace medical advice. Before hosting sensitive personal or medical information, arrange appropriate access controls, backups, privacy protections, monitoring, and a production security review.
+
+For a visual-only demo without a database, run `python -m http.server 8765 --bind 127.0.0.1 --directory public` and open `http://127.0.0.1:8765/?preview=1`. Demo changes are temporary and disappear when the page is reloaded. Do not enter real private information in the demo.

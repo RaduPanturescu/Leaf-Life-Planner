@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <title>Daymark — your plans, together</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/dark.css">
+  <link rel="stylesheet" href="/motion.css">
+  <script src="/theme.js"></script>
+  <script src="/domain.js" defer></script>
+  <script src="/api.js" defer></script>
+  <script src="/motion.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <div id="auth" class="auth hidden">
+    <div class="auth-card">
+      <div class="brand"><span class="brand-icon">✳</span> daymark</div>
+      <p class="eyebrow">YOUR SPACE, IN ONE PLACE</p>
+      <h1>Life, organised.</h1>
+      <p class="muted">Your calendar and everything around it.</p>
+      <form id="auth-form">
+        <label>Email<input name="email" type="email" autocomplete="email" required maxlength="254"></label>
+        <label>Password<input name="password" type="password" autocomplete="current-password" minlength="10" maxlength="1024" required></label>
+        <p id="auth-error" class="error" role="alert"></p>
+        <button class="primary wide" type="submit" id="auth-submit">Sign in <span>↗</span></button>
+      </form>
+      <button class="text-button auth-switch" id="auth-switch">New here? Create an account</button>
+      <button class="theme-toggle auth-theme" type="button" data-theme-toggle aria-pressed="false"><i class="switch-track" aria-hidden="true"><i class="switch-knob"></i></i><span>Dark mode</span></button>
+    </div>
+    <div class="auth-aside"><div class="auth-art"><span>✳</span><p>Make space<br>for what matters.</p><small>YOUR LIFE, ON YOUR TERMS.</small></div></div>
+  </div>
+  <div id="app" class="app hidden">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand"><span class="brand-icon">✳</span> daymark</div>
+      <p class="nav-label">WORKSPACE</p>
+      <nav id="nav" aria-label="Main navigation">
+        <button data-view="calendar" class="nav-item active"><span class="nav-icon">▦</span> Overview</button>
+        <button data-view="todo" class="nav-item"><span class="nav-icon">☑</span> To-do lists</button>
+        <button data-view="shopping" class="nav-item"><span class="nav-icon">◫</span> Shopping</button>
+        <button data-view="anniversary" class="nav-item"><span class="nav-icon">♡</span> Anniversaries</button>
+        <p class="nav-label nav-section">LIFE ADMIN</p>
+        <button data-view="document" class="nav-item"><span class="nav-icon">▤</span> Documents</button>
+        <button data-view="vehicle" class="nav-item"><span class="nav-icon">◇</span> Vehicles</button>
+        <button data-view="medication" class="nav-item"><span class="nav-icon">✚</span> Medication</button>
+        <button data-view="pet" class="nav-item"><span class="nav-icon">♧</span> Pets</button>
+        <p class="nav-label nav-section">YOUR FINANCES</p>
+        <button data-view="budget" class="nav-item"><span class="nav-icon">€</span> Budget</button>
+        <button data-view="loan" class="nav-item"><span class="nav-icon">⌂</span> Loans & mortgage</button>
+        <div id="admin-nav" class="hidden"><p class="nav-label nav-section">ADMINISTRATION</p><button data-view="admin" class="nav-item"><span class="nav-icon">⚙</span> Admin</button></div>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="account"><div class="avatar" id="avatar">D</div><div><strong id="account-name">Your space</strong><small>Account</small></div><button id="logout" title="Sign out" aria-label="Sign out">↗</button></div>
+      </div>
+    </aside>
+    <main class="main">
+      <header class="topbar"><button class="mobile-menu" id="menu-button" aria-label="Toggle menu" aria-controls="sidebar" aria-expanded="false">☰</button><span>Workspace <span class="crumb">/</span> <strong id="breadcrumb">Overview</strong></span><div class="top-right"><span class="today-label" id="today-label"></span><button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false"><i class="switch-track" aria-hidden="true"><i class="switch-knob"></i></i><span>Dark mode</span></button><span class="top-avatar" id="top-avatar">D</span></div></header>
+      <div class="content">
+        <div class="heading"><div><h1 id="heading-title">Overview</h1><p class="muted" id="heading-subtitle">Your plans, all in one place.</p></div><button class="primary magnetic" id="add-button"><span class="magnetic-label"><span class="plus">＋</span> Add new</span></button></div>
+        <div id="notice" class="notice hidden" role="status"></div>
+        <div id="overview">
+          <div class="stats"><div class="stat"><strong id="stat-month">0</strong><span>This month</span></div><div class="stat"><strong id="stat-todo">0</strong><span>Open tasks</span></div><div class="stat"><strong id="stat-upcoming">0</strong><span>Next 7 days</span></div></div>
+          <div class="calendar-layout"><section class="calendar-card"><div class="calendar-head"><div><p class="eyebrow">CALENDAR</p><h2 id="month-title"></h2></div><div class="calendar-actions"><button id="today-button">Today</button><button id="prev-month" aria-label="Previous month">‹</button><button id="next-month" aria-label="Next month">›</button></div></div><div class="weekdays"><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span><span>SUN</span></div><div class="calendar-grid" id="calendar-grid"></div><div class="calendar-footer"><span><i class="legend-dot event-dot"></i> Events</span><span><i class="legend-dot task-dot"></i> Tasks</span><span><i class="legend-dot admin-dot"></i> Life admin</span><span class="drag-hint">Drag to reschedule</span></div></section>
+          <aside class="right-column"><section class="side-card day-card"><div class="side-heading"><div><p class="eyebrow">DAY VIEW</p><h3 id="day-title">Today</h3></div></div><p class="muted day-subtitle" id="day-subtitle"></p><div id="day-items"></div><button class="add-day" id="add-day">＋ <span>Add to this day</span></button></section></aside></div>
+        </div>
+        <section id="list-view" class="list-view hidden"><div class="list-header"><h2 id="list-title"></h2><span id="list-count" class="count-pill"></span></div><div id="finance-summary" class="hidden"></div><div id="list-items"></div></section>
+        <section id="admin-view" class="admin-view hidden" aria-live="polite"></section>
+      </div>
+    </main>
+  </div>
+  <dialog id="item-dialog"><form id="item-form"><div class="dialog-head"><div><p class="eyebrow">NEW ENTRY</p><h2 id="dialog-title">Add something</h2></div><button type="button" class="close" id="close-dialog" aria-label="Close">×</button></div><div class="form-grid"><label class="full">Title<input name="title" maxlength="200" required placeholder="What would you like to remember?"></label><label>Category<select name="kind" id="kind-select"><option value="event">Event</option><option value="todo">To-do</option><option value="shopping">Shopping</option><option value="anniversary">Anniversary</option><option value="document">Document</option><option value="vehicle">Vehicle</option><option value="medication">Medication</option><option value="pet">Pet</option><option value="budget">Budget</option><option value="loan">Loan or mortgage</option></select></label><label>Date<input name="date" type="date"></label><label>Priority<select name="priority"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label><div id="extra-fields" class="extra-fields"></div><label class="full">Notes<textarea name="notes" rows="3" maxlength="20000" placeholder="Add any details..."></textarea></label></div><p id="form-error" class="error" role="alert"></p><div class="dialog-actions"><button type="button" id="delete-button" class="delete-button hold-button hidden" aria-label="Hold to delete, or activate for a confirmation prompt"><span class="hold-fill" aria-hidden="true"></span><span class="hold-label">Hold to delete</span></button><span></span><button type="button" class="secondary" id="cancel-dialog">Cancel</button><button type="submit" class="primary" id="save-button">Save item ↗</button></div></form></dialog>
+</body>
+</html>
