@@ -1,4 +1,4 @@
-# Daymark
+# Seedly
 
 A personal planning app with a Rust server and PostgreSQL. Each account has its own data. Open it in a browser on desktop or mobile; on supported devices, use the browser's **Install app** or **Add to Home Screen** option.
 
