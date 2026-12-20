@@ -17,6 +17,7 @@
 [data-theme="dark"] .calendar-grid,
 [data-theme="dark"] .calendar-day,
 [data-theme="dark"] .right-column,
+[data-theme="dark"] .day-section + .day-section,
 [data-theme="dark"] .day-entry,
 [data-theme="dark"] .list-entry,
 [data-theme="dark"] .add-day,

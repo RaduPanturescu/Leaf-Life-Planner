@@ -155,7 +155,20 @@ function renderDay() {
   $("#day-subtitle").textContent = selected.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
   const items = calendarEntries(state.items, state.selected);
   const container = $("#day-items");
-  container.replaceChildren(...(items.length ? items.map(calendarRow) : [el("p", "empty", "Nothing planned for this day.")]));
+  const tasks = items.filter((entry) => entry.item.kind === "todo");
+  const plans = items.filter((entry) => entry.item.kind !== "todo");
+  const section = (title, entries, empty) => {
+    const group = el("section", "day-section");
+    const heading = el("h4", "day-section-title", title);
+    group.append(heading);
+    if (entries.length) entries.forEach((entry) => group.append(calendarRow(entry)));
+    else group.append(el("p", "day-section-empty", empty));
+    return group;
+  };
+  container.replaceChildren(
+    section("Tasks", tasks, "No tasks for this day."),
+    section("Events", plans, "No events for this day.")
+  );
 }
 function renderList() {
   const items = state.items.filter((item) => item.kind === state.view);
@@ -513,7 +526,7 @@ function sampleItems() {
 }
 (async () => {
   setupColors();
-  if (state.preview) { await enter({ email: "hello@daymark.app", is_admin: true }); return; }
+  if (state.preview) { await enter({ email: "hello@leaf.app", is_admin: true }); return; }
   try { const user = await api("/api/me"); await enter(user); }
   catch (error) { $("#auth").classList.remove("hidden"); if (!error.message.includes("sign in")) $("#auth-error").textContent = error.message; }
 })();
