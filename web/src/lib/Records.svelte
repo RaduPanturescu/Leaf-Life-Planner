@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Odometer from '$lib/Odometer.svelte';
   import { planner } from './planner.svelte';
   import Entry from './Entry.svelte';
   import { formatDate } from './domain';
@@ -39,7 +40,9 @@
       }}
     >
       <summary class="records-summary">
-        <strong>{record.title}</strong><small class="records-muted">{related.length} activities</small>
+        <strong>{record.title}</strong><small class="records-muted">
+          <Odometer value={related.length} /> activities
+        </small>
       </summary>
       <div class="stack records-body">
         <div class="facts records-facts">
@@ -70,13 +73,19 @@
             />{:else}<p class="empty">No upcoming activities.</p>{/each}
         </section>
         <details>
-          <summary>Past and completed ({past.length})</summary>{#each past as item}<Entry
-              {item}
-            />{/each}
+          <summary>
+            Past and completed (<Odometer value={past.length} />)
+          </summary>{#each past as item}<Entry {item} />{/each}
         </details>
         <div class="gallery">
           {#each [record, ...related] as item}{#each item.files as file}
-              <a href={p.src(file.id)} target="_blank" rel="noreferrer" data-sveltekit-reload>
+              <a
+                href={p.src(file.id)}
+                download={file.mime === 'application/pdf' ? 'document.pdf' : undefined}
+                target="_blank"
+                rel="noreferrer"
+                data-sveltekit-reload
+              >
                 {#if file.mime === 'application/pdf'}PDF ↓{:else}<img
                     alt={item.title}
                     loading="lazy"

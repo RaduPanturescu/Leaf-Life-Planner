@@ -34,6 +34,7 @@ test('monthly flow and saved loan analysis on desktop and phone', async ({ page 
   await editor.getByLabel('Annual property tax').fill('2400');
   await button('Save analysis').click();
   await expect(loan).toBeVisible();
+  await expect(page.locator('.sync-status')).toHaveCount(0);
   await page.reload();
   await page.waitForLoadState('networkidle');
   await button('Loans & mortgage').click();

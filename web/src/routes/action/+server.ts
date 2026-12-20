@@ -18,6 +18,6 @@ export const POST: RequestHandler = async ({ locals, platform, request }) => {
   if (!parsed.success) error(400, 'Check the entry type, dates, amounts and field lengths.');
   const uploads = form.getAll('files');
   if (!uploads.every((f) => f instanceof File)) error(400, 'Invalid upload.');
-  const message = await mutate(platform!.env, locals.user, parsed.data, uploads);
-  return json({ message: message || '' });
+  const result = await mutate(platform!.env, locals.user, parsed.data, uploads);
+  return json(typeof result === 'object' ? { message: '', saved: result } : { message: result || '' });
 };

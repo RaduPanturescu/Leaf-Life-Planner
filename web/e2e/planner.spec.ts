@@ -35,6 +35,7 @@ test('account, calendar, task, files and admin work with local bindings', async 
   await button('Mark complete ' + t).click();
   await page.locator('summary').filter({ hasText: 'Completed' }).click();
   await expect(button('Mark incomplete ' + t)).toBeVisible();
+  await expect(page.locator('.sync-status')).toHaveCount(0);
   await page.reload();
   await page.waitForLoadState('networkidle');
   await expect(button('Mark incomplete ' + t)).toBeVisible();
@@ -53,6 +54,7 @@ test('account, calendar, task, files and admin work with local bindings', async 
   await save();
   const doc = page.locator('details.panel').filter({ hasText: t + ' document' });
   await expect(doc.locator('a')).toBeVisible();
+  await expect(doc.locator('a')).toHaveAttribute('href', /^\/file\//);
   const fileUrl = await doc.locator('a').getAttribute('href');
   const download = await page.request.get(fileUrl!);
   expect(download.status()).toBe(200);

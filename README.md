@@ -6,6 +6,7 @@ Leaf brings your calendar, tasks, shopping lists, birthdays, documents, vehicles
 
 - [Local setup](#run-locally)
 - [Deploy on Cloudflare](#deploy-on-cloudflare)
+- [Automatic production deployments](#automatic-production-deployments)
 - [Administration and billing](#administration-and-billing)
 - [Move an existing PostgreSQL planner](docs/import-postgres.md)
 - [Tests and editor setup](#tests-and-editor-setup)
@@ -26,6 +27,10 @@ Leaf brings your calendar, tasks, shopping lists, birthdays, documents, vehicles
 Dated activities appear in the calendar. A February 29 anniversary appears on February 28 in ordinary years. Reminders are calendar entries only. There are no scheduled notifications, offline synchronization, shared household data, bank connections or automatic medication schedules. Never enter payment credentials.
 
 Use the palette button in **Overview** to preview calendar colours, enter hex values or restore defaults. Save to apply them to your account. Tasks and shopping share a colour.
+
+Drag a calendar entry with a mouse or finger and release it over the highlighted date. Press Escape to cancel, or open the entry and edit its date directly. Rolling counters respect the device's reduced motion setting.
+
+Personal edits appear immediately. Leaf sends them in order and shows **Saving changes…** during longer saves. Keep the tab open until saving finishes. Pending changes and file previews live in that tab only. If a save fails, Leaf rolls back that change and dependent edits. Use **Review edit** when offered to recover the draft and files. If the connection dropped, check whether the item was saved before submitting it again. Administrative controls wait for server confirmation.
 
 **Loans & mortgage** uses a fixed rate and the costs you supply. Leave payments made empty to estimate progress from due dates, or enter a count including zero. The first date is used as entered. Subsequent payments use the selected day or the last day of a shorter month. The final payment includes any rounding remainder. Older loans without a date use the first of next month until you save a date. Rental indicators are estimates based on the entered rent and costs. Loan schedules do not post transactions automatically.
 
@@ -156,6 +161,30 @@ The [server hook](web/src/hooks.server.ts) checks the Access assertion with [Clo
 - Disable the test member. Their next request should be denied. Re-enable, sign out of Access and authenticate again. Confirm the original data remains.
 - Test PDF download, phone navigation, calendar dates, a failed upload and a second sign-in after session expiry. Check the network inspector locally for same-origin Leaf calls. Never share raw HAR files, session cookies or JWTs.
 - Inspect Worker metrics, usage and errors with realistic data. Use the browser's install or add-to-home-screen command on supported devices. Test Access login in standalone mode separately.
+
+## Automatic production deployments
+
+The [GitHub Actions workflow](.github/workflows/production.yml) runs only on pushes to `production`, including merged pull requests. Finish the manual Cloudflare setup and verification above first. Use the same Worker name to keep the existing URL and Access application. Avoid a second build trigger in Cloudflare for the same Worker.
+
+1. In Cloudflare, follow the [Workers GitHub Actions guide](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/) to create a dedicated **Edit Cloudflare Workers** token. Restrict its resources to the intended account. Keep the token out of source, Wrangler files, frontend variables, and logs.
+2. On GitHub, open **Settings → Secrets and variables → Actions**. In **Secrets**, add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as [repository secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets). Only the final Wrangler step in this workflow receives them. No Google secret, global API key or R2 access key is needed.
+3. In **Variables**, add the following repository variables using the working values from your local `web/wrangler.deploy.jsonc`. Paste each value without quotation marks. These resource identifiers can appear in the Actions log.
+
+| GitHub variable | Config field |
+| --- | --- |
+| `LEAF_WORKER_NAME` | `name` |
+| `LEAF_D1_NAME` | `d1_databases[0].database_name` |
+| `LEAF_D1_ID` | `d1_databases[0].database_id` |
+| `LEAF_R2_BUCKET` | `r2_buckets[0].bucket_name` |
+| `LEAF_ACCESS_TEAM` | `vars.ACCESS_TEAM` |
+| `LEAF_ACCESS_AUD` | `vars.ACCESS_AUD` |
+| `LEAF_R2_SUBSCRIBED_BEFORE_2027` | `vars.R2_SUBSCRIBED_BEFORE_2027`, defaults to `false` |
+
+4. Limit repository write access to trusted maintainers. Someone who can change workflows can also access repository secrets. Protect `production` and review workflow and dependency changes. Where supported, you can further restrict deployment by [creating a GitHub environment](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) limited to the `production` branch, adding `environment: production` under `jobs.deploy`, and moving both secrets to that environment.
+5. To release for the first time, create the `production` branch on GitHub from the **reviewed commit containing the SvelteKit app and workflow**. This branch creation triggers a deployment. For subsequent releases merge reviewed changes into `production`. Work on `main` and `refactor/svelte-revamp` can continue independently.
+6. Watch **Actions → Deploy Leaf to Cloudflare**. The job installs locked dependencies, runs type, binding and Chromium tests, builds and audits the client, generates a temporary Wrangler config and performs a dry run before deployment. Verify the app through Access after the run. To roll back application code, revert the release on `production` and check schema compatibility.
+
+The workflow never applies remote migrations or seeds a live database. For releases that require schema changes, back up D1 and R2, review the migration and apply compatible migrations manually using the [step 2 migration command](#2-create-and-bind-the-database-and-bucket) before merging. Changes to custom domains, bindings, or compatibility settings outside the table must also be reflected in the tracked template or [config generator](web/scripts/production-config.mjs).
 
 ## Administration and billing
 

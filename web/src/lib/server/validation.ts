@@ -94,13 +94,16 @@ export const draft = z
 const color = z.string().regex(/^#[0-9a-f]{6}$/i);
 export const colors = z.strictObject({ event: color, todo: color, admin: color });
 export const command: z.ZodType<Command> = z.discriminatedUnion('op', [
-  z.strictObject({
-    op: z.literal('save'),
-    item: draft,
-    id: id.optional(),
-    version: z.string().max(60).optional(),
-    keep: z.array(id).max(20)
-  }),
+  z
+    .strictObject({
+      op: z.literal('save'),
+      item: draft,
+      id: id.optional(),
+      createId: z.uuidv4().optional(),
+      version: z.string().max(60).optional(),
+      keep: z.array(id).max(20)
+    })
+    .refine((c) => !c.createId || (!c.id && !c.version)),
   z.strictObject({ op: z.literal('delete'), id }),
   z.strictObject({ op: z.literal('clear'), ids: z.array(id).min(1).max(10000), list: text(500) }),
   z.strictObject({ op: z.literal('colors'), colors }),

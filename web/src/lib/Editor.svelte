@@ -2,13 +2,21 @@
   import { onMount, tick, untrack } from 'svelte';
   import { X } from '@lucide/svelte';
   import { planner } from './planner.svelte';
-  import { labels, blank, categories, recordKinds, type Draft, type Item, type Kind } from './model';
+  import {
+    labels,
+    blank,
+    categories,
+    recordKinds,
+    type Draft,
+    type EditorState,
+    type Kind
+  } from './model';
   import { fields } from './fields';
   import { financed, loanCalculate, loanDefaults } from './loans';
   import LoanFields from './LoanFields.svelte';
   import Hold from './Hold.svelte';
   import Attachments from './Attachments.svelte';
-  let { editor }: { editor: { draft: Draft; item?: Item } } = $props();
+  let { editor }: { editor: EditorState } = $props();
   const p = planner();
   const source = untrack(() => editor.item);
   let dialog: HTMLDialogElement;
@@ -18,10 +26,10 @@
   let activity = $derived(d.entity_type === 'activity'),
     record = $derived(d.entity_type === 'record'),
     card = $derived(d.budget_type === 'card');
-  let files = $state<File[]>([]),
+  let files = $state<File[]>(untrack(() => editor.uploads?.slice() ?? [])),
     working = $state(false),
     message = $state('');
-  let keep = $state(source?.files.map((f) => f.id) || []);
+  let keep = $state(untrack(() => editor.keep?.slice() ?? source?.files.map((f) => f.id) ?? []));
   let parent = $derived(activity ? p.data.items.find((i) => i.id === d.parent_id) : undefined);
   let noun = $derived(
     activity
@@ -41,7 +49,7 @@
             vehicle: 'vehicle'
           }[k]
   );
-  let locked = $derived(p.busy || working);
+  let locked = $derived(p.busy);
   function prepareLoan() {
     draft.details = loanDefaults(draft, p.today);
     if (!source) draft.date = null;
@@ -75,7 +83,7 @@
     p.editor = null;
   }
   async function submit() {
-    if (locked) return;
+    if (locked || working) return;
     message = '';
     const item = $state.snapshot(draft);
     item.title = item.title.trim();
@@ -103,7 +111,8 @@
       const selected = files.slice();
       await p.send(
         { op: 'save', item, id: source?.id, version: source?.updated_at, keep: [...keep] },
-        selected
+        selected,
+        true
       );
       if (k === 'budget' && d.budget_type === 'transaction' && item.date) p.budgetMonth = item.date;
       await tick();
@@ -158,7 +167,11 @@
     <fieldset class="fields" disabled={locked}>
       {#if !source && !activity && !card}
         <label class="wide">
-          Category<select value={k} onchange={(e) => switchKind(e.currentTarget.value as Kind)}>
+          Category<select
+            disabled={working}
+            value={k}
+            onchange={(e) => switchKind(e.currentTarget.value as Kind)}
+          >
             {#each Object.entries(labels) as [key, title]}<option value={key}>{title}</option>{/each}
           </select>
         </label>
@@ -277,7 +290,7 @@
           </button>{/if}
       </div>{/if}
     <div class="row wrap">
-      {#if source}<Hold label="delete" action={remove} disabled={locked} />{/if}
+      {#if source}<Hold label="delete" action={remove} disabled={locked || working} />{/if}
       <button class="secondary push" type="button" disabled={p.busy} onclick={close}>
         Cancel
       </button><button
@@ -286,9 +299,9 @@
           : k === 'loan'
             ? 'loan-button loan-primary'
             : 'primary'}
-        disabled={locked}
+        disabled={locked || working}
       >
-        {p.busy ? 'Saving…' : k === 'loan' ? 'Save analysis' : 'Save'}
+        {working ? 'Preparing files…' : p.busy ? 'Saving…' : k === 'loan' ? 'Save analysis' : 'Save'}
       </button>
     </div>
   </form>

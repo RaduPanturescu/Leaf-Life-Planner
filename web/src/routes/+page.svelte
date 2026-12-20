@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Odometer from '$lib/Odometer.svelte';
   import { setContext, onMount, untrack } from 'svelte';
   import { fly } from 'svelte/transition';
 
@@ -17,7 +18,8 @@
   let { data }: { data: Snapshot } = $props();
   const p = setContext('leaf', new Planner(untrack(() => data)));
   $effect(() => {
-    p.data = data;
+    const snapshot = data;
+    untrack(() => p.receive(snapshot));
   });
   let dark = $state(false),
     menu = $state(false);
@@ -62,11 +64,20 @@
     p.today = p.month = p.selected = dayKey();
     const timer = setInterval(() => (p.today = dayKey()), 60000);
     theme(document.documentElement.dataset.theme === 'dark');
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      p.dispose();
+    };
   });
 </script>
 
 <svelte:window
+  onbeforeunload={(e) => {
+    if (p.pending) {
+      e.preventDefault();
+      e.returnValue = true;
+    }
+  }}
   onkeydown={(e) => {
     if (e.key === 'Escape') menu = false;
   }}
@@ -110,6 +121,7 @@
       </div>
     </div>
   </aside>
+  {#if p.pending}<div class="sync-status" role="status">Saving changes…</div>{/if}
   <main
     class="main"
     style:--calendar-event={user.colors.event}
@@ -191,6 +203,28 @@
             Free up space
           </button>{#if user.admin}<button onclick={() => navigate('admin')}>Change limit</button>{/if}
         </div>{/if}
+      {#if p.failures.length}<div class="save-errors">
+          {#each p.failures as failure}
+            <div class="notice row wrap" role="alert">
+              {failure.message}
+              {#if failure.draft}<button
+                  onclick={() => {
+                    p.editor = failure.draft!;
+                    p.failures = p.failures.filter((f) => f !== failure);
+                  }}
+                >
+                  Review edit
+                </button>{/if}
+              <button
+                class="push"
+                aria-label="Dismiss failed change"
+                onclick={() => (p.failures = p.failures.filter((f) => f !== failure))}
+              >
+                ×
+              </button>
+            </div>
+          {/each}
+        </div>{/if}
       {#if p.notice}<div class="notice row" role="alert">
           {p.notice}<button class="push" aria-label="Dismiss" onclick={() => (p.notice = '')}>
             ×
@@ -212,7 +246,7 @@
         >
           {#if !['calendar', 'profile', 'admin', 'loan'].includes(p.view)}<div class="list-header">
               <h2>{names[p.view]}</h2>
-              <span class="count-pill">{count} {count === 1 ? 'item' : 'items'}</span>
+              <span class="count-pill"><Odometer value={count} /> {count === 1 ? 'item' : 'items'}</span>
             </div>{/if}
           {#if p.view === 'calendar'}<Calendar />
           {:else if p.view === 'profile'}<Profile />
@@ -227,3 +261,38 @@
     </div>
   </main>
 </div>
+
+<style>
+  .sync-status,
+  .save-errors {
+    position: fixed;
+    z-index: 20;
+    bottom: 16px;
+    right: 16px;
+    max-width: min(460px, calc(100vw - 32px));
+    box-shadow: 0 6px 24px #0002;
+    border-radius: 10px;
+  }
+  .sync-status {
+    pointer-events: none;
+    padding: 9px 14px;
+    background: var(--soft);
+    color: inherit;
+    border: 1px solid var(--line);
+    font-size: 12px;
+    animation: show 140ms 200ms backwards;
+  }
+  .save-errors {
+    max-height: 40vh;
+    overflow: auto;
+    overflow-wrap: anywhere;
+  }
+  .save-errors .notice {
+    margin: 0;
+  }
+  @keyframes show {
+    from {
+      opacity: 0;
+    }
+  }
+</style>

@@ -7,7 +7,8 @@ type Env = App.Platform['env'];
 async function save(env: Env, user: Member, c: Extract<Command, { op: 'save' }>, uploads: File[]) {
   const db = env.DB,
     owner = user.id,
-    id = c.id ?? crypto.randomUUID(),
+    // A client-generated UUID is only used for INSERT. Never upsert or change the owner's ID.
+    id = c.id ?? c.createId ?? crypto.randomUUID(),
     i = c.item;
   const prior = c.id
     ? (
@@ -88,6 +89,7 @@ async function save(env: Env, user: Member, c: Extract<Command, { op: 'save' }>,
     throw e;
   }
   if (prior.length !== retained.length) await cleanup(env).catch(() => {}); // retained quota, retried by admin
+  return { id, updated_at: stamp, added };
 }
 /** Every command runs after the Access hook. The account ID is never accepted as an owner. */
 export async function mutate(env: Env, user: Member, c: Command, uploads: File[] = []) {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Odometer from '$lib/Odometer.svelte';
   import { Shuffle } from '@lucide/svelte';
   import { planner } from './planner.svelte';
   import { categories } from './model';
@@ -84,7 +85,9 @@
   <div class="budget-summary-grid">
     {#each Object.entries( { Net: summary.net, Income: summary.income, Spending: summary.expense } ) as [label, amount]}
       <div class={'budget-summary budget-' + label.toLowerCase()}>
-        <span>{label}</span><strong>{euro(amount)}</strong><small>Selected month</small>
+        <span>{label}</span><strong><Odometer value={euro(amount)} /></strong><small>
+          Selected month
+        </small>
       </div>
     {/each}
   </div>
@@ -185,8 +188,12 @@
         >
           <span class="budget-card-label">CREDIT CARD · MANUAL</span><strong class="budget-card-name">
             {current.title}
-          </strong><span>Outstanding debt</span><b class="budget-card-debt">{euro(debt)}</b><small>
-            Limit {euro(limit)} · Available {euro(Math.max(0, limit - debt))}
+          </strong><span>Outstanding debt</span><b class="budget-card-debt">
+            <Odometer value={euro(debt)} />
+          </b><small>
+            Limit <Odometer value={euro(limit)} /> · Available <Odometer
+              value={euro(Math.max(0, limit - debt))}
+            />
           </small>
         </div>
         <div class="budget-card-actions">
@@ -226,7 +233,7 @@
       </div>
       {#each items
         .filter((i) => isTransaction(i) && i.date?.startsWith(month.slice(0, 7)))
-        .sort((a, b) => b.date!.localeCompare(a.date!)) as i}
+        .sort((a, b) => b.date!.localeCompare(a.date!)) as i (i.id)}
         <button class="budget-transaction" onclick={() => p.edit(i)}>
           <div>
             <strong>{i.title}</strong><small class="budget-muted">
@@ -234,7 +241,9 @@
             </small>
           </div>
           <strong class={{ 'budget-positive': i.details.direction === 'income' }}>
-            {i.details.direction === 'income' ? '+' : '−'}{euro(cents(i.details.amount, true)!)}
+            {i.details.direction === 'income' ? '+' : '−'}<Odometer
+              value={euro(cents(i.details.amount, true)!)}
+            />
           </strong>
         </button>
       {:else}<p class="budget-empty">No transactions this month.</p>{/each}
@@ -246,10 +255,12 @@
           <p class="budget-muted">Where your money went this month</p>
         </div>
       </div>
-      {#each Object.entries(summary.breakdown).sort((a, b) => b[1] - a[1]) as [key, value]}
+      {#each Object.entries(summary.breakdown).sort((a, b) => b[1] - a[1]) as [key, value] (key)}
         <div class="budget-category">
           <div class="budget-category-line">
-            {categories[key as keyof typeof categories]}<strong class="push">{euro(value)}</strong>
+            {categories[key as keyof typeof categories]}<strong class="push">
+              <Odometer value={euro(value)} />
+            </strong>
           </div>
           <div class="budget-progress">
             <div

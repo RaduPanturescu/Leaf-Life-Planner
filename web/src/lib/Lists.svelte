@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Odometer from '$lib/Odometer.svelte';
   import { planner } from './planner.svelte';
   import { todoGroups, formatDate, shift } from './domain';
   import Entry from './Entry.svelte';
@@ -25,7 +26,9 @@
         No other to-dos.
       </p>{/if}
     {#if completed.length}<details class="todo-completed todo-group">
-        <summary>Completed ({completed.length})</summary>{#each completed as item}<Entry {item} />{/each}
+        <summary>
+          Completed (<Odometer value={completed.length} />)
+        </summary>{#each completed as item}<Entry {item} />{/each}
       </details>{/if}
   </div>
 {:else if p.view === 'shopping'}
@@ -35,7 +38,7 @@
         <div class="shopping-board-header">
           <div>
             <h3>{list}</h3>
-            <small>{group.filter((i) => !i.completed).length} left to pick up</small>
+            <small><Odometer value={group.filter((i) => !i.completed).length} /> left to pick up</small>
           </div>
           <div class="shopping-actions">
             <button
@@ -57,7 +60,7 @@
   </div>
 {:else if p.view === 'anniversary'}
   <div class="birthday-grid">
-    {#each items as item}
+    {#each items as item (item.id)}
       <button class="birthday-person" onclick={() => p.edit(item)}>
         <span class="birthday-avatar">
           {#if item.files[0]}<img src={p.src(item.files[0].id)} alt="" loading="lazy" />{:else}<span>

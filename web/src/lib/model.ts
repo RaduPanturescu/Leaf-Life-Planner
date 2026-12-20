@@ -152,9 +152,26 @@ export interface Snapshot {
   demo: boolean;
   local: boolean;
 }
+/** Acknowledges an item save without reloading the full planner or echoing private bindings. */
+export interface SaveReceipt {
+  id: string;
+  updated_at: string;
+  added: Attachment[];
+}
+export interface ActionResult {
+  message: string;
+  saved?: SaveReceipt;
+}
+export interface EditorState {
+  draft: Draft;
+  item?: Item;
+  uploads?: File[];
+  keep?: string[];
+}
+
 /** Mutation contract. New uploads use multipart alongside the save command. */
 export type Command =
-  | { op: 'save'; item: Draft; id?: string; version?: string; keep: string[] }
+  | { op: 'save'; item: Draft; id?: string; createId?: string; version?: string; keep: string[] }
   | { op: 'delete'; id: string }
   | { op: 'clear'; ids: string[]; list: string }
   | { op: 'profile'; name: string }

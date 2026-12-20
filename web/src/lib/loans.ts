@@ -107,18 +107,48 @@ function dueDate(first: Date, dayOfMonth: number, offset: number) {
   return dayKey(date);
 }
 
-/** Fixed-rate estimate. Recurring costs affect cash flow but never reduce the outstanding balance. */
-export function loanCalculate(d: Details, asOf = new Date()) {
+/** Live editor totals, without building the entire repayment schedule on each keystroke. */
+export function loanEstimate(d: Details) {
   if (!validLoan(d) || !d.first_payment_date || !d.interest || !d.years) return null;
   const principal = financed(d);
   const propertyPrice = Number(d.property_price || d.principal);
-  const first = day(d.first_payment_date);
-  const paymentDay = Number(d.payment_day || first.getDate());
-  const periods = Math.round(Number(d.years) * 12) + Number(d.term_months || 0);
   const base = payment({ ...d, principal: String(principal) });
   if (!base || !Number.isFinite(base)) return null;
   const baseCents = Math.round(base * 100);
   const monthlyCents = baseCents + Math.round(Number(d.extra_payment || 0) * 100);
+  const propertyTaxMonthly = Number(d.property_tax_annual || 0) / 12;
+  const insuranceMonthly = Number(d.home_insurance_annual || 0) / 12;
+  const pmiMonthly = Number(d.pmi_monthly || 0);
+  const hoaMonthly = Number(d.hoa_monthly || 0);
+  const maintenanceMonthly = Number(d.maintenance_monthly || 0);
+  const recurringCosts =
+    propertyTaxMonthly + insuranceMonthly + pmiMonthly + hoaMonthly + maintenanceMonthly;
+  const monthlyPayment = monthlyCents / 100;
+  const monthlyAllIn = monthlyPayment + recurringCosts;
+  return {
+    principal,
+    propertyPrice,
+    monthlyCents,
+    basePayment: baseCents / 100,
+    monthlyPayment,
+    monthlyAllIn,
+    recurringCosts,
+    propertyTaxMonthly,
+    insuranceMonthly,
+    pmiMonthly,
+    hoaMonthly,
+    maintenanceMonthly
+  };
+}
+
+/** Fixed-rate estimate. Recurring costs affect cash flow but never reduce the outstanding balance. */
+export function loanCalculate(d: Details, asOf = new Date()) {
+  const estimate = loanEstimate(d);
+  if (!estimate || !d.first_payment_date || !d.years) return null;
+  const { principal, propertyPrice, monthlyCents, monthlyAllIn, recurringCosts } = estimate;
+  const first = day(d.first_payment_date);
+  const paymentDay = Number(d.payment_day || first.getDate());
+  const periods = Math.round(Number(d.years) * 12) + Number(d.term_months || 0);
   const rate = Number(d.interest) / 1200;
   let balance = Math.round(principal * 100);
   const schedule: Instalment[] = [];
@@ -150,34 +180,15 @@ export function loanCalculate(d: Details, asOf = new Date()) {
       balance: balance / 100
     });
   }
-  const propertyTaxMonthly = Number(d.property_tax_annual || 0) / 12;
-  const insuranceMonthly = Number(d.home_insurance_annual || 0) / 12;
-  const pmiMonthly = Number(d.pmi_monthly || 0);
-  const hoaMonthly = Number(d.hoa_monthly || 0);
-  const maintenanceMonthly = Number(d.maintenance_monthly || 0);
-  const recurringCosts =
-    propertyTaxMonthly + insuranceMonthly + pmiMonthly + hoaMonthly + maintenanceMonthly;
-  const monthlyPayment = monthlyCents / 100;
-  const monthlyAllIn = monthlyPayment + recurringCosts;
   const cashToClose = Number(d.down_payment || 0) + Number(d.closing_costs || 0);
   const monthlyRent = Number(d.monthly_rent || 0);
   const monthlyCashFlow = monthlyRent - monthlyAllIn;
   const annualCashFlow = monthlyCashFlow * 12;
   return {
-    principal,
-    propertyPrice,
+    ...estimate,
     schedule,
     paymentsMade,
     explicitPayments,
-    basePayment: baseCents / 100,
-    monthlyPayment,
-    monthlyAllIn,
-    recurringCosts,
-    propertyTaxMonthly,
-    insuranceMonthly,
-    pmiMonthly,
-    hoaMonthly,
-    maintenanceMonthly,
     cashToClose,
     principalPaid: paidCents / 100,
     currentBalance: (Math.round(principal * 100) - paidCents) / 100,

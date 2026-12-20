@@ -1,7 +1,8 @@
 <script lang="ts">
+  import Odometer from '$lib/Odometer.svelte';
   import { untrack } from 'svelte';
   import type { Details } from './model';
-  import { loanTypes, costs, costFields, financed, loanCalculate } from './loans';
+  import { loanTypes, costs, costFields, financed, loanEstimate } from './loans';
   import { euro, day } from './domain';
   let { details = $bindable() }: { details: Details } = $props();
   const inputs = [
@@ -15,7 +16,7 @@
     costFields.some((key) => key !== 'extra_payment' && Number(details[key]) > 0)
   );
   const legacyShort = $derived(Number(details.years) < 1 && !details.term_months);
-  const estimate = $derived(loanCalculate({ ...details, principal: String(financed(details)) }));
+  const estimate = $derived(loanEstimate({ ...details, principal: String(financed(details)) }));
 </script>
 
 <label>
@@ -101,9 +102,17 @@
 </details>
 {#if estimate}
   <div class="wide row wrap estimate">
-    <div><small>Financed</small><strong>{euro(estimate.principal * 100)}</strong></div>
-    <div><small>Monthly payment</small><strong>{euro(estimate.monthlyPayment * 100)}</strong></div>
-    <div><small>Monthly total</small><strong>{euro(estimate.monthlyAllIn * 100)}</strong></div>
+    <div>
+      <small>Financed</small><strong><Odometer value={euro(estimate.principal * 100)} /></strong>
+    </div>
+    <div>
+      <small>Monthly payment</small><strong>
+        <Odometer value={euro(estimate.monthlyPayment * 100)} />
+      </strong>
+    </div>
+    <div>
+      <small>Monthly total</small><strong><Odometer value={euro(estimate.monthlyAllIn * 100)} /></strong>
+    </div>
   </div>
 {/if}
 

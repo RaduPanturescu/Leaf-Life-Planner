@@ -11,6 +11,7 @@ web/.env*
 web/build/
 web/wrangler.local.jsonc
 web/wrangler.deploy.jsonc
+web/wrangler.ci.jsonc
 web/test-results/
 web/playwright-report/
 private/

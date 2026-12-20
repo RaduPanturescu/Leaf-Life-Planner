@@ -26,9 +26,9 @@
       Display name<input bind:value={name} oninput={() => (saved = false)} required maxlength="100" />
     </label>
     <div class="row">
-      <button class="primary" disabled={p.busy}>Save name</button>{#if saved}<span role="status">
-          Saved
-        </span>{/if}
+      <button class="primary" disabled={p.busy}>
+        Save name
+      </button>{#if saved && !p.pending && !p.failures.length}<span role="status"> Saved </span>{/if}
     </div>
     <hr />
     <h3>Sign-in and security</h3>

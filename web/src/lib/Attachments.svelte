@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { planner } from './planner.svelte';
   import { size } from './domain';
   import type { Attachment } from './model';
@@ -17,14 +17,9 @@
     working: boolean;
   } = $props();
   const p = planner();
-  let originals = $state.raw<File[]>([]),
+  let originals = $state.raw<File[]>(untrack(() => files.slice())),
     message = $state(''),
     worker: Worker | undefined;
-  let previews = $derived(files.map((f) => URL.createObjectURL(f)));
-  $effect(() => {
-    const urls = previews;
-    return () => urls.forEach((url) => URL.revokeObjectURL(url));
-  });
   onDestroy(() => worker?.terminate());
   async function prepare(list: File[]) {
     working = true;
@@ -40,21 +35,25 @@
           )
         )
           throw new Error('Unsupported file type.');
+      }
+      const offset = files.length;
+      originals = [...originals, ...list];
+      files = [...files, ...list];
+      for (const [index, file] of list.entries()) {
         const output = await new Promise<Blob>((resolve, reject) => {
-          const w = new Worker(new URL('./optimize.worker.ts', import.meta.url), { type: 'module' });
-          worker = w;
-          w.onmessage = (e) => {
-            w.terminate();
-            resolve(e.data);
-          };
+          const w = (worker ??= new Worker(new URL('./optimize.worker.ts', import.meta.url), {
+            type: 'module'
+          }));
+          w.onmessage = (e) => resolve(e.data);
           w.onerror = () => {
+            worker = undefined;
             w.terminate();
             reject(new Error('Cannot process this file.'));
           };
           w.postMessage(file);
         });
-        files = [...files, new File([output], file.name, { type: output.type })];
-        originals = [...originals, file];
+        if (output.size < file.size)
+          files[offset + index] = new File([output], file.name, { type: output.type });
       }
     } catch (e) {
       message = (e as Error).message;
@@ -86,7 +85,13 @@
   {#if message}<p role="alert">{message}</p>{/if}
   {#each existing.filter((f) => keep.includes(f.id)) as file}
     <div class="row wrap">
-      <a data-sveltekit-reload target="_blank" rel="noreferrer" href={p.src(file.id)}>
+      <a
+        data-sveltekit-reload
+        target="_blank"
+        rel="noreferrer"
+        href={p.src(file.id)}
+        download={file.mime === 'application/pdf' ? 'document.pdf' : undefined}
+      >
         {#if file.mime.startsWith('image/')}<img
             width="74"
             alt="View attachment"
@@ -102,18 +107,20 @@
       </button>
     </div>
   {/each}
-  {#each files as file, i}
-    <div class="row wrap">
-      {#if file.type.startsWith('image/')}<a href={previews[i]} target="_blank" rel="noreferrer">
-          <img width="74" alt="Preview attachment" src={previews[i]} />
+  {#each files as file, i (file)}
+    {const url = $derived(URL.createObjectURL(file))}
+    <div class="row wrap" {@attach () => () => URL.revokeObjectURL(url)}>
+      {#if file.type.startsWith('image/')}<a href={url} target="_blank" rel="noreferrer">
+          <img width="74" alt="Preview attachment" src={url} decoding="async" />
         </a>
-      {:else}<a href={previews[i]} download="preview.pdf">Preview PDF</a>{/if}
+      {:else}<a href={url} download="preview.pdf">Preview PDF</a>{/if}
       <small>
         {file.name} · {originals[i].size === file.size ? 'Original' : size(originals[i].size) + ' →'}
         {size(file.size)}
       </small>
       {#if file.size < originals[i].size}<button
           type="button"
+          disabled={working}
           onclick={() => (files = files.map((f, n) => (n === i ? originals[i] : f)))}
         >
           Use original
@@ -121,6 +128,7 @@
       <button
         type="button"
         class="danger push"
+        disabled={working}
         onclick={() => {
           files = files.filter((_, n) => n !== i);
           originals = originals.filter((_, n) => n !== i);

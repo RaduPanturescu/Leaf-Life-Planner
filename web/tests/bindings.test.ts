@@ -49,8 +49,12 @@ test('D1 and R2 with separate owners and a protected admin', async (t) => {
   const doc: Draft = { ...blank('document'), title: 'Passport' };
   const save = { op: 'save' as const, item: doc, keep: [] };
   const f = new File(['%PDF-1.6 test'], 'example.pdf', { type: 'application/pdf' });
-  await mutate(env, b, save, [f]);
+  const createId = crypto.randomUUID();
+  const receipt = await mutate(env, b, { ...save, createId }, [f]);
   const [record] = await planner(db, b.id);
+  assert.equal(record.id, createId);
+  assert.deepEqual(receipt, { id: record.id, updated_at: record.updated_at, added: record.files });
+  await assert.rejects(mutate(env, a, { ...save, createId }));
   assert.equal((await planner(db, a.id)).length, 0);
   assert.equal((await env.FILES.get(record.files[0].id))?.size, f.size);
   const activity: Draft = {

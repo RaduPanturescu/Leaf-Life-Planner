@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Odometer from '$lib/Odometer.svelte';
   import { planner } from './planner.svelte';
   import { loanCalculate, loanDefaults, loanTypes } from './loans';
   import { day, euro, formatDate } from './domain';
@@ -21,7 +22,7 @@
 </script>
 
 {#snippet metric(label: string, value: string)}
-  <div class="loan-metric"><small>{label}</small><strong>{value}</strong></div>
+  <div class="loan-metric"><small>{label}</small><strong><Odometer {value} /></strong></div>
 {/snippet}
 <div class="loan-dashboard">
   {#each loans as { item, d, c, share } (item.id)}
@@ -53,18 +54,18 @@
               aria-hidden="true"
             >
               <div class="loan-donut-center">
-                <strong>{share.toFixed(0)}%</strong><small>principal</small>
+                <strong><Odometer value={share.toFixed(0)} />%</strong><small>principal</small>
               </div>
             </div>
             <div class="loan-analysis-legend">
               <div class="loan-legend-row">
-                <span>Principal</span><strong>{money(c.principal)}</strong><small>
+                <span>Principal</span><strong><Odometer value={money(c.principal)} /></strong><small>
                   {share.toFixed(1)}%
                 </small>
               </div>
               <div class="loan-legend-row">
                 <span class="loan-legend-interest">Interest</span><strong>
-                  {money(c.totalInterest)}
+                  <Odometer value={money(c.totalInterest)} />
                 </strong><small>
                   {(100 - share).toFixed(1)}%
                 </small>
@@ -81,16 +82,20 @@
         <details class="loan-collapsible">
           <summary>Monthly cost breakdown</summary>
           {#each Object.entries( { 'Principal & interest': c.basePayment, 'Extra principal': c.monthlyPayment - c.basePayment, 'Property tax': c.propertyTaxMonthly, 'Home insurance': c.insuranceMonthly, 'Mortgage insurance (PMI)': c.pmiMonthly, 'HOA fees': c.hoaMonthly, 'Maintenance reserve': c.maintenanceMonthly } ) as [label, value]}
-            <div class="loan-cost-row">{label}<strong class="push">{money(value)}</strong></div>
+            <div class="loan-cost-row">
+              {label}<strong class="push"><Odometer value={money(value)} /></strong>
+            </div>
           {/each}
           {#if c.monthlyRent > 0}<div class="loan-cost-row">
-              Estimated rent minus monthly costs<strong class="push">{money(c.monthlyCashFlow)}</strong>
+              Estimated rent minus monthly costs<strong class="push">
+                <Odometer value={money(c.monthlyCashFlow)} />
+              </strong>
             </div>{/if}
         </details>
         <section class="loan-progress-panel">
           <h4>Repayment progress</h4>
           <p class="loan-muted">
-            {c.paymentsMade} of {c.schedule.length}
+            <Odometer value={c.paymentsMade} /> of {c.schedule.length}
             {c.explicitPayments ? 'entered' : 'due'}
           </p>
           <progress max={100} value={c.progressPercent} aria-label="Principal repaid"></progress>

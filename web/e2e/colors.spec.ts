@@ -26,6 +26,7 @@ test('custom task colours preview, cancel, save and persist across themes', asyn
   await editor.getByLabel('Life admin hex').fill('#152751');
   await button('Save colours').click();
   await expect(editor).toBeHidden();
+  await expect(page.locator('.sync-status')).toHaveCount(0);
   await page.reload();
   await page.waitForLoadState('networkidle');
   await expect(chip).toHaveCSS('border-left-color', 'rgb(120, 71, 188)');

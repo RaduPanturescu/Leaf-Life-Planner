@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
+  import Odometer from '$lib/Odometer.svelte';
   import { planner } from './planner.svelte';
   import { calendarEntries, day, formatDate, monthAt, shift } from './domain';
   import Entry from './Entry.svelte';
@@ -57,16 +59,119 @@
       );
     if (innerWidth <= 1100) dayPanel.scrollIntoView({ behavior: reduce ? 'instant' : 'smooth' });
   }
+  // Capture on the chip so a short tap still opens the editor, even on touch screens.
+  let start:
+    { pointer: number; x: number; y: number; id: string; title: string; color: string } | undefined;
+  let drag = $state.raw<{
+    id: string;
+    title: string;
+    color: string;
+    x: number;
+    y: number;
+    date?: string;
+  }>();
+  let suppressClick = false;
+  function grab(e: PointerEvent & { currentTarget: HTMLButtonElement }, id: string, title: string) {
+    if (!e.isPrimary || e.button !== 0 || start) return;
+    suppressClick = false;
+    start = {
+      pointer: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      id,
+      title,
+      color: getComputedStyle(e.currentTarget).borderLeftColor
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+  function target(e: PointerEvent) {
+    return document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-day]')?.dataset
+      .day;
+  }
+  let scrolling = 0;
+  onDestroy(() => {
+    if (scrolling) cancelAnimationFrame(scrolling);
+  });
+  // On a short screen the next week may be below the fold.
+  function scrollAtEdge(e: PointerEvent) {
+    cancelAnimationFrame(scrolling);
+    if (!drag) return;
+    const dy = e.clientY < 44 ? -8 : e.clientY > innerHeight - 44 ? 8 : 0;
+    if (!dy) return;
+    scrolling = requestAnimationFrame(() => {
+      if (!drag) return;
+      const before = scrollY;
+      window.scrollBy({ top: dy, behavior: 'instant' });
+      if (before === scrollY) return;
+      drag = { ...drag, date: target(e) };
+      scrollAtEdge(e);
+    });
+  }
+  function carry(e: PointerEvent) {
+    if (!start || e.pointerId !== start.pointer) return;
+    const { id, title, color, x, y } = start;
+    if (!drag && Math.hypot(e.clientX - x, e.clientY - y) < (e.pointerType === 'touch' ? 9 : 5)) return;
+    suppressClick = true;
+    drag = {
+      id,
+      title,
+      color,
+      x: Math.max(8, Math.min(innerWidth - 204, e.clientX - 98)),
+      y: e.clientY < 90 ? e.clientY + 18 : e.clientY - 80,
+      date: target(e)
+    };
+    scrollAtEdge(e);
+  }
+  function cancel() {
+    cancelAnimationFrame(scrolling);
+    start = undefined;
+    drag = undefined;
+  }
+  function drop(e: PointerEvent) {
+    if (e.pointerId !== start?.pointer) return;
+    const destination = target(e);
+    if (drag && destination) p.move(drag.id, destination);
+    // Browsers can suppress the synthetic click immediately after a touch drag.
+    if (!drag && e.pointerType === 'touch' && start) {
+      suppressClick = true;
+      const item = p.data.items.find((i) => i.id === start?.id);
+      if (item) p.edit(item);
+    }
+    cancel();
+  }
 </script>
 
-<div class="stats">
-  <div class="stat"><strong>{monthly}</strong><span>This month</span></div>
-  <div class="stat">
-    <strong>{p.data.items.filter((i) => i.kind === 'todo' && !i.completed).length}</strong><span>
-      Open tasks
-    </span>
+<svelte:window
+  onpointermove={carry}
+  onpointerup={drop}
+  onpointercancel={(e) => {
+    if (e.pointerId === start?.pointer) cancel();
+  }}
+  onblur={cancel}
+  onkeydown={(e) => {
+    if (e.key === 'Escape') cancel();
+  }}
+/>
+{#if drag}
+  <div
+    class="drag-preview"
+    aria-hidden="true"
+    style:border-left-color={drag.color}
+    style:transform={'translate3d(' + drag.x + 'px,' + drag.y + 'px,0)'}
+  >
+    <strong>{drag.title}</strong>
+    <small>{drag.date ? formatDate(drag.date) : 'Drop on a date'}</small>
   </div>
-  <div class="stat"><strong>{soon}</strong><span>Next 7 days</span></div>
+{/if}
+
+<div class="stats">
+  <div class="stat"><strong><Odometer value={monthly} /></strong><span>This month</span></div>
+  <div class="stat">
+    <strong>
+      <Odometer value={p.data.items.filter((i) => i.kind === 'todo' && !i.completed).length} />
+    </strong><span> Open tasks </span>
+  </div>
+  <div class="stat"><strong><Odometer value={soon} /></strong><span>Next 7 days</span></div>
 </div>
 <div
   class="calendar-layout"
@@ -109,14 +214,17 @@
     <div class="calendar-grid">
       {#each cells as cell (cell.date)}
         <div
-          class={['calendar-day', { outside: cell.outside, selected: cell.date === p.selected }]}
+          class={[
+            'calendar-day',
+            {
+              outside: cell.outside,
+              selected: cell.date === p.selected,
+              'drop-target': drag?.date === cell.date
+            }
+          ]}
           role="group"
           aria-label={formatDate(cell.date)}
-          ondragover={(e) => e.preventDefault()}
-          ondrop={(e) => {
-            e.preventDefault();
-            p.move(e.dataTransfer?.getData('text/plain') || '', cell.date);
-          }}
+          data-day={cell.date}
         >
           <button
             class={['date-number', { 'is-today': cell.date === p.today }]}
@@ -126,7 +234,7 @@
           >
             {day(cell.date).getDate()}
           </button>
-          {#each cell.rows.slice(0, 3) as r}
+          {#each cell.rows.slice(0, 3) as r (r.item.id)}
             <button
               class={[
                 'calendar-entry chip',
@@ -134,13 +242,21 @@
                 'priority-' + r.item.priority,
                 {
                   done: r.item.completed,
+                  movable: !r.derived,
+                  lifted: drag?.id === r.item.id,
                   imminent:
                     !r.item.completed && r.item.priority === 'high' && cell.date <= shift(p.today, 7)
                 }
               ]}
-              draggable={!r.derived}
-              ondragstart={(e) => e.dataTransfer?.setData('text/plain', r.item.id)}
-              onclick={() => p.edit(r.item)}
+              onpointerdown={(e) => {
+                if (!r.derived) grab(e, r.item.id, r.title);
+              }}
+              onlostpointercapture={(e) => {
+                if (e.pointerId === start?.pointer) cancel();
+              }}
+              onclick={(e) => {
+                if (r.derived || !e.detail || !suppressClick) p.edit(r.item);
+              }}
               title={r.title + ' · ' + r.item.priority}
               aria-label={r.title + ' · ' + r.item.priority + ' priority'}
             >
@@ -245,6 +361,65 @@
 </dialog>
 
 <style>
+  .movable {
+    touch-action: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .chip:not(.movable) {
+    cursor: pointer;
+  }
+  .chip.lifted {
+    opacity: 0.32;
+    cursor: grabbing;
+  }
+  .calendar-day.drop-target {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .drag-preview {
+    position: fixed;
+    z-index: 40;
+    left: 0;
+    top: 0;
+    width: min(196px, calc(100vw - 16px));
+    display: grid;
+    gap: 4px;
+    padding: 11px 14px;
+    pointer-events: none;
+    user-select: none;
+    background: white;
+    border: 1px solid var(--line);
+    border-left-width: 4px;
+    box-shadow:
+      0 12px 30px #0003,
+      0 2px 6px #0001;
+    border-radius: 9px;
+    font-size: 13px;
+  }
+  :global([data-theme='dark']) .drag-preview {
+    background: var(--soft);
+  }
+  .drag-preview strong {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .drag-preview small {
+    color: var(--sub);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .drag-preview {
+      animation: lift 0.13s ease-out;
+    }
+    @keyframes lift {
+      from {
+        opacity: 0.85;
+        scale: 0.96;
+      }
+    }
+  }
+
   .picker {
     display: grid;
     grid-template-columns: 1fr 56px 102px;

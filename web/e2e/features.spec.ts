@@ -47,5 +47,7 @@ test('saved finances, birthday image and linked profile activities', async ({ pa
   await editor.getByLabel('Name', { exact: true }).fill('Oil ' + id);
   await save();
   await expect(page.getByText('Oil ' + id)).toBeVisible();
+  await expect(page.locator('.sync-status')).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
   expect(errors).toEqual([]);
 });
