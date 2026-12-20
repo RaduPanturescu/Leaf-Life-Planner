@@ -31,16 +31,18 @@
 <div class="stack">
   {#each profiles.map(history) as { record, related, past } (record.id)}
     <details
-      class="panel"
+      class="panel records-card"
       open={p.expanded.includes(record.id)}
       ontoggle={(e) => {
         if (e.currentTarget.open && !p.expanded.includes(record.id)) p.expanded.push(record.id);
         else if (!e.currentTarget.open) p.expanded = p.expanded.filter((id) => id !== record.id);
       }}
     >
-      <summary>{record.title} <small> · {related.length} activities</small></summary>
-      <div class="stack">
-        <div class="facts">
+      <summary class="records-summary">
+        <strong>{record.title}</strong><small class="records-muted">{related.length} activities</small>
+      </summary>
+      <div class="stack records-body">
+        <div class="facts records-facts">
           {#each Object.entries(record.details) as [key, value]}
             {#if value && key !== 'entity_type'}<div>
                 <small>{key.replaceAll('_', ' ')}</small>{key.endsWith('_date') || key === 'birthday'

@@ -22,7 +22,7 @@ export class Planner {
   busy = $state(false);
   notice = $state('');
   editor = $state<{ draft: Draft; item?: Item } | null>(null);
-  colorsOpen = $state(false);
+  budgetRange = $state(6);
   expanded = $state<string[]>([]);
   constructor(data: Snapshot) {
     this.data = data;
@@ -98,7 +98,7 @@ export class Planner {
     });
   }
   async toggle(item: Item, button: HTMLButtonElement, keyboard: boolean) {
-    const { left, top } = button.getBoundingClientRect();
+    const { left, top, width, height } = button.getBoundingClientRect();
     const ok = await this.update(item, { completed: !item.completed });
     await tick();
     if (keyboard)
@@ -115,7 +115,7 @@ export class Planner {
       for (let j = 0; j < 16; j++) {
         const dot = document.createElement('span');
         dot.className = 'confetti';
-        dot.style.cssText = `left:${left + 10}px;top:${top + 10}px;background:hsl(${j * 42} 68% 53%)`;
+        dot.style.cssText = `left:${left + width / 2}px;top:${top + height / 2}px;background:hsl(${j * 42} 68% 53%)`;
         document.body.appendChild(dot);
         dot.animate(
           [

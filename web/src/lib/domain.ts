@@ -114,13 +114,19 @@ export function totals(items: Item[], month: string) {
   }
   return { income, expense, net: income - expense, breakdown };
 }
-export const euro = (n: number) =>
-  new Intl.NumberFormat('en-IE', { style: 'currency', currency: 'EUR' }).format(n / 100);
+const currency = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'EUR',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2
+});
+/** Budget amounts are stored in cents. */
+export const euro = (n: number) => currency.format(n / 100);
 export function payment(d: Details) {
   const p = Number(d.principal),
     r = Number(d.interest) / 1200,
-    n = Number(d.years) * 12;
-  return p > 0 && r >= 0 && n > 0 ? (r === 0 ? p / n : (p * r) / (1 - (1 + r) ** -n)) : null;
+    n = Math.round(Number(d.years) * 12) + Number(d.term_months || 0);
+  return p > 0 && r >= 0 && n > 0 ? (r === 0 ? p / n : (p * r) / -Math.expm1(-n * Math.log1p(r))) : null;
 }
 export const GB = 1e9;
 export const size = (n: number) =>

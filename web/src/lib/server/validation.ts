@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { categories, labels, recordKinds, type Command, type Draft } from '../model';
+import { loanFields, validLoan } from '../loans';
 import { cents } from '../domain';
 import { address } from './auth';
 const text = (max: number) =>
@@ -12,7 +13,7 @@ const fields: Record<string, string[]> = {
   shopping: ['list', 'quantity'],
   anniversary: ['person', 'gift_ideas'],
   medication: ['dosage', 'doses_per_day'],
-  loan: ['principal', 'interest', 'years'],
+  loan: loanFields,
   vehicle: ['vehicle', 'mileage', 'record_type'],
   document: ['document_type', 'reference'],
   pet: ['pet_name', 'breed'],
@@ -44,6 +45,7 @@ export function validDetails(i: Draft) {
       allowed = ['entity_type', 'parent_id', 'activity_type'];
     } else return false;
   }
+  if (kind === 'loan' && !validLoan(d)) return false;
   if (kind === 'anniversary' && !i.date) return false;
   if (kind === 'budget' && d.budget_type !== undefined) {
     if (i.notes || i.completed) return false;
@@ -71,9 +73,6 @@ export function validDetails(i: Draft) {
   if (
     (d.doses_per_day && !numberIn(d.doses_per_day, 1, 100, true)) ||
     (d.mileage && !numberIn(d.mileage, 0, 1e8, true)) ||
-    (d.interest && !numberIn(d.interest, 0, 100)) ||
-    (d.years && !numberIn(d.years, 0.01, 100)) ||
-    (d.principal && !numberIn(d.principal, 0, 1e12)) ||
     (d.amount && !numberIn(d.amount, 0, 1e12))
   )
     return false;

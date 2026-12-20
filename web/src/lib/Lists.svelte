@@ -10,57 +10,63 @@
 </script>
 
 {#if p.view === 'todo'}
-  <div class="stack">
+  <div>
     {#each todoGroups(items, p.today) as g (g.label)}
-      <section class="panel">
-        <h2>{g.label}</h2>
-        {#each g.items as item (item.id)}<Entry {item} />{:else}<p class="empty">
+      <section class="todo-group">
+        <h2 class="todo-group-title">{g.label}</h2>
+        {#each g.items as item (item.id)}<Entry {item} />{:else}<p class="todo-empty">
             Nothing due {g.label.toLowerCase()}.
           </p>{/each}
       </section>
     {/each}
-    {#if !items.some((i) => i.date && i.date >= shift(p.today, 1) && !i.completed)}<p class="muted">
+    {#if !items.some((i) => i.date && i.date >= shift(p.today, 1) && !i.completed)}<p
+        class="todo-no-future"
+      >
         No other to-dos.
       </p>{/if}
-    {#if completed.length}<details class="panel">
+    {#if completed.length}<details class="todo-completed todo-group">
         <summary>Completed ({completed.length})</summary>{#each completed as item}<Entry {item} />{/each}
       </details>{/if}
   </div>
 {:else if p.view === 'shopping'}
-  <div class="cards">
+  <div class="shopping-boards">
     {#each lists.map( (list) => ({ list, group: items.filter((i) => (i.details.list?.trim() || 'Shopping list') === list) }) ) as { list, group }}
-      <section class="panel">
-        <h2>{list}</h2>
-        <small>{group.filter((i) => !i.completed).length} left to pick up</small>
-        {#each group as item (item.id)}<Entry {item} />{/each}
-        <div class="row wrap">
-          <button
-            class="soft"
-            onclick={() =>
-              p.create('shopping', null, undefined, false, list === 'Shopping list' ? '' : list)}
-          >
-            + Add item
-          </button>
-          <Hold
-            label="delete all"
-            action={() => p.act({ op: 'clear', list, ids: group.map((i) => i.id) })}
-          />
+      <section class="shopping-board">
+        <div class="shopping-board-header">
+          <div>
+            <h3>{list}</h3>
+            <small>{group.filter((i) => !i.completed).length} left to pick up</small>
+          </div>
+          <div class="shopping-actions">
+            <button
+              class="shopping-add"
+              onclick={() =>
+                p.create('shopping', null, undefined, false, list === 'Shopping list' ? '' : list)}
+            >
+              + Add item
+            </button>
+            <Hold
+              label="delete all"
+              action={() => p.act({ op: 'clear', list, ids: group.map((i) => i.id) })}
+            />
+          </div>
         </div>
+        {#each group as item (item.id)}<Entry {item} />{/each}
       </section>
     {/each}
   </div>
 {:else if p.view === 'anniversary'}
-  <div class="cards">
+  <div class="birthday-grid">
     {#each items as item}
-      <button class="panel birthday" onclick={() => p.edit(item)}>
-        {#if item.files[0]}<img src={p.src(item.files[0].id)} alt="" loading="lazy" />{:else}<span
-            class="avatar"
-          >
-            {(item.details.person || item.title)[0]}
-          </span>{/if}
-        <strong>{item.details.person || item.title}</strong>{item.date
-          ? formatDate(item.date, { day: 'numeric', month: 'long' })
-          : ''}
+      <button class="birthday-person" onclick={() => p.edit(item)}>
+        <span class="birthday-avatar">
+          {#if item.files[0]}<img src={p.src(item.files[0].id)} alt="" loading="lazy" />{:else}<span>
+              {(item.details.person || item.title)[0]}
+            </span>{/if}
+        </span>
+        <strong>{item.details.person || item.title}</strong><span class="birthday-date">
+          {item.date ? formatDate(item.date, { day: 'numeric', month: 'long' }) : ''}
+        </span>
       </button>
     {/each}
   </div>

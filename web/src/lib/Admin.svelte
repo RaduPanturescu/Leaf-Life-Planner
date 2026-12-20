@@ -20,7 +20,7 @@
 </script>
 
 <div class="stack">
-  <section class="panel stack">
+  <section class="admin-section stack">
     <div class="row wrap">
       <h2>Allowed emails</h2>
       <button
@@ -92,7 +92,7 @@
     {/each}
   </section>
   <form
-    class="panel stack"
+    class="admin-section stack"
     onsubmit={(e) => {
       e.preventDefault();
       change();
@@ -136,7 +136,7 @@
         }}
       />
     </label>
-    <div class="stats">
+    <div class="stats wrap">
       <div><small>At current usage</small><strong>{storageCost(u.used, u.rate)}</strong></div>
       <div>
         <small>At proposed maximum</small><strong>{gb ? storageCost(gb * GB, u.rate) : '—'}</strong>

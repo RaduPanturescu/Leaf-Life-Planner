@@ -62,11 +62,7 @@ export function fields(i: Draft): Field[] {
           : [])
       ];
     case 'loan':
-      return [
-        ['principal', 'Principal (€)', 'number'],
-        ['interest', 'Annual interest (%)', 'number', 0, 100],
-        ['years', 'Term (years)', 'number', 0.01, 100]
-      ];
+      return [];
     case 'budget':
       return d.budget_type === 'card'
         ? [

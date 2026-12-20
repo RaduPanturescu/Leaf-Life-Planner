@@ -6,14 +6,28 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ locals, platform }): Promise<Snapshot> => {
   const { user, demo } = locals;
   if (demo) {
-    const items: Item[] = ['Plan the week', 'Coffee with Anna', 'Pick up groceries'].map((title, i) => ({
-      ...blank(i === 0 ? 'todo' : i === 1 ? 'event' : 'shopping', shift(dayKey(), i === 2 ? 1 : 0)),
+    const example = (
+      kind: Item['kind'],
+      title: string,
+      offset: number,
+      details: Item['details'] = {}
+    ): Item => ({
+      ...blank(kind, shift(dayKey(), offset)),
       title,
+      details,
       id: crypto.randomUUID(),
       files: [],
       created_at: '',
       updated_at: ''
-    }));
+    });
+    const items = [
+      example('event', 'Coffee with Anna', 0, { time: '10:00' }),
+      example('todo', 'Plan the week', 0, { list: 'Personal' }),
+      example('document', 'Renew passport', 2),
+      example('shopping', 'Pick up groceries', 3),
+      example('vehicle', 'Car service', 5, { vehicle: 'My car', mileage: '48000' }),
+      example('event', 'A little time for me', -2)
+    ];
     return {
       demo,
       local: true,

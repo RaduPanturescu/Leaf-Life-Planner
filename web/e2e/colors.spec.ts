@@ -1,0 +1,54 @@
+import { test, expect } from '@playwright/test';
+test('custom task colours preview, cancel, save and persist across themes', async ({ page }) => {
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const editor = page.getByRole('dialog');
+  const picker = editor.getByLabel('Tasks and shopping', { exact: true });
+  const hex = editor.getByLabel('Tasks and shopping hex');
+  const task = 'Colour ' + Date.now();
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+  await button('Add to this day').click();
+  await editor.getByRole('combobox', { name: 'Category', exact: true }).selectOption('todo');
+  await editor.getByLabel('Name', { exact: true }).fill(task);
+  await editor.getByRole('combobox', { name: 'Priority' }).selectOption('high');
+  await button('Save').click();
+  await expect(editor).toBeHidden();
+  const chip = page.locator('.chip').filter({ hasText: task });
+  const check = button('Mark complete ' + task);
+  await expect(check).toHaveCSS('width', '44px');
+  await button('Calendar colours').click();
+  await button('Reset colours').click();
+  await picker.fill('#7847bc');
+  await expect(hex).toHaveValue('#7847bc');
+  await expect(chip).toHaveCSS('border-left-color', 'rgb(120, 71, 188)');
+  await editor.getByLabel('Events hex').fill('#429e69');
+  await editor.getByLabel('Life admin hex').fill('#152751');
+  await button('Save colours').click();
+  await expect(editor).toBeHidden();
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await expect(chip).toHaveCSS('border-left-color', 'rgb(120, 71, 188)');
+  await button('Dark mode').click();
+  await button('Calendar colours').click();
+  await expect(editor.getByLabel('Events', { exact: true })).toHaveValue('#429e69');
+  await expect(editor.getByLabel('Life admin', { exact: true })).toHaveValue('#152751');
+  await expect(picker).toHaveValue('#7847bc');
+  await hex.fill('#zz');
+  await expect(button('Save colours')).toBeDisabled();
+  await hex.fill('#ea5134');
+  await expect(picker).toHaveValue('#ea5134');
+  await expect(chip).toHaveCSS('border-left-color', 'rgb(234, 81, 52)');
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(editor).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('.sidebar')).not.toBeInViewport();
+  await page.screenshot({ path: '.wrangler/colours.png', animations: 'disabled' });
+  await button('Cancel').click();
+  await expect(chip).toHaveCSS('border-left-color', 'rgb(120, 71, 188)');
+  await button('Menu').click();
+  await button('To-do lists').click();
+  await expect(page.locator('.copy').filter({ hasText: task })).toHaveCSS(
+    'border-left-color',
+    'rgb(120, 71, 188)'
+  );
+});

@@ -25,7 +25,7 @@ export const categories = {
   income: 'Income',
   other: 'Other'
 };
-export const defaultColors = { event: '#267eb2', todo: '#bf792a', admin: '#388571' };
+export const defaultColors = { event: '#5281dd', todo: '#ca9453', admin: '#628e86' };
 export type Colors = typeof defaultColors;
 /** Public account projection. Identity tokens and provider subjects stay on the server. */
 export interface Member {
@@ -79,7 +79,26 @@ export interface Details {
   category?: keyof typeof categories;
   limit?: string;
   debt?: string;
+  /** Original financed amount in euros. Older loans only have this, interest and years. */
   principal?: string;
+  loan_type?: 'mortgage' | 'auto' | 'personal';
+  property_price?: string;
+  down_payment?: string;
+  /** Extra months beyond the whole years in the term. */
+  term_months?: string;
+  first_payment_date?: string;
+  /** Day 1–31. Short months use the last valid day. */
+  payment_day?: string;
+  property_tax_annual?: string;
+  home_insurance_annual?: string;
+  pmi_monthly?: string;
+  hoa_monthly?: string;
+  maintenance_monthly?: string;
+  closing_costs?: string;
+  extra_payment?: string;
+  monthly_rent?: string;
+  /** Empty estimates progress by date. An explicit zero overrides that estimate. */
+  payments_made?: string;
   interest?: string;
   years?: string;
 }

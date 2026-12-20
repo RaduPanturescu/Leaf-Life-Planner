@@ -18,11 +18,16 @@ Leaf brings your calendar, tasks, shopping lists, birthdays, documents, vehicles
 | Overview | Month grid, selected day with tasks and events, counts, priority highlights, calendar colors, drag to reschedule and date editing |
 | Daily planning | Events with time and location, grouped to-dos, completion and reopening, named shopping lists with quantity and bulk deletion, yearly birthdays with photos and gift ideas |
 | Life admin | Document expiry and advance reminders, vehicle and pet profiles, upcoming and past activities, galleries, medication dosage and start dates |
-| Finances | Manual euro transactions, categories, monthly totals, six-month income, spending and net chart, manual credit card debt, mortgage estimate |
+| Finances | Manual euro transactions, categories, monthly totals, income and spending bars with a net line over 3, 6 or 12 months, manual credit card debt |
+| Loans & mortgage | Mortgage, auto and personal loans, down payment, extra principal, monthly cost breakdown, payment schedule, progress and optional rental analysis |
 | Account | Display name, Google sign-in through Access, sign-out, device theme, attachment management, mobile navigation and installable manifest |
 | Administration | Exact email allowlist, enrollment switch, account suspension, shared upload cap, per-user storage totals, cost preview and file cleanup |
 
-Dated activities appear in the calendar. A February 29 anniversary appears on February 28 in ordinary years. Reminders are calendar entries only. There are no scheduled notifications, offline synchronization, shared household data, bank connections or automatic medication schedules. Never enter payment credentials. Mortgage estimates cover principal and interest only.
+Dated activities appear in the calendar. A February 29 anniversary appears on February 28 in ordinary years. Reminders are calendar entries only. There are no scheduled notifications, offline synchronization, shared household data, bank connections or automatic medication schedules. Never enter payment credentials.
+
+Use the palette button in **Overview** to preview calendar colours, enter hex values or restore defaults. Save to apply them to your account. Tasks and shopping share a colour.
+
+**Loans & mortgage** uses a fixed rate and the costs you supply. Leave payments made empty to estimate progress from due dates, or enter a count including zero. The first date is used as entered. Subsequent payments use the selected day or the last day of a shorter month. The final payment includes any rounding remainder. Older loans without a date use the first of next month until you save a date. Rental indicators are estimates based on the entered rent and costs. Loan schedules do not post transactions automatically.
 
 ## Run locally
 

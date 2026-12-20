@@ -4,7 +4,8 @@
   import { planner } from './planner.svelte';
   import { labels, blank, categories, recordKinds, type Draft, type Item, type Kind } from './model';
   import { fields } from './fields';
-  import { payment, euro } from './domain';
+  import { financed, loanCalculate, loanDefaults } from './loans';
+  import LoanFields from './LoanFields.svelte';
   import Hold from './Hold.svelte';
   import Attachments from './Attachments.svelte';
   let { editor }: { editor: { draft: Draft; item?: Item } } = $props();
@@ -34,13 +35,18 @@
             document: 'document',
             pet: 'pet',
             event: 'event',
-            loan: 'loan or mortgage',
+            loan: 'loan',
             budget: 'transaction',
             medication: 'medication',
             vehicle: 'vehicle'
           }[k]
   );
   let locked = $derived(p.busy || working);
+  function prepareLoan() {
+    draft.details = loanDefaults(draft, p.today);
+    if (!source) draft.date = null;
+  }
+  if (untrack(() => draft.kind) === 'loan') prepareLoan();
   function switchKind(kind: Kind) {
     const date = draft.date;
     draft = {
@@ -48,6 +54,7 @@
       title: draft.title,
       notes: kind === 'budget' ? '' : draft.notes
     };
+    if (kind === 'loan') prepareLoan();
     files = [];
     message = '';
   }
@@ -75,6 +82,17 @@
     if (record && k === 'vehicle') item.details.vehicle = item.title;
     if (record && k === 'pet') item.details.pet_name = item.title;
     if (k === 'anniversary' && d.person) item.details.person = item.title;
+    if (k === 'loan') {
+      item.details.principal = String(financed(item.details));
+      if (Number(item.details.principal) <= 0) {
+        message = 'Enter a down payment below the purchase price.';
+        return;
+      }
+      if (!loanCalculate(item.details)) {
+        message = 'Check the price, rate, term and payment dates.';
+        return;
+      }
+    }
     if (item.date === '') item.date = null;
 
     if (k === 'document' && record && d.expiry_date && !d.reminder_days) {
@@ -110,6 +128,12 @@
 </script>
 
 <dialog
+  class={{
+    'loan-dialog': k === 'loan',
+    'budget-dialog': k === 'budget',
+    'records-dialog': record || activity,
+    'birthday-dialog': k === 'anniversary'
+  }}
   bind:this={dialog}
   oncancel={(e) => {
     if (locked) e.preventDefault();
@@ -124,9 +148,9 @@
       submit();
     }}
   >
-    <div class="row">
+    <div class="dialog-head">
       <h2 id="edit-title">{source ? 'Edit' : 'Add'} {noun}</h2>
-      <button class="icon push" type="button" aria-label="Close" disabled={p.busy} onclick={close}>
+      <button class="close push" type="button" aria-label="Close" disabled={p.busy} onclick={close}>
         <X size={18} />
       </button>
     </div>
@@ -146,7 +170,9 @@
             ? 'Person’s name'
             : k === 'budget'
               ? 'Description'
-              : 'Name'}<input required maxlength="200" bind:value={draft.title} />
+              : k === 'loan'
+                ? 'Property or loan name'
+                : 'Name'}<input required maxlength="200" bind:value={draft.title} />
       </label>
       {#if activity}
         <label>
@@ -159,7 +185,8 @@
           </select>
         </label>
       {/if}
-      {#if !record && !card}
+      {#if k === 'loan'}<LoanFields bind:details={draft.details} />{/if}
+      {#if !record && !card && (k !== 'loan' || source?.date)}
         <label>
           {k === 'anniversary'
             ? 'Birthday'
@@ -207,13 +234,7 @@
               type={type || 'text'}
               min={type === 'number' ? (min ?? 0) : undefined}
               {max}
-              step={type === 'number'
-                ? field === 'interest'
-                  ? 0.001
-                  : ['budget', 'loan'].includes(k)
-                    ? 0.01
-                    : 1
-                : undefined}
+              step={type === 'number' ? (k === 'budget' ? 0.01 : 1) : undefined}
               required={!!d.budget_type}
               value={d[field] || ''}
               oninput={(e) => (draft.details = { ...d, [field]: e.currentTarget.value })}
@@ -221,13 +242,6 @@
           </label>
         {/if}
       {/each}
-      {#if k === 'loan'}<div class="wide">
-          <strong>
-            {payment(d)
-              ? euro(Math.round(payment(d)! * 100)) + ' / month'
-              : 'Enter loan details to estimate payment'}
-          </strong><small>Fixed principal and interest only. Excludes insurance, taxes and fees.</small>
-        </div>{/if}
       {#if card}<p class="wide">
           Manual tracking only. Never enter card numbers or security codes.
         </p>{/if}
@@ -264,11 +278,17 @@
       </div>{/if}
     <div class="row wrap">
       {#if source}<Hold label="delete" action={remove} disabled={locked} />{/if}
-      <button class="push" type="button" disabled={p.busy} onclick={close}>Cancel</button><button
-        class="primary"
+      <button class="secondary push" type="button" disabled={p.busy} onclick={close}>
+        Cancel
+      </button><button
+        class={k === 'budget'
+          ? 'budget-button budget-primary'
+          : k === 'loan'
+            ? 'loan-button loan-primary'
+            : 'primary'}
         disabled={locked}
       >
-        {p.busy ? 'Saving…' : 'Save'}
+        {p.busy ? 'Saving…' : k === 'loan' ? 'Save analysis' : 'Save'}
       </button>
     </div>
   </form>

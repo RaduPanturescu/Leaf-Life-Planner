@@ -1,0 +1,14 @@
+.birthday-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 24px 12px; padding: 18px 0 32px; }
+.birthday-person { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; padding: 12px; border: 0; background: transparent; color: inherit; text-align: center; }
+.birthday-person:hover .birthday-avatar, .birthday-person:focus-visible .birthday-avatar { box-shadow: 0 0 0 4px #a5bba966; transform: translateY(-2px); }
+.birthday-person strong { max-width: 100%; overflow-wrap: anywhere; }
+.birthday-avatar { display: grid; place-items: center; width: 100px; height: 100px; overflow: hidden; border-radius: 50%; background: #e0eae4; color: #355444; font-size: 32px; font-weight: 700; transition: transform .18s, box-shadow .18s; }
+.birthday-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.birthday-date { color: #71807a; font-size: 12px; }
+.birthday-dialog { max-width: 620px; width: calc(100% - 32px); }
+.birthday-dialog h2 { margin: 0 0 20px; }
+.birthday-upload { display: block; margin-top: 16px; }
+.birthday-dialog .records-dialog-actions { margin-top: 20px; }
+[data-theme="dark"] .birthday-avatar { background: #30453b; color: #d7ecdf; }
+[data-theme="dark"] .birthday-date { color: #b6c8bf; }
+@media (prefers-reduced-motion: reduce) { .birthday-avatar { transition: none; } }

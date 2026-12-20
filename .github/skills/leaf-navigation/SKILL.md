@@ -10,7 +10,10 @@ Prefer Go to Definition, Hover and Find References. Without an LSP client, `npm 
 | Topic | Follow these symbols |
 | --- | --- |
 | UI | `routes/+page.svelte` → named view in `lib/` → `Planner` in `planner.svelte.ts` |
+| Theme | `static/appearance.js` → `+page.svelte` → `src/style.css` imports the feature styles from `src/theme/` in order. Check `e2e/theme.spec.ts`. |
 | Dates and money | `model.ts` → `domain.ts` → `tests/domain.test.ts` |
+| Loans | `LoanFields.svelte` and `Loans.svelte` → `loanCalculate` and `validLoan` in `loans.ts` → `tests/loans.test.ts` |
+| Calendar colours | `Calendar.svelte` → `colors` command → `e2e/colors.spec.ts` |
 | Editors | `Editor.svelte` → `fields` → `Draft` → `validDetails` |
 | Changes | `Command` → `Planner.send` → `routes/action/+server.ts` → `command` → `mutate` |
 | Login | `hooks.server.ts` → `identity` → `authenticate` → `planner` and `administration` in `server/read.ts` |

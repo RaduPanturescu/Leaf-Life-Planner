@@ -1,9 +1,8 @@
 <script lang="ts">
-  import { ChevronLeft, ChevronRight, Palette, Plus } from '@lucide/svelte';
   import { planner } from './planner.svelte';
-  import { calendarEntries, day, dayKey, formatDate, monthAt, shift } from './domain';
+  import { calendarEntries, day, formatDate, monthAt, shift } from './domain';
   import Entry from './Entry.svelte';
-  import type { Item } from './model';
+  import { defaultColors, type Colors } from './model';
   const p = planner();
   let first = $derived(monthAt(p.month));
   let offset = $derived((day(first).getDay() + 6) % 7);
@@ -30,16 +29,21 @@
         .map((r) => r.item.id)
     ).size
   );
-  let colors = $state({ ...p.data.user.colors });
+  const palette = [
+    ['event', 'Events'],
+    ['todo', 'Tasks and shopping'],
+    ['admin', 'Life admin']
+  ] as const;
+  let colors = $state<Colors>({ ...p.data.user.colors });
+  let preview = $state(false);
+  let tones = $derived(preview ? colors : p.data.user.colors);
+  const valid = (value: string) => /^#[0-9a-f]{6}$/i.test(value);
+  let ready = $derived(Object.values(colors).every(valid));
+  function tone(key: keyof Colors) {
+    return valid(tones[key]) ? tones[key] : p.data.user.colors[key];
+  }
   let dayPanel: HTMLElement;
   let colorDialog: HTMLDialogElement;
-  function color(i: Item) {
-    return ['event', 'anniversary'].includes(i.kind)
-      ? 'var(--event)'
-      : ['todo', 'shopping'].includes(i.kind)
-        ? 'var(--todo)'
-        : 'var(--admin)';
-  }
   function select(date: string) {
     p.selected = date;
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -51,48 +55,61 @@
         ],
         { duration: 180 }
       );
-    if (innerWidth <= 1120) dayPanel.scrollIntoView({ behavior: reduce ? 'instant' : 'smooth' });
+    if (innerWidth <= 1100) dayPanel.scrollIntoView({ behavior: reduce ? 'instant' : 'smooth' });
   }
 </script>
 
 <div class="stats">
-  <div><small>This month</small><strong>{monthly}</strong></div>
-  <div>
-    <small>Open tasks</small><strong>
-      {p.data.items.filter((i) => i.kind === 'todo' && !i.completed).length}
-    </strong>
+  <div class="stat"><strong>{monthly}</strong><span>This month</span></div>
+  <div class="stat">
+    <strong>{p.data.items.filter((i) => i.kind === 'todo' && !i.completed).length}</strong><span>
+      Open tasks
+    </span>
   </div>
-  <div><small>Next 7 days</small><strong>{soon}</strong></div>
+  <div class="stat"><strong>{soon}</strong><span>Next 7 days</span></div>
 </div>
-<div class="overview">
-  <section class="panel calendar">
-    <div class="row wrap">
-      <h2>{formatDate(first, { month: 'long', year: 'numeric' })}</h2>
-      <div class="row push controls">
+<div
+  class="calendar-layout"
+  style:--calendar-event={tone('event')}
+  style:--calendar-todo={tone('todo')}
+  style:--calendar-admin={tone('admin')}
+>
+  <section class="calendar-card">
+    <div class="calendar-head">
+      <div>
+        <p class="eyebrow">CALENDAR</p>
+        <h2>{formatDate(first, { month: 'long', year: 'numeric' })}</h2>
+      </div>
+      <div class="calendar-actions">
         <button
-          class="icon"
+          id="colors-button"
           aria-label="Calendar colours"
+          title="Calendar colours"
           onclick={() => {
             colors = { ...p.data.user.colors };
+            preview = true;
+            p.notice = '';
             colorDialog.showModal();
           }}
         >
-          <Palette size={17} />
+          ◉
         </button>
-        <button class="soft" onclick={() => (p.month = p.selected = p.today)}>Today</button>
+        <button id="today-button" onclick={() => (p.month = p.selected = p.today)}>Today</button>
         <button class="icon" aria-label="Previous month" onclick={() => (p.month = monthAt(first, -1))}>
-          <ChevronLeft size={18} />
+          ‹
         </button>
         <button class="icon" aria-label="Next month" onclick={() => (p.month = monthAt(first, 1))}>
-          <ChevronRight size={18} />
+          ›
         </button>
       </div>
     </div>
-    <div class="grid">
-      {#each ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as label}<small>{label}</small>{/each}
+    <div class="weekdays">
+      {#each ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'] as label}<span>{label}</span>{/each}
+    </div>
+    <div class="calendar-grid">
       {#each cells as cell (cell.date)}
         <div
-          class={['cell', { outside: cell.outside, selected: cell.date === p.selected }]}
+          class={['calendar-day', { outside: cell.outside, selected: cell.date === p.selected }]}
           role="group"
           aria-label={formatDate(cell.date)}
           ondragover={(e) => e.preventDefault()}
@@ -102,21 +119,22 @@
           }}
         >
           <button
-            class="number"
+            class={['date-number', { 'is-today': cell.date === p.today }]}
             aria-pressed={p.selected === cell.date}
             aria-label={formatDate(cell.date)}
             onclick={() => select(cell.date)}
           >
-            <span class={{ today: cell.date === p.today }}>{day(cell.date).getDate()}</span>
+            {day(cell.date).getDate()}
           </button>
           {#each cell.rows.slice(0, 3) as r}
             <button
-              style:--tone={color(r.item)}
               class={[
-                'chip',
+                'calendar-entry chip',
+                r.item.kind,
+                'priority-' + r.item.priority,
                 {
                   done: r.item.completed,
-                  urgent:
+                  imminent:
                     !r.item.completed && r.item.priority === 'high' && cell.date <= shift(p.today, 7)
                 }
               ]}
@@ -126,60 +144,121 @@
               title={r.title + ' · ' + r.item.priority}
               aria-label={r.title + ' · ' + r.item.priority + ' priority'}
             >
-              {r.item.priority === 'high' ? '!! ' : r.item.priority === 'medium' ? '! ' : ''}{r.title}
+              <span class="priority-mark">
+                {r.item.priority === 'high' ? '!!' : r.item.priority === 'medium' ? '!' : '·'}
+              </span>{r.title}
             </button>
           {/each}
-          {#if cell.rows.length > 3}<button class="more" onclick={() => select(cell.date)}>
-              +{cell.rows.length - 3}
+          {#if cell.rows.length > 3}<button class="more-items" onclick={() => select(cell.date)}>
+              + {cell.rows.length - 3} more
             </button>{/if}
         </div>
       {/each}
     </div>
-    <div class="row wrap legend">
-      <span style:--tone="var(--event)">Events</span><span style:--tone="var(--todo)">Tasks</span><span
-        style:--tone="var(--admin)"
-      >
-        Life admin
-      </span><small class="push">Drag to reschedule</small>
+    <div class="calendar-footer">
+      <span><i class="legend-dot"></i> Events</span><span>
+        <i class="legend-dot task-dot"></i> Tasks
+      </span><span><i class="legend-dot admin-dot"></i> Life admin</span><span class="drag-hint">
+        Drag to reschedule
+      </span>
     </div>
   </section>
-  <section class="panel day stack" bind:this={dayPanel}>
-    <div>
-      <p class="eyebrow">Day view</p>
-      <h2>{p.selected === p.today ? 'Today' : formatDate(p.selected, { weekday: 'long' })}</h2>
-      <small>{formatDate(p.selected)}</small>
-    </div>
-    {#each ['Tasks', 'Events'] as title}
-      <section>
-        <h3>{title}</h3>
-        {#each selected.filter((r) => (r.item.kind === 'todo') === (title === 'Tasks')) as r}<Entry
-            {...r}
-          />{:else}<p class="empty">No {title.toLowerCase()} for this day.</p>{/each}
-      </section>
-    {/each}
-    <button class="soft" onclick={() => p.create('event', p.selected)}>
-      <Plus size={16} />Add to this day
-    </button>
-  </section>
+  <aside class="right-column">
+    <section class="side-card day-card" bind:this={dayPanel}>
+      <div class="side-heading">
+        <p class="eyebrow">DAY VIEW</p>
+        <h3>{p.selected === p.today ? 'Today' : formatDate(p.selected, { weekday: 'long' })}</h3>
+      </div>
+      <p class="muted day-subtitle">
+        {formatDate(p.selected, { day: 'numeric', month: 'long', year: 'numeric' })}
+      </p>
+      <div>
+        {#each ['Tasks', 'Events'] as title}
+          <section class="day-section">
+            <h4 class="day-section-title">{title}</h4>
+            {#each selected.filter((r) => (r.item.kind === 'todo') === (title === 'Tasks')) as r}<Entry
+                {...r}
+              />{:else}<p class="day-section-empty">No {title.toLowerCase()} for this day.</p>{/each}
+          </section>
+        {/each}
+      </div>
+      <button class="add-day" aria-label="Add to this day" onclick={() => p.create('event', p.selected)}>
+        ＋ <span>Add to this day</span>
+      </button>
+    </section>
+  </aside>
 </div>
-<dialog bind:this={colorDialog}>
+<dialog
+  aria-labelledby="palette-heading"
+  bind:this={colorDialog}
+  onclose={() => (preview = false)}
+  oncancel={(e) => {
+    if (p.busy) e.preventDefault();
+  }}
+>
   <form
     class="stack"
     onsubmit={async (e) => {
       e.preventDefault();
-      if (await p.act({ op: 'colors', colors: { ...colors } })) colorDialog.close();
+      if (ready && !p.busy && (await p.act({ op: 'colors', colors: { ...colors } })))
+        colorDialog.close();
     }}
   >
-    <h2>Calendar colours</h2>
-    <label>Events<input type="color" bind:value={colors.event} /></label>
-    <label>Tasks and shopping<input type="color" bind:value={colors.todo} /></label>
-    <label>Life admin<input type="color" bind:value={colors.admin} /></label>
-    <div class="row">
-      <button type="button" onclick={() => colorDialog.close()}>Cancel</button><button
-        class="primary push"
+    <h2 id="palette-heading">Calendar colours</h2>
+    {#each palette as [key, label]}
+      <div class="picker">
+        <label for={'color-' + key}>{label}</label>
+        <input
+          type="color"
+          id={'color-' + key}
+          value={tone(key)}
+          disabled={p.busy}
+          oninput={(e) => (colors[key] = e.currentTarget.value)}
+          onchange={(e) => (colors[key] = e.currentTarget.value)}
+        />
+        <input
+          aria-label={label + ' hex'}
+          bind:value={colors[key]}
+          maxlength={7}
+          disabled={p.busy}
+          aria-invalid={!valid(colors[key])}
+          spellcheck={false}
+        />
+      </div>
+    {/each}
+    {#if !ready}<small role="alert">Use a six-digit colour such as #3072b5.</small>{/if}
+    {#if p.notice}<small role="alert">{p.notice}</small>{/if}
+    <div class="row wrap">
+      <button
+        class="soft"
+        type="button"
+        disabled={p.busy}
+        onclick={() => (colors = { ...defaultColors })}
       >
-        Save colours
+        Reset colours
       </button>
+      <button class="secondary push" type="button" disabled={p.busy} onclick={() => colorDialog.close()}>
+        Cancel
+      </button><button class="primary" disabled={!ready || p.busy}> Save colours </button>
     </div>
   </form>
 </dialog>
+
+<style>
+  .picker {
+    display: grid;
+    grid-template-columns: 1fr 56px 102px;
+    gap: 10px;
+    align-items: center;
+  }
+  .picker input {
+    margin-top: 0;
+  }
+  .picker input[type='color'] {
+    cursor: pointer;
+  }
+  .picker input:not([type='color']) {
+    font-family: monospace;
+    font-size: 0.95rem;
+  }
+</style>

@@ -31,6 +31,10 @@ test('D1 and R2 with separate owners and a protected admin', async (t) => {
   await assert.rejects(authenticate(db, a.email, 'impostor', issuedAt));
   await assert.rejects(authenticate(db, 'unknown@example.test', 'three', issuedAt));
   assert.equal(await administration(env, b), undefined);
+  const palette = { event: '#abc123', todo: '#ff4782', admin: '#223344' };
+  await mutate(env, b, { op: 'colors', colors: palette });
+  assert.deepEqual((await authenticate(db, b.email, 'two', issuedAt)).colors, palette);
+  assert.deepEqual((await authenticate(db, a.email, 'one', issuedAt)).colors, a.colors);
   await assert.rejects(mutate(env, b, { op: 'allow', email: 'guest@example.com' }));
   await assert.rejects(mutate(env, a, { op: 'account', action: 'remove', id: a.id }));
   await mutate(env, a, { op: 'allow', email: 'guest@example.com' });
