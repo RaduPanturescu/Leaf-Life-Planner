@@ -62,6 +62,8 @@
 [data-theme="dark"] .calendar-entry.priority-medium .priority-mark, [data-theme="dark"] .priority { color: #ffbf6b; }
 [data-theme="dark"] .calendar-entry.priority-high .priority-mark, [data-theme="dark"] .priority.high { color: #ff9ca2; }
 [data-theme="dark"] .check.checked { background: #567ed3; border-color: #567ed3; }
+[data-theme="dark"] .day-entry > .check::before { background: #171b1c; border-color: #a0aaac; }
+[data-theme="dark"] .day-entry > .check.checked::before { background: #567ed3; border-color: #567ed3; }
 [data-theme="dark"] .add-day,
 [data-theme="dark"] .auth-switch { color: #a7c4ff; }
 [data-theme="dark"] .theme-toggle { color: #b6c0c1; }

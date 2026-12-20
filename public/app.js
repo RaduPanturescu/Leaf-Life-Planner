@@ -65,6 +65,7 @@ function itemRow(item, list = false) {
   content.append(el("strong", "", item.title), el("small", "", itemDescription(item)));
   content.addEventListener("click", () => editItem(item));
   if (item.kind !== "anniversary" && !item.details?.budget_type) row.append(check);
+  else if (!list) row.append(el("span", "day-check-spacer"));
   row.append(content);
   if (list || item.date) row.append(el("span", `priority ${item.priority}`, `${item.priority} priority`));
   return row;
@@ -73,6 +74,7 @@ function editItem(item) {
   if (item.kind === "anniversary") { openAnniversary(item); return; }
   if (item.kind === "budget" && item.details?.budget_type === "transaction") { openBudgetTransaction(item); return; }
   if (item.kind === "budget" && item.details?.budget_type === "card") { openBudgetCard(item); return; }
+  if (item.kind === "loan") { openLoanEditor(item); return; }
   if (item.details?.entity_type === "record") { openRecord(item.kind, item); return; }
   if (item.details?.entity_type === "activity") {
     const parent = state.items.find((entry) => entry.id === item.details.parent_id);
@@ -89,7 +91,7 @@ function calendarRow(entry) {
   content.type = "button";
   content.append(el("strong", "", entry.title), el("small", "", `Document · ${parseDate(entry.date).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`));
   content.addEventListener("click", () => editItem(entry.item));
-  row.append(content, el("span", `priority ${entry.item.priority}`, `${entry.item.priority} priority`));
+  row.append(el("span", "day-check-spacer"), content, el("span", `priority ${entry.item.priority}`, `${entry.item.priority} priority`));
   return row;
 }
 function renderCalendar() {
@@ -173,8 +175,10 @@ function renderDay() {
 function renderList() {
   const items = state.items.filter((item) => item.kind === state.view);
   $("#list-title").textContent = names[state.view];
+  $(".list-header").classList.toggle("hidden", state.view === "loan");
   $("#add-button .magnetic-label").textContent = recordKinds.includes(state.view)
     ? `+ Add ${state.view === "vehicle" ? "vehicle" : state.view === "pet" ? "pet" : "document"}`
+    : state.view === "loan" ? "+ Add property or loan"
     : "+ Add new";
   $("#list-count").textContent = `${items.length} ${items.length === 1 ? "item" : "items"}`;
   if (recordKinds.includes(state.view)) renderRecords(state.view);
@@ -182,6 +186,7 @@ function renderList() {
   else if (state.view === "anniversary") renderAnniversaries(items);
   else if (state.view === "todo") renderTodos(items);
   else if (state.view === "budget") renderBudget();
+  else if (state.view === "loan") renderLoans(items);
   else $("#list-items").replaceChildren(...(items.length ? items.map((item) => itemRow(item, true)) : [el("p", "empty", "No items yet.")]));
   const summary = $("#finance-summary");
   summary.classList.add("hidden");
@@ -264,6 +269,7 @@ function render() {
   $("#breadcrumb").textContent = names[state.view];
   $("#heading-title").textContent = overview ? "Overview" : names[state.view];
   $("#heading-subtitle").textContent = overview ? "Your plans, all in one place." : (admin ? "Manage registration and account access." : "Keep everything organised in one place.");
+  $("#heading-subtitle").classList.toggle("hidden", state.view === "loan");
   document.querySelectorAll(".nav-item").forEach((button) => button.classList.toggle("active", button.dataset.view === state.view));
   if (admin) { renderAdmin(); return; }
   if (!overview) { renderList(); return; }
@@ -403,6 +409,11 @@ $("#kind-select").addEventListener("change", () => {
     openBudgetTransaction(null, selectedDate);
     return;
   }
+  if (!state.editing && form.elements.kind.value === "loan") {
+    $("#item-dialog").close();
+    openLoanEditor();
+    return;
+  }
   updateItemLabels();
   renderExtras(form.elements.kind.value);
 });
@@ -462,6 +473,7 @@ $("#add-button").addEventListener("click", () => {
   if (recordKinds.includes(state.view)) openRecord(state.view);
   else if (state.view === "anniversary") openAnniversary();
   else if (state.view === "budget") openBudgetTransaction();
+  else if (state.view === "loan") openLoanEditor();
   else openItem();
 });
 $("#add-day").addEventListener("click", () => openItem(null, state.selected));

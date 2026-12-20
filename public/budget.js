@@ -5,9 +5,15 @@ const budgetCategories = {
   shopping: "Shopping", health: "Health", leisure: "Leisure",
   bills: "Bills", income: "Income", other: "Other"
 };
-const budgetCurrency = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" });
+const budgetCurrency = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "EUR",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2
+});
 let budgetMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let budgetCardIndex = 0;
+let budgetChartRange = 6;
 
 function budgetCents(value) {
   if (typeof value !== "string" || !/^\d{1,10}(?:\.\d{1,2})?$/.test(value)) return null;
@@ -105,11 +111,25 @@ function renderBudget() {
   root.append(summary);
 
   const grid = el("div", "budget-grid");
-  const chart = budgetPanel("Monthly flow", "Income, spending, and net cash flow over six months");
+  const chart = budgetPanel("Monthly flow", `Income, spending, and net cash flow over ${budgetChartRange} months`);
+  const rangeControls = el("div", "budget-range-controls");
+  rangeControls.setAttribute("role", "group");
+  rangeControls.setAttribute("aria-label", "Monthly flow time range");
+  [3, 6, 12].forEach((range) => {
+    const button = budgetButton(String(range), () => {
+      budgetChartRange = range;
+      renderBudget();
+    }, `budget-range-button${range === budgetChartRange ? " is-active" : ""}`);
+    button.setAttribute("aria-label", `Show ${range} months`);
+    button.setAttribute("aria-pressed", String(range === budgetChartRange));
+    rangeControls.append(button);
+  });
+  chart.head.append(rangeControls);
   const bars = el("div", "budget-chart");
   bars.setAttribute("role", "list");
-  bars.setAttribute("aria-label", "Monthly income, spending, and net cash flow");
-  const months = Array.from({ length: 6 }, (_, index) => new Date(budgetMonth.getFullYear(), budgetMonth.getMonth() - 5 + index, 1));
+  bars.setAttribute("aria-label", `Monthly income, spending, and net cash flow over ${budgetChartRange} months`);
+  bars.style.gridTemplateColumns = `repeat(${budgetChartRange}, minmax(0, 1fr))`;
+  const months = Array.from({ length: budgetChartRange }, (_, index) => new Date(budgetMonth.getFullYear(), budgetMonth.getMonth() - budgetChartRange + index + 1, 1));
   const monthly = months.map((date) => budgetTotals(items, budgetMonthKey(date)));
   const max = Math.max(1, ...monthly.flatMap((entry) => [entry.income, entry.expense, Math.abs(budgetNet(entry))]));
   months.forEach((date, index) => {
@@ -126,7 +146,7 @@ function renderBudget() {
     const label = date.toLocaleDateString("en-GB", { month: "short", year: "numeric" });
     column.setAttribute("role", "listitem");
     column.setAttribute("aria-label", `${label}: income ${budgetMoney(monthly[index].income)}, spending ${budgetMoney(monthly[index].expense)}, net ${budgetMoney(budgetNet(monthly[index]))}`);
-    column.append(pair, el("small", "", date.toLocaleDateString("en-GB", { month: "short" })));
+    column.append(pair, el("small", "", date.toLocaleDateString("en-GB", { month: "short", ...(budgetChartRange === 12 ? { year: "2-digit" } : {}) })));
     bars.append(column);
   });
   const legend = el("div", "budget-legend");

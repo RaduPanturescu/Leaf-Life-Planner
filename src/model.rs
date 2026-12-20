@@ -350,7 +350,26 @@ fn validate_details(kind: &str, details: &Value) -> Result<(), &'static str> {
         ("medication", _) => &["doses_per_day", "dosage"],
         ("pet", _) => &["pet_name", "breed"],
         ("budget", _) => &["direction", "amount"],
-        ("loan", _) => &["principal", "interest", "years"],
+        ("loan", _) => &[
+            "principal",
+            "interest",
+            "years",
+            "loan_type",
+            "property_price",
+            "down_payment",
+            "term_months",
+            "first_payment_date",
+            "payment_day",
+            "property_tax_annual",
+            "home_insurance_annual",
+            "pmi_monthly",
+            "hoa_monthly",
+            "maintenance_monthly",
+            "closing_costs",
+            "extra_payment",
+            "monthly_rent",
+            "payments_made",
+        ],
         _ => return Err("Invalid item category."),
     };
     for (key, value) in fields {
@@ -406,7 +425,10 @@ fn validate_details(kind: &str, details: &Value) -> Result<(), &'static str> {
             return Err("Reminder days must be an integer from 0 to 3650.");
         }
         if !text.is_empty() {
-            if matches!(key.as_str(), "birthday" | "issued_date" | "expiry_date")
+            if matches!(
+                key.as_str(),
+                "birthday" | "issued_date" | "expiry_date" | "first_payment_date"
+            )
                 && (text.len() != 10
                     || NaiveDate::parse_from_str(text, "%Y-%m-%d")
                         .map(|date| date.format("%Y-%m-%d").to_string() != text)
@@ -417,9 +439,23 @@ fn validate_details(kind: &str, details: &Value) -> Result<(), &'static str> {
             let bounds = match key.as_str() {
                 "mileage" => Some((0.0, 100_000_000.0)),
                 "doses_per_day" => Some((1.0, 100.0)),
-                "amount" | "principal" => Some((0.0, 1_000_000_000_000.0)),
+                "amount"
+                | "principal"
+                | "property_price"
+                | "down_payment"
+                | "property_tax_annual"
+                | "home_insurance_annual"
+                | "pmi_monthly"
+                | "hoa_monthly"
+                | "maintenance_monthly"
+                | "closing_costs"
+                | "extra_payment"
+                | "monthly_rent" => Some((0.0, 1_000_000_000_000.0)),
                 "interest" => Some((0.0, 100.0)),
                 "years" => Some((0.01, 100.0)),
+                "term_months" => Some((0.0, 11.0)),
+                "payment_day" => Some((1.0, 31.0)),
+                "payments_made" => Some((0.0, 1200.0)),
                 _ => None,
             };
             if let Some((min, max)) = bounds {
@@ -427,7 +463,10 @@ fn validate_details(kind: &str, details: &Value) -> Result<(), &'static str> {
                 if !number.is_finite()
                     || number < min
                     || number > max
-                    || (matches!(key.as_str(), "mileage" | "doses_per_day")
+                    || (matches!(
+                        key.as_str(),
+                        "mileage" | "doses_per_day" | "term_months" | "payment_day" | "payments_made"
+                    )
                         && number.fract() != 0.0)
                 {
                     return Err("Invalid numeric detail.");
@@ -435,11 +474,23 @@ fn validate_details(kind: &str, details: &Value) -> Result<(), &'static str> {
             }
             if (key == "direction" && !matches!(text, "income" | "expense"))
                 || (key == "record_type" && !matches!(text, "maintenance" | "repair" | "vehicle"))
+                || (key == "loan_type" && !matches!(text, "mortgage" | "auto" | "personal"))
             {
                 return Err("Invalid item detail choice.");
             }
             if key == "time" && chrono::NaiveTime::parse_from_str(text, "%H:%M").is_err() {
                 return Err("Invalid time.");
+            }
+        }
+    }
+    if kind == "loan" {
+        let property_price = fields.get("property_price").and_then(Value::as_str);
+        let down_payment = fields.get("down_payment").and_then(Value::as_str);
+        if let (Some(price), Some(down)) = (property_price, down_payment) {
+            let price = price.parse::<f64>().map_err(|_| "Invalid numeric detail.")?;
+            let down = down.parse::<f64>().map_err(|_| "Invalid numeric detail.")?;
+            if down > price {
+                return Err("The down payment cannot exceed the property price.");
             }
         }
     }
@@ -643,6 +694,22 @@ mod tests {
         input.kind = "loan".into();
         input.details = json!({"principal":"200000", "interest":"3.5", "years":"25"});
         assert!(validate_item(&input).is_ok());
+        input.details = json!({
+            "loan_type":"mortgage", "property_price":"300000", "down_payment":"60000",
+            "principal":"240000", "interest":"3.5", "years":"30", "term_months":"6",
+            "first_payment_date":"2027-01-31", "payment_day":"31",
+            "property_tax_annual":"3600", "home_insurance_annual":"1200",
+            "pmi_monthly":"0", "hoa_monthly":"100", "maintenance_monthly":"150",
+            "closing_costs":"8000", "extra_payment":"50", "monthly_rent":"2200",
+            "payments_made":"12"
+        });
+        assert!(validate_item(&input).is_ok());
+        input.details["down_payment"] = json!("300001");
+        assert!(validate_item(&input).is_err());
+        input.details = json!({"principal":"200000", "interest":"3.5", "years":"25", "unexpected":"x"});
+        assert!(validate_item(&input).is_err());
+        input.details = json!({"loan_type":"adjustable", "principal":"200000", "interest":"3.5", "years":"25"});
+        assert!(validate_item(&input).is_err());
         input.details = json!({"principal":"NaN"});
         assert!(validate_item(&input).is_err());
         input.kind = "vehicle".into();

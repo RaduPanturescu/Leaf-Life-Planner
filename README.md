@@ -2,7 +2,7 @@
 
 A personal planning app with a Rust server and PostgreSQL. Each account has its own data. Open it in a browser on desktop or mobile; on supported devices, use the browser's **Install app** or **Add to Home Screen** option.
 
-The budget records income and expenses in euros, shows monthly totals and manually tracks credit card debt and limits. It does not connect to banks or transfer money; never enter full card numbers or security codes. The mortgage calculator estimates a fixed-rate principal-and-interest payment; it does not include fees, taxes or insurance and is not financial advice.
+The budget records income and expenses in euros, shows monthly totals and manually tracks credit card debt and limits. It does not connect to banks or transfer money; never enter full card numbers or security codes. Loans & mortgage includes fixed-rate payment estimates, user-entered property costs, an amortization schedule, and optional rental indicators. Results are planning estimates, not lender quotes, valuations, tax advice, or financial advice.
 Anniversaries repeat yearly from their original date. February 29 anniversaries appear on February 28 in non-leap years.
 
 Vehicles, pets, and documents have separate profiles. Add dated activities to a profile to place them on the calendar; receipts can be attached to activities and document profiles. When an expiry date is set, the document's expiration and optional advance reminder are displayed on the calendar. Old flat entries remain available in their category. Shopping items are grouped by list name; calendar category colours are saved per account.
@@ -17,7 +17,7 @@ $env:COOKIE_SECURE = "false"
 cargo run
 ```
 
-Open `http://localhost:3000`. `COOKIE_SECURE=false` is for local HTTP development only. The server creates its tables on startup. Run tests with `cargo test` and `node --test tests\domain.test.js tests\budget.test.js tests\todos.test.js`.
+Open `http://localhost:3000`. `COOKIE_SECURE=false` is for local HTTP development only. The server creates its tables on startup. Run tests with `cargo test` and `node --test tests\domain.test.js tests\budget.test.js tests\loans.test.js tests\todos.test.js`.
 
 Select your account to change your display name or password. Password changes require the current password and sign out other sessions. Email-based password recovery is not available.
 

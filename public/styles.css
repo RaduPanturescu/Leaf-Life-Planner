@@ -296,9 +296,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .side-heading h3 { margin: 0; font-size: 21px; font-weight: 700; letter-spacing: -.035em; }
 .day-subtitle { margin: 6px 0 23px; font-size: 12px; }
 .day-section + .day-section { margin-top: 8px; padding-top: 11px; border-top: 1px solid #eceeef; }
-.day-section-title { margin: 0; padding: 7px 0 0; color: #788284; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
-.day-section-empty { margin: 0; padding: 8px 0 12px; color: #929a9c; font-size: 11px; }
+.day-section-title { margin: 0; padding: 7px 0 0 52px; color: #788284; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.day-section-empty { margin: 0; padding: 8px 0 12px 52px; color: #929a9c; font-size: 11px; }
 .day-entry, .list-entry { display: flex; align-items: flex-start; gap: 10px; padding: 15px 0; border-top: 1px solid #eff1f1; }
+.day-entry { gap: 8px; }
+.day-check-spacer { flex: none; width: 44px; height: 44px; }
 .check {
   position: relative;
   display: grid;
@@ -315,6 +317,24 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 }
 .check::before { position: absolute; width: 44px; height: 44px; content: ""; }
 .check.checked { border-color: #3263d6; background: #3263d6; }
+.day-entry > .check {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  color: transparent;
+}
+.day-entry > .check::before {
+  position: relative;
+  width: 17px;
+  height: 17px;
+  border: 1px solid #c9d0d1;
+  border-radius: 3px;
+  background: #fff;
+}
+.day-entry > .check.checked { border-color: transparent; background: transparent; }
+.day-entry > .check.checked::before { border-color: #3263d6; background: #3263d6; }
+.day-entry > .check.checked::after { position: absolute; color: #fff; content: "✓"; font-size: 11px; }
 .item-content { min-width: 0; padding: 0; border: 0; background: none; color: inherit; text-align: left; }
 .item-content strong, .item-content small { display: block; overflow-wrap: anywhere; }
 .item-content strong { font-size: 12px; font-weight: 650; }
