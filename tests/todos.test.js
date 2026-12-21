@@ -60,6 +60,16 @@ function harness({ reduced = false, reject = false } = {}) {
 
 const item = (id, date, completed = false) => ({ id, title: id, date, completed, details: {} });
 
+test("day-view tasks show only their date while the list keeps its details", () => {
+  const { context } = harness();
+  const task = { ...item("task", "2026-12-21", true), details: { list: "Personal" } };
+  const day = context.todoRow(task, false);
+  const list = context.todoRow(task, true);
+  assert.equal(day.children[1].children[1].textContent, "Monday, 21 December 2026");
+  assert.match(list.children[1].children[1].textContent, /Personal · Completed/);
+  assert.equal(day.children[0].attributes["aria-pressed"], "true");
+});
+
 test("groups today, sorted future including empty tomorrow, overdue, undated and completed", () => {
   const { context } = harness();
   const groups = context.todoGroups([

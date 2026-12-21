@@ -1,0 +1,71 @@
+.budget-cards { min-width: 0; }
+.budget-cards-viewport {
+  position: relative;
+  overflow: hidden;
+  touch-action: pan-y;
+  cursor: grab;
+  user-select: none;
+  border-radius: 12px;
+}
+.budget-cards-viewport:active { cursor: grabbing; }
+.budget-cards-viewport:focus-visible { outline: 3px solid #9a6ee2; outline-offset: 3px; }
+.budget-cards-track { display: flex; width: 300%; will-change: transform; }
+.budget-cards-slide {
+  box-sizing: border-box;
+  flex: 0 0 33.333333%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 0;
+  transition: filter 200ms ease, opacity 200ms ease;
+}
+.budget-cards-slide:not(.is-active) { opacity: .68; }
+.budget-cards-viewport.is-transitioning .budget-cards-slide:not(.is-active) { filter: blur(2px); }
+.budget-cards-slide:first-child .budget-card-face { transform: translateX(20%); }
+.budget-cards-slide:last-child .budget-card-face { transform: translateX(-20%); }
+.budget-cards-viewport.is-moving-next .budget-cards-slide.is-active .budget-card-face { transform: translateX(20%); }
+.budget-cards-viewport.is-moving-previous .budget-cards-slide.is-active .budget-card-face { transform: translateX(-20%); }
+.budget-cards-viewport.is-moving-next .budget-cards-slide:last-child .budget-card-face,
+.budget-cards-viewport.is-moving-previous .budget-cards-slide:first-child .budget-card-face { transform: translateX(0); }
+.budget-card-face {
+  box-sizing: border-box;
+  width: min(80%, 340px);
+  aspect-ratio: 1.59;
+  padding: clamp(14px, 4vw, 22px);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  border: 1px solid rgba(255,255,255,.25);
+  border-radius: 12px;
+  color: #fff;
+  background: radial-gradient(ellipse at 30% 90%, #b12583, transparent 70%), linear-gradient(125deg, #620457, #150e37 76%);
+  box-shadow: 0 7px 15px rgba(0,0,0,.32);
+  text-shadow: 0 1px 2px rgba(0,0,0,.45);
+  transition: transform 300ms ease;
+}
+.budget-card-brand-mastercard { background: radial-gradient(ellipse at 30% 85%, #cf5a34, transparent 70%), linear-gradient(120deg, #721c42, #191329); }
+.budget-card-brand-revolut { background: radial-gradient(ellipse at 35% 85%, #6d3ad1, transparent 70%), linear-gradient(120deg, #312081, #111b3c); }
+.budget-card-brand-bancontact { background: radial-gradient(ellipse at 30% 85%, #158aab, transparent 70%), linear-gradient(120deg, #075e7e, #162443); }
+.budget-card-top { display: flex; justify-content: space-between; align-items: center; font-size: 10px; font-weight: 700; }
+.budget-card-brand { font-size: clamp(16px, 4vw, 22px); font-style: italic; }
+.budget-card-chip { display: grid; place-items: center; width: 32px; height: 23px; border-radius: 4px; background: linear-gradient(135deg, #fff2aa, #bc8125); color: #8c631d; text-shadow: none; }
+.budget-card-sample-number { font-family: monospace; font-size: clamp(14px, 4vw, 20px); letter-spacing: .03em; white-space: nowrap; }
+.budget-card-sample-label { font-size: 9px; font-weight: 700; letter-spacing: .04em; }
+.budget-card-footer { display: flex; justify-content: space-between; gap: 12px; }
+.budget-card-footer div { min-width: 0; display: grid; gap: 2px; }
+.budget-card-footer small { font-size: 8px; }
+.budget-card-footer strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+.budget-cards-controls { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+.budget-cards-arrow, .budget-cards-dot { cursor: pointer; }
+.budget-cards-arrow { border: 0; border-radius: 6px; padding: 5px 10px; font-size: 18px; }
+.budget-cards-arrow:disabled { opacity: .45; cursor: default; }
+.budget-cards-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; }
+.budget-cards-dot { width: 24px; height: 24px; border: 0; background: transparent; padding: 8px; }
+.budget-cards-dot::after { content: ""; display: block; width: 8px; height: 8px; border-radius: 50%; background: #aaa; }
+.budget-cards-dot.is-active::after { background: #8c31b6; }
+.budget-cards-status { display: block; text-align: center; font-size: 12px; margin-top: 4px; }
+.budget-cards-summary { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; margin-top: 10px; font-size: 13px; }
+@media (prefers-reduced-motion: reduce) {
+  .budget-cards-track, .budget-cards-slide, .budget-card-face { transition: none !important; }
+}

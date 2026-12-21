@@ -2,11 +2,11 @@
 
 const recordFields = {
   vehicle: [
-    ["Vehicle name", "vehicle", "text", true], ["Make", "make"], ["Model", "model"],
+    ["Vehicle name", "vehicle", "text", true], ["Brand", "make"], ["Model", "model"],
     ["Registration", "registration"], ["Year", "year"], ["Mileage (km)", "mileage", "number"]
   ],
   pet: [
-    ["Pet name", "pet_name", "text", true], ["Species", "species"], ["Breed", "breed"],
+    ["Pet name", "pet_name", "text", true], ["Breed", "breed"], ["Color", "color"],
     ["Birthday", "birthday", "date"]
   ],
   document: [
@@ -56,7 +56,7 @@ function recordActivityRow(parent, activity) {
   if (activity.completed) parts.push("Completed");
   info.append(el("p", "records-muted", parts.join(" · ")));
   if (activity.notes) info.append(el("p", "records-notes", activity.notes));
-  row.append(info, recordButton("Edit element", () => openRecordActivity(parent, activity)));
+  row.append(info, recordButton("View element", () => openRecordActivity(parent, activity)));
   return row;
 }
 
@@ -71,14 +71,26 @@ function renderRecords(kind) {
     (item.details.entity_type !== "activity" || !parentIds.has(item.details.parent_id)));
   count.textContent = `${parents.length} ${parents.length === 1 ? "record" : "records"}`;
   container.replaceChildren();
+  const motionRows = [];
   if (!parents.length && !unclassified.length) container.append(el("p", "empty", "No records yet."));
   const today = dateKey(new Date());
   parents.forEach((parent) => {
     const children = items.filter((item) => item.details && item.details.entity_type === "activity" && item.details.parent_id === parent.id);
     const card = el("details", "records-card");
+    const activityRows = [];
+    const pastIds = [];
+    const activityScope = `record:${parent.id}:activities`;
+    const animateActivities = () => {
+      if (typeof animateFeedRows === "function") animateFeedRows(activityScope, activityRows);
+    };
     card.open = recordExpanded.has(parent.id);
     card.addEventListener("toggle", () => {
+      const wasOpen = recordExpanded.has(parent.id);
       if (card.open) recordExpanded.add(parent.id); else recordExpanded.delete(parent.id);
+      if (card.open) {
+        if (!wasOpen && typeof resetFeedMotion === "function") resetFeedMotion(activityScope);
+        animateActivities();
+      }
     });
     const summary = el("summary", "records-summary");
     summary.append(el("strong", "", parent.title), el("span", "records-muted", `${children.length} ${children.length === 1 ? "element" : "elements"}`));
@@ -86,6 +98,7 @@ function renderRecords(kind) {
     const body = el("div", "records-body");
     const facts = el("dl", "records-facts");
     recordFields[kind].forEach(([label, key]) => {
+      if (kind === "document" && key === "reminder_days") return;
       const value = key && parent.details[key];
       if (value) {
         const fact = el("div", "");
@@ -93,25 +106,47 @@ function renderRecords(kind) {
         facts.append(fact);
       }
     });
+    if (kind === "pet") {
+      [["Neutered", "neutered"], ["Chipped", "chipped"]].forEach(([label, key]) => {
+        if (typeof parent.details[key] !== "boolean") return;
+        const fact = el("div", "");
+        fact.append(el("dt", "", label), el("dd", "", parent.details[key] ? "Yes" : "No"));
+        facts.append(fact);
+      });
+    }
     if (facts.childElementCount) body.append(facts);
     if (parent.notes) body.append(el("p", "records-notes", parent.notes));
     const actions = el("div", "records-actions");
-    actions.append(recordButton(`Edit ${recordNames[kind]} info`, () => openRecord(kind, parent)), recordButton(`Add element to ${recordNames[kind]}`, () => openRecordActivity(parent)));
+    actions.append(recordButton(`View ${recordNames[kind]} info`, () => openRecord(kind, parent)), recordButton(`Add element to ${recordNames[kind]}`, () => openRecordActivity(parent)));
     body.append(actions);
     const upcoming = children.filter((item) => !item.completed && (!item.date || item.date >= today));
     const past = children.filter((item) => item.completed || (item.date && item.date < today));
     upcoming.sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
     past.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
     body.append(el("h3", "", "Upcoming"));
-    if (upcoming.length) upcoming.forEach((item) => body.append(recordActivityRow(parent, item)));
+    if (upcoming.length) upcoming.forEach((item) => {
+      const row = recordActivityRow(parent, item);
+      body.append(row);
+      activityRows.push([row, item.id]);
+    });
     else body.append(el("p", "records-muted", "No upcoming elements."));
     const pastBox = el("details", "records-past");
     pastBox.open = recordPastExpanded.has(parent.id);
     pastBox.addEventListener("toggle", () => {
+      const wasOpen = recordPastExpanded.has(parent.id);
       if (pastBox.open) recordPastExpanded.add(parent.id); else recordPastExpanded.delete(parent.id);
+      if (pastBox.open && card.open) {
+        if (!wasOpen && typeof resetFeedMotion === "function") resetFeedMotion(activityScope, pastIds);
+        animateActivities();
+      }
     });
     pastBox.append(el("summary", "", `Past and completed (${past.length})`));
-    if (past.length) past.forEach((item) => pastBox.append(recordActivityRow(parent, item)));
+    if (past.length) past.forEach((item) => {
+      const row = recordActivityRow(parent, item);
+      pastBox.append(row);
+      activityRows.push([row, item.id]);
+      pastIds.push(item.id);
+    });
     else pastBox.append(el("p", "records-muted", "No past or completed elements."));
     body.append(pastBox);
     const photos = [];
@@ -125,6 +160,8 @@ function renderRecords(kind) {
     if (gallery) body.append(gallery);
     card.append(body);
     container.append(card);
+    motionRows.push([card, parent.id]);
+    if (card.open) animateActivities();
   });
   if (unclassified.length) {
     const section = el("section", "records-legacy");
@@ -132,12 +169,14 @@ function renderRecords(kind) {
     unclassified.forEach((item) => {
       const row = el("div", "records-activity");
       row.append(el("strong", "", item.title));
-      if (!item.details || !item.details.entity_type) row.append(recordButton("Edit item", () => openItem(item.details ? item : { ...item, details: {} })));
+      if (!item.details || !item.details.entity_type) row.append(recordButton("View item", () => openItem(item.details ? item : { ...item, details: {} })));
       else row.append(el("span", "records-muted", "Parent record unavailable"));
       section.append(row);
+      motionRows.push([row, item.id]);
     });
     container.append(section);
   }
+  if (typeof animateFeedRows === "function") animateFeedRows(`list:${kind}`, motionRows);
 }
 
 function recordInput(formGrid, labelText, name, type, value, required = false) {
@@ -234,7 +273,17 @@ function recordEditor(kind, item, parent) {
       expiry.addEventListener("input", updatePriority);
       updatePriority();
     }
-    recordInput(grid, "Notes", "notes", "textarea", item && item.notes);
+    if (kind === "document" && item) recordInput(grid, "Notes", "notes", "textarea", item.notes);
+    if (kind === "pet") {
+      const checks = el("div", "records-pet-checks");
+      [["Neutered", "neutered"], ["Chipped", "chipped"]].forEach(([label, name]) => {
+        const wrapper = el("label", "records-checkbox", label);
+        const input = document.createElement("input");
+        input.type = "checkbox"; input.name = name; input.checked = details[name] === true;
+        wrapper.prepend(input); checks.append(wrapper);
+      });
+      grid.append(checks);
+    }
   }
   fieldset.append(grid);
   const error = el("p", "error");
@@ -294,19 +343,18 @@ function recordEditor(kind, item, parent) {
   submit.type = "submit";
   let deleteButton;
   if (item) {
-    deleteButton = recordButton(isActivity ? "Delete element" : `Delete ${recordName}`, async () => {
+    deleteButton = holdButton(isActivity ? "delete element" : `delete ${recordName}`, async () => {
       if (recordDialogBusy) return;
       if (!isActivity && state.items.some((entry) => entry.details && entry.details.entity_type === "activity" && entry.details.parent_id === item.id)) {
         error.textContent = `Delete this ${recordName}'s elements first.`;
         return;
       }
-      if (!window.confirm(`Delete "${item.title}"? This cannot be undone.`)) return;
       error.textContent = "";
       setBusy(true, "Deleting…");
       try { await remove(item); dialog.close(); }
       catch (err) { error.textContent = err.message || "Could not delete the item."; }
       finally { setBusy(false); }
-    }, "secondary records-delete");
+    }, `Delete "${item.title}"? This cannot be undone.`, "records-delete");
     actions.append(deleteButton);
   }
   actions.append(cancel, submit);
@@ -339,12 +387,16 @@ function recordEditor(kind, item, parent) {
       updatedDetails.receipts = photos;
     } else {
       recordFields[kind].forEach(([, key]) => { if (key) updatedDetails[key] = String(data.get(key) || "").trim(); });
+      if (kind === "pet") {
+        updatedDetails.neutered = data.has("neutered");
+        updatedDetails.chipped = data.has("chipped");
+      }
       if (kind === "document") updatedDetails.receipts = photos;
     }
     const updated = {
       ...(item || {}), kind, title: titleValue, date: isActivity ? data.get("date") : null,
       priority: data.get("priority") || item?.priority || "medium",
-      notes: String(data.get("notes") || ""),
+      notes: data.has("notes") ? String(data.get("notes")) : (item?.notes || ""),
       completed: isActivity ? data.has("completed") : !!(item && item.completed), details: updatedDetails
     };
     setBusy(true, "Saving…");
@@ -359,5 +411,6 @@ function recordEditor(kind, item, parent) {
     catch (err) { error.textContent = err.message || "Could not save the item."; }
     finally { setBusy(false); }
   });
-  dialog.showModal();
+  if (item) mountItemShowcase(dialog, form, item, { parent, isEditorBusy: () => recordDialogBusy });
+  showAppDialog(dialog);
 }

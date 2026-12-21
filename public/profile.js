@@ -79,9 +79,11 @@
       passwordForm.reset();
       return originalRender();
     }
-    ["#overview", "#list-view", "#admin-view", "#add-button"].forEach((selector) => document.querySelector(selector).classList.add("hidden"));
+    if (typeof activateFeedView === "function") activateFeedView(state.view, state.selected);
+    renderTicker();
+    document.querySelector("#overview-stats").classList.add("hidden");
+    ["#overview", "#list-view", "#admin-view", "#add-button", "#budget-heading-actions"].forEach((selector) => document.querySelector(selector).classList.add("hidden"));
     document.querySelectorAll(".nav-item").forEach((button) => button.classList.remove("active"));
-    document.querySelector("#breadcrumb").textContent = "Profile";
     document.querySelector("#heading-title").textContent = "Profile";
     document.querySelector("#heading-subtitle").textContent = "Manage your account details.";
     page.classList.remove("hidden");

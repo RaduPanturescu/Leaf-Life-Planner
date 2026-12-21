@@ -7,29 +7,37 @@
   <title>Leaf — your plans, together</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon.svg?v=3" type="image/svg+xml">
-  <link rel="stylesheet" href="/styles.css?v=5">
-  <link rel="stylesheet" href="/dark.css?v=3">
-  <link rel="stylesheet" href="/motion.css">
-  <link rel="stylesheet" href="/shopping.css?v=3">
-  <link rel="stylesheet" href="/records.css">
+  <link rel="stylesheet" href="/styles.css?v=12">
+  <link rel="stylesheet" href="/dark.css?v=5">
+  <link rel="stylesheet" href="/motion.css?v=5">
+  <link rel="stylesheet" href="/shopping.css?v=5">
+  <link rel="stylesheet" href="/records.css?v=2">
   <link rel="stylesheet" href="/anniversaries.css?v=3">
   <link rel="stylesheet" href="/todos.css?v=3">
-  <link rel="stylesheet" href="/budget.css?v=6">
-  <link rel="stylesheet" href="/loans.css?v=2">
+  <link rel="stylesheet" href="/budget.css?v=25">
+  <link rel="stylesheet" href="/budget-net-worth.css?v=1">
+  <link rel="stylesheet" href="/budget-cards.css?v=2">
+  <link rel="stylesheet" href="/loans.css?v=6">
   <link rel="stylesheet" href="/profile.css?v=3">
-  <script src="/theme.js"></script>
-  <script src="/domain.js?v=4" defer></script>
+  <link rel="stylesheet" href="/showcase.css?v=1">
+  <script src="/theme.js?v=4"></script>
+  <script src="/domain.js?v=11" defer></script>
   <script src="/api.js" defer></script>
-  <script src="/motion.js?v=3" defer></script>
-  <script src="/shopping.js?v=3" defer></script>
-  <script src="/colors.js" defer></script>
-  <script src="/records.js?v=3" defer></script>
-  <script src="/anniversaries.js?v=3" defer></script>
-  <script src="/todos.js?v=3" defer></script>
-  <script src="/budget.js?v=6" defer></script>
-  <script src="/loans.js?v=4" defer></script>
-  <script src="/app.js?v=6" defer></script>
-  <script src="/profile.js?v=3" defer></script>
+  <script src="/motion.js?v=8" defer></script>
+  <script src="/showcase.js?v=4" defer></script>
+  <script src="/shopping.js?v=5" defer></script>
+  <script src="/colors.js?v=2" defer></script>
+  <script src="/records.js?v=11" defer></script>
+  <script src="/medication.js?v=2" defer></script>
+  <script src="/anniversaries.js?v=7" defer></script>
+  <script src="/todos.js?v=6" defer></script>
+  <script src="/budget-cards.js?v=3" defer></script>
+  <script src="/budget-net-worth.js?v=9" defer></script>
+  <script src="/budget.js?v=25" defer></script>
+  <script src="/loans.js?v=13" defer></script>
+  <script src="/preview-budget.js?v=1" defer></script>
+  <script src="/app.js?v=22" defer></script>
+  <script src="/profile.js?v=7" defer></script>
 </head>
 <body>
   <div id="auth" class="auth hidden">
@@ -45,7 +53,7 @@
         <button class="primary wide" type="submit" id="auth-submit">Sign in <span>↗</span></button>
       </form>
       <button class="text-button auth-switch" id="auth-switch">New here? Create an account</button>
-      <button class="theme-toggle auth-theme" type="button" data-theme-toggle aria-pressed="false"><i class="switch-track" aria-hidden="true"><i class="switch-knob"></i></i><span>Dark mode</span></button>
+      <button class="theme-toggle auth-theme" type="button" data-theme-toggle aria-label="Dark mode" aria-pressed="false"><span class="theme-icon" aria-hidden="true"><svg class="theme-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"></path></svg><svg class="theme-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42m0-14.14-1.42 1.42M6.35 17.65l-1.42 1.42"></path></svg></span></button>
     </div>
     <div class="auth-aside"><div class="auth-art"><img class="brand-icon" src="/icon.svg?v=3" alt=""><p>Make space<br>for what matters.</p><small>YOUR LIFE, ON YOUR TERMS.</small></div></div>
   </div>
@@ -62,7 +70,7 @@
         <button data-view="document" class="nav-item"><span class="nav-icon">▤</span> Documents</button>
         <button data-view="vehicle" class="nav-item"><span class="nav-icon">◇</span> Vehicles</button>
         <button data-view="medication" class="nav-item"><span class="nav-icon">✚</span> Medication</button>
-        <button data-view="pet" class="nav-item"><span class="nav-icon">♧</span> Pets</button>
+        <button data-view="pet" class="nav-item"><svg class="nav-icon pet-nav-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><ellipse cx="5" cy="9" rx="2.1" ry="3" transform="rotate(-25 5 9)"></ellipse><ellipse cx="9.5" cy="5.8" rx="2.1" ry="3"></ellipse><ellipse cx="14.5" cy="5.8" rx="2.1" ry="3"></ellipse><ellipse cx="19" cy="9" rx="2.1" ry="3" transform="rotate(25 19 9)"></ellipse><path d="M12 10.5c-2.2 0-3.1 1.8-4.5 3.2-1.1 1.1-2.1 2.2-2.1 3.8 0 2 1.5 3.1 3.3 3.1 1.3 0 2.2-.6 3.3-.6s2 .6 3.3.6c1.8 0 3.3-1.1 3.3-3.1 0-1.6-1-2.7-2.1-3.8-1.4-1.4-2.3-3.2-4.5-3.2Z"></path></svg> Pets</button>
         <p class="nav-label nav-section">YOUR FINANCES</p>
         <button data-view="budget" class="nav-item"><span class="nav-icon">€</span> Budget</button>
         <button data-view="loan" class="nav-item"><span class="nav-icon">⌂</span> Loans & mortgage</button>
@@ -73,21 +81,20 @@
       </div>
     </aside>
     <main class="main">
-      <header class="topbar"><button class="mobile-menu" id="menu-button" aria-label="Toggle menu" aria-controls="sidebar" aria-expanded="false">☰</button><span>Workspace <span class="crumb">/</span> <strong id="breadcrumb">Overview</strong></span><div class="top-right"><span class="today-label" id="today-label"></span><button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false"><i class="switch-track" aria-hidden="true"><i class="switch-knob"></i></i><span>Dark mode</span></button><span class="top-avatar" id="top-avatar">D</span></div></header>
+      <header class="topbar"><button class="mobile-menu" id="menu-button" aria-label="Toggle menu" aria-controls="sidebar" aria-expanded="false">☰</button><div id="preview-ticker" class="preview-ticker" role="status"><span></span></div><div class="top-right"><span class="today-label" id="today-label"></span><button class="theme-toggle" type="button" data-theme-toggle aria-label="Dark mode" aria-pressed="false"><span class="theme-icon" aria-hidden="true"><svg class="theme-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"></path></svg><svg class="theme-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42m0-14.14-1.42 1.42M6.35 17.65l-1.42 1.42"></path></svg></span></button><span class="top-avatar" id="top-avatar">D</span></div></header>
       <div class="content">
-        <div class="heading"><div><h1 id="heading-title">Overview</h1><p class="muted" id="heading-subtitle">Your plans, all in one place.</p></div><button class="primary magnetic" id="add-button"><span class="magnetic-label"><span class="plus">＋</span> Add new</span></button></div>
+        <div class="heading"><div class="heading-copy"><h1 id="heading-title">Overview</h1><p class="muted" id="heading-subtitle">Your plans, all in one place.</p></div><div class="stats" id="overview-stats" aria-label="Overview summary"><div class="stat"><strong id="stat-month">0 Events</strong><span>this month</span></div><button type="button" class="stat stat-link" id="open-tasks"><strong id="stat-todo">0 Tasks</strong><span>Open</span></button><div class="stat"><strong id="stat-upcoming">0 Tasks</strong><span>Coming up in 7 days</span></div></div><div class="budget-actions hidden" id="budget-heading-actions"><button type="button" class="primary" id="budget-add-transaction">+ Add transaction</button><button type="button" class="secondary" id="budget-add-card">+ Add card</button></div><button class="primary magnetic" id="add-button"><span class="magnetic-label"><span class="plus">＋</span> Add new</span></button></div>
         <div id="notice" class="notice hidden" role="status"></div>
         <div id="overview">
-          <div class="stats"><div class="stat"><strong id="stat-month">0</strong><span>This month</span></div><div class="stat"><strong id="stat-todo">0</strong><span>Open tasks</span></div><div class="stat"><strong id="stat-upcoming">0</strong><span>Next 7 days</span></div></div>
-          <div class="calendar-layout"><section class="calendar-card"><div class="calendar-head"><div><p class="eyebrow">CALENDAR</p><h2 id="month-title"></h2></div><div class="calendar-actions"><button id="colors-button" aria-label="Change calendar colours" title="Calendar colours">◉</button><button id="today-button">Today</button><button id="prev-month" aria-label="Previous month">‹</button><button id="next-month" aria-label="Next month">›</button></div></div><div class="weekdays"><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span><span>SUN</span></div><div class="calendar-grid" id="calendar-grid"></div><div class="calendar-footer"><span><i class="legend-dot event-dot"></i> Events</span><span><i class="legend-dot task-dot"></i> Tasks</span><span><i class="legend-dot admin-dot"></i> Life admin</span><span class="drag-hint">Drag to reschedule</span></div></section>
-          <aside class="right-column"><section class="side-card day-card"><div class="side-heading"><div><p class="eyebrow">DAY VIEW</p><h3 id="day-title">Today</h3></div></div><p class="muted day-subtitle" id="day-subtitle"></p><div id="day-items"></div><button class="add-day" id="add-day">＋ <span>Add to this day</span></button></section></aside></div>
+          <div class="calendar-layout"><section class="calendar-card"><div class="calendar-head"><div><h2 id="month-title"></h2><p class="eyebrow">CALENDAR</p></div><div class="calendar-actions"><button id="colors-button" aria-label="Change calendar colours" title="Calendar colours">◉</button><button id="today-button">Today</button><button id="prev-month" aria-label="Previous month">‹</button><button id="next-month" aria-label="Next month">›</button></div></div><div class="weekdays"><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span><span>SUN</span></div><div class="calendar-grid" id="calendar-grid"></div><div class="calendar-footer"><div class="calendar-legend" role="group" aria-label="Calendar filters"><button type="button" class="calendar-filter" data-calendar-filter="event" aria-pressed="true"><i class="legend-dot event-dot" aria-hidden="true"></i> Events</button><button type="button" class="calendar-filter" data-calendar-filter="todo" aria-pressed="true"><i class="legend-dot task-dot" aria-hidden="true"></i> Tasks</button><button type="button" class="calendar-filter" data-calendar-filter="admin" aria-pressed="true"><i class="legend-dot admin-dot" aria-hidden="true"></i> Life admin</button><button type="button" class="calendar-filter" data-calendar-filter="anniversary" aria-pressed="true"><i class="legend-dot anniversary-dot" aria-hidden="true"></i> Anniversaries</button></div><div class="calendar-clear-controls" id="calendar-clear-controls"><button type="button" id="clear-day" class="hold-button" aria-label="Hold to clear day, or activate for a confirmation prompt" aria-controls="clear-month" aria-expanded="false"><span class="hold-fill" aria-hidden="true"></span><span class="hold-label">Hold to clear day</span></button><button type="button" id="clear-month" class="hold-button calendar-clear-month" aria-label="Hold to clear month, or activate for a confirmation prompt" inert><span class="hold-fill" aria-hidden="true"></span><span class="hold-label">Hold to clear month</span></button></div></div></section>
+          <aside class="right-column"><section class="side-card day-card"><div class="side-heading"><div><h3 id="day-title">Today</h3></div></div><p class="muted day-subtitle" id="day-subtitle"></p><div id="day-items"></div><button class="add-day" id="add-day">＋ <span>Add to this day</span></button></section></aside></div>
         </div>
-        <dialog id="colors-dialog"><form id="colors-form"><div class="dialog-head"><h2>Calendar colours</h2></div><p id="colors-note" class="muted"></p><div class="color-fields"><label>Events <input type="color" name="event"></label><label>Tasks and shopping <input type="color" name="todo"></label><label>Life admin <input type="color" name="admin"></label></div><p id="colors-error" class="error" role="alert"></p><div class="dialog-actions"><span></span><button type="button" class="secondary" id="colors-cancel">Cancel</button><button type="submit" class="primary" id="colors-save">Save colours</button></div></form></dialog>
+        <dialog id="colors-dialog"><form id="colors-form"><div class="dialog-head"><h2>Calendar colours</h2></div><p id="colors-note" class="muted"></p><div class="color-fields"><label>Events <input type="color" name="event"></label><label>Tasks and shopping <input type="color" name="todo"></label><label>Life admin <input type="color" name="admin"></label><label>Anniversaries <input type="color" name="anniversary"></label></div><p id="colors-error" class="error" role="alert"></p><div class="dialog-actions"><span></span><button type="button" class="secondary" id="colors-cancel">Cancel</button><button type="submit" class="primary" id="colors-save">Save colours</button></div></form></dialog>
         <section id="list-view" class="list-view hidden"><div class="list-header"><h2 id="list-title"></h2><span id="list-count" class="count-pill"></span></div><div id="finance-summary" class="hidden"></div><div id="list-items"></div></section>
         <section id="admin-view" class="admin-view hidden" aria-live="polite"></section>
       </div>
     </main>
   </div>
-  <dialog id="item-dialog"><form id="item-form"><div class="dialog-head"><div><p class="eyebrow">NEW ENTRY</p><h2 id="dialog-title">Add something</h2></div><button type="button" class="close" id="close-dialog" aria-label="Close">×</button></div><div class="form-grid"><label class="full">Title<input name="title" maxlength="200" required placeholder="What would you like to remember?"></label><label>Category<select name="kind" id="kind-select"><option value="event">Event</option><option value="todo">To-do</option><option value="shopping">Shopping</option><option value="anniversary">Anniversary</option><option value="document">Document</option><option value="vehicle">Vehicle</option><option value="medication">Medication</option><option value="pet">Pet</option><option value="budget">Budget</option><option value="loan">Loan or mortgage</option></select></label><label>Date<input name="date" type="date"></label><label>Priority<select name="priority"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label><div id="extra-fields" class="extra-fields"></div><label class="full">Notes<textarea name="notes" rows="3" maxlength="20000" placeholder="Add any details..."></textarea></label></div><p id="form-error" class="error" role="alert"></p><p id="save-status" class="sr-only" role="status" aria-live="polite"></p><div class="dialog-actions"><button type="button" id="delete-button" class="delete-button hold-button hidden" aria-label="Hold to delete, or activate for a confirmation prompt"><span class="hold-fill" aria-hidden="true"></span><span class="hold-label">Hold to delete</span></button><span></span><button type="button" class="secondary" id="cancel-dialog">Cancel</button><button type="submit" class="primary" id="save-button"><span class="save-label">Save item</span><span class="save-icons" aria-hidden="true"><span class="save-arrow">↗</span><span class="save-check">✓</span></span></button></div></form></dialog>
+  <dialog id="item-dialog"><form id="item-form"><div class="dialog-head"><div><p class="eyebrow">NEW ENTRY</p><h2 id="dialog-title">Add something</h2></div><button type="button" class="close" id="close-dialog" aria-label="Close">×</button></div><div class="form-grid"><label class="full">Title<input name="title" maxlength="200" required placeholder="What would you like to remember?"></label><label>Category<select name="kind" id="kind-select"><option value="event">Event</option><option value="todo">To-do</option><option value="shopping">Shopping</option><option value="anniversary">Anniversary</option><option value="document">Document</option><option value="vehicle">Vehicle</option><option value="medication">Medication</option><option value="pet">Pet</option><option value="budget">Budget</option><option value="loan">Loan or mortgage</option></select></label><label>Date<input name="date" type="date"></label><label>Priority<select name="priority"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label><div id="extra-fields" class="extra-fields"></div><label class="full">Notes<textarea name="notes" rows="3" maxlength="20000" placeholder="Add any details..."></textarea></label></div><p id="form-error" class="error" role="alert"></p><p id="save-status" class="sr-only" role="status" aria-live="polite"></p><div class="dialog-actions"><button type="button" id="delete-button" class="delete-button hold-button hidden" aria-label="Hold to delete, or activate for a confirmation prompt"><span class="hold-fill" aria-hidden="true"></span><span class="hold-label">Hold to delete</span></button><span></span><button type="button" class="secondary" id="cancel-dialog">Cancel</button><button type="submit" class="primary" id="save-button">Save Item</button></div></form></dialog>
 </body>
 </html>

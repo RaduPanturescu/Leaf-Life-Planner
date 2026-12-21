@@ -3,6 +3,13 @@
 A personal planning app with a Rust server and PostgreSQL. Each account has its own data. Open it in a browser on desktop or mobile; on supported devices, use the browser's **Install app** or **Add to Home Screen** option.
 
 The budget records income and expenses in euros, shows monthly totals and manually tracks credit card debt and limits. It does not connect to banks or transfer money; never enter full card numbers or security codes. Loans & mortgage includes fixed-rate payment estimates, user-entered property costs, an amortization schedule, and optional rental indicators. Results are planning estimates, not lender quotes, valuations, tax advice, or financial advice.
+
+Loan installments appear on the calendar and must be marked paid in schedule order; dates alone do not advance progress. Existing estimated progress is frozen as the initial paid count when the account is opened. Edit the loan's paid count to correct it; calendar bulk completion excludes installments. Once payments have been recorded, schedule and recurring cost terms are locked to protect paid history; create a new loan to model different terms. The principal/interest chart switches between the next payment and the full loan.
+
+In preview, loans are stored in this browser on this device; other preview changes are temporary. If starting loan progress cannot be saved, its installment status is hidden until saving succeeds.
+
+Known limitations: incomplete legacy loans may be blocked from editing when their starting progress cannot be calculated. Legacy loans with a term under one year cannot currently be saved in the editor, including when correcting their paid count.
+
 Anniversaries repeat yearly from their original date. February 29 anniversaries appear on February 28 in non-leap years.
 
 Vehicles, pets, and documents have separate profiles. Add dated activities to a profile to place them on the calendar; receipts can be attached to activities and document profiles. When an expiry date is set, the document's expiration and optional advance reminder are displayed on the calendar. Old flat entries remain available in their category. Shopping items are grouped by list name; calendar category colours are saved per account.
@@ -56,4 +63,4 @@ After signing in, administrators can use **Admin** to manage registration and ac
 
 This is an initial release, not a medical reminder service: it does not send notifications, provide offline sync, or replace medical advice. Before hosting sensitive personal or medical information, arrange appropriate access controls, backups, privacy protections, monitoring, and a production security review.
 
-For a visual-only demo without a database, run `python -m http.server 8765 --bind 127.0.0.1 --directory public` and open `http://127.0.0.1:8765/?preview=1`. Demo changes are temporary and disappear when the page is reloaded. Do not enter real private information in the demo.
+For a visual-only demo without a database, run `python -m http.server 8765 --bind 127.0.0.1 --directory public` and open `http://127.0.0.1:8765/?preview=1`. The demo includes sample 2026 budget transactions. Demo changes are temporary and disappear when the page is reloaded. Do not enter real private information in the demo.
