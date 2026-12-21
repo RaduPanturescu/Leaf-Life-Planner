@@ -1,0 +1,197 @@
+/* Preserve main's cascade. The source theme lives in web so the Worker builds independently. */
+@import './theme/styles.css';
+@import './theme/dark.css';
+@import './theme/motion.css';
+@import './theme/shopping.css';
+@import './theme/records.css';
+@import './theme/anniversaries.css';
+@import './theme/todos.css';
+@import './theme/budget.css';
+@import './theme/budget-net-worth.css';
+@import './theme/budget-cards.css';
+@import './theme/loans.css';
+@import './theme/profile.css';
+@import './theme/showcase.css';
+
+/* Svelte-only controls and responsive layout adjustments. */
+:root {
+  --line: #e9eced;
+  --sub: #727b7d;
+  --soft: #f4f6fb;
+  --bad: #b51e2d;
+  --accent: #3263d6;
+  --income: #22c55e;
+  --expense: #ef4444;
+  --net: #4169e1;
+}
+:root[data-theme='dark'] {
+  --line: #303638;
+  --sub: #a6b0b1;
+  --soft: #252b2d;
+  --bad: #ff9ca2;
+  --accent: #a7c4ff;
+}
+button:disabled,
+fieldset:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+summary {
+  cursor: pointer;
+}
+a {
+  color: var(--accent);
+}
+.account a {
+  padding: 5px;
+  margin-left: auto;
+  text-decoration: none;
+  color: #899294;
+}
+.account .profile-trigger > span:last-child {
+  min-width: 0;
+}
+.scrim {
+  display: none;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.wrap {
+  flex-wrap: wrap;
+}
+.push {
+  margin-left: auto;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.stack > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.stack :is(h2, h3, p),
+.stack .dialog-head {
+  margin: 0;
+}
+.line {
+  border-top: 1px solid var(--line);
+  padding-block: 14px;
+}
+.soft,
+.line button,
+.profile-card .line,
+.notice button,
+.danger {
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+}
+.soft:hover,
+.line button:hover,
+.notice button:hover {
+  background: var(--soft);
+}
+.danger,
+.line .danger {
+  color: var(--bad);
+}
+.calendar-day {
+  position: relative;
+}
+button.date-number {
+  padding-inline: 0;
+}
+button.date-number,
+button.more-items {
+  border: 0;
+  background: transparent;
+  padding-block: 0;
+}
+.date-number:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.calendar-entry,
+.more-items {
+  position: relative;
+}
+.day-card {
+  scroll-margin: 20px;
+}
+body:has(dialog:modal) {
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar {
+    transition: none;
+  }
+}
+input,
+select,
+textarea {
+  min-width: 0;
+}
+.row input {
+  margin-top: 0;
+}
+.row input[type='email'] {
+  flex: 1 1 190px;
+}
+.gallery {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.gallery img {
+  width: 110px;
+  height: 90px;
+  display: block;
+  object-fit: cover;
+  border-radius: 4px;
+}
+.gallery a {
+  max-width: 120px;
+}
+.admin-section .stats > div {
+  flex: 1;
+  min-width: 0;
+  padding: 16px 0;
+}
+.admin-section .stats strong,
+.admin-section .line small {
+  display: block;
+}
+.admin-section progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.admin-section .row > div {
+  min-width: 0;
+}
+.profile-view {
+  align-items: start;
+}
+hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  width: 100%;
+}
+@media (max-width: 700px) {
+  .scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: #0005;
+    border: none;
+    z-index: 4;
+  }
+}

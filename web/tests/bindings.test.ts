@@ -1,0 +1,163 @@
+import { checkLoanVersions } from './loans-bindings';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { getPlatformProxy } from 'wrangler';
+import { identity, authenticate } from '../src/lib/server/auth';
+import { planner, administration } from '../src/lib/server/read';
+import { mutate } from '../src/lib/server/write';
+import { blank, type Draft } from '../src/lib/model';
+import { storageRate, GB } from '../src/lib/domain';
+import { cleanup } from '../src/lib/server/storage';
+test('D1 and R2 with separate owners and a protected admin', async (t) => {
+  const proxy = await getPlatformProxy<App.Platform['env']>({ persist: false });
+  t.after(() => proxy.dispose());
+  const { env } = proxy,
+    db = env.DB;
+  for (const file of [
+    ...readdirSync('migrations')
+      .sort()
+      .map((f) => 'migrations/' + f),
+    'scripts/dev.sql'
+  ]) {
+    const sql = readFileSync(file, 'utf8').replace(/^--.*$/gm, '');
+    for (const stmt of sql.match(/\s*CREATE TRIGGER[\s\S]*?END;|[^;]+;/g) ?? []) {
+      await db.prepare(stmt).run();
+    }
+  }
+  await assert.rejects(identity(null, 'example', 'aud'));
+  const issuedAt = Math.floor(Date.now() / 1000) - 60;
+  const a = await authenticate(db, 'admin@example.test', 'one', issuedAt);
+  const b = await authenticate(db, 'member@example.test', 'two', issuedAt);
+  await assert.rejects(authenticate(db, a.email, 'impostor', issuedAt));
+  await assert.rejects(authenticate(db, 'unknown@example.test', 'three', issuedAt));
+  assert.equal(await administration(env, b), undefined);
+  await db
+    .prepare('UPDATE users SET colors=? WHERE id=?')
+    .bind(JSON.stringify({ event: '#aabbcc', todo: '#ff4782', admin: '#223344' }), b.id)
+    .run();
+  const legacy = await authenticate(db, b.email, 'two', issuedAt);
+  assert.equal(legacy.colors.anniversary, a.colors.anniversary);
+  assert.equal(legacy.colors.event, '#aabbcc');
+  const palette = { event: '#abc123', todo: '#ff4782', admin: '#223344', anniversary: '#1122aa' };
+  await mutate(env, b, { op: 'colors', colors: palette });
+  assert.deepEqual((await authenticate(db, b.email, 'two', issuedAt)).colors, palette);
+  assert.deepEqual((await authenticate(db, a.email, 'one', issuedAt)).colors, a.colors);
+  await assert.rejects(mutate(env, b, { op: 'allow', email: 'guest@example.com' }));
+  await assert.rejects(mutate(env, a, { op: 'account', action: 'remove', id: a.id }));
+  await mutate(env, a, { op: 'allow', email: 'guest@example.com' });
+  await mutate(env, a, { op: 'registration', open: false });
+  await assert.rejects(authenticate(db, 'guest@example.com', 'three', issuedAt));
+  await authenticate(db, b.email, 'two', issuedAt);
+  await mutate(env, a, { op: 'account', action: 'disable', id: b.id });
+  await assert.rejects(authenticate(db, b.email, 'two', issuedAt));
+  await mutate(env, a, { op: 'account', action: 'enable', id: b.id });
+  await assert.rejects(authenticate(db, b.email, 'two', issuedAt));
+  await authenticate(db, b.email, 'two', issuedAt + 120);
+  const doc: Draft = { ...blank('document'), title: 'Passport' };
+  const save = { op: 'save' as const, item: doc, keep: [] };
+  const f = new File(['%PDF-1.6 test'], 'example.pdf', { type: 'application/pdf' });
+  const createId = crypto.randomUUID();
+  const receipt = await mutate(env, b, { ...save, createId }, [f]);
+  const [record] = await planner(db, b.id);
+  assert.equal(record.id, createId);
+  assert.deepEqual(receipt, { id: record.id, updated_at: record.updated_at, added: record.files });
+  await assert.rejects(mutate(env, a, { ...save, createId }));
+  assert.equal((await planner(db, a.id)).length, 0);
+  assert.equal((await env.FILES.get(record.files[0].id))?.size, f.size);
+  const activity: Draft = {
+    ...doc,
+    title: 'Renew',
+    details: { entity_type: 'activity', activity_type: 'appointment', parent_id: record.id }
+  };
+  await assert.rejects(mutate(env, a, { ...save, item: activity }));
+  await mutate(env, b, { ...save, item: activity });
+  const del = { op: 'delete' as const, id: record.id };
+  await assert.rejects(mutate(env, b, del));
+  await assert.rejects(mutate(env, a, del));
+  const edit = { ...save, id: record.id, version: record.updated_at, keep: [record.files[0].id] };
+  await mutate(env, b, edit, [f, f]);
+  const current = (await planner(db, b.id)).find((item) => item.id === record.id)!;
+  const keep = [current.files[2].id];
+  await mutate(env, b, { ...edit, keep, version: current.updated_at });
+  const reduced = (await planner(db, b.id)).find((item) => item.id === record.id)!;
+  await mutate(env, b, { ...edit, keep, version: reduced.updated_at }, [f]);
+  const positions = await db
+    .prepare('SELECT position FROM files WHERE item=? ORDER BY position')
+    .bind(record.id)
+    .all<{ position: number }>();
+  assert.deepEqual(
+    positions.results.map((f) => f.position),
+    [2, 3]
+  );
+  await assert.rejects(mutate(env, b, edit));
+  await mutate(env, b, {
+    op: 'delete',
+    id: (await planner(db, b.id)).find((i) => i.details.parent_id)!.id
+  });
+  await mutate(env, b, del);
+  await cleanup(env);
+  assert.equal(await env.FILES.get(record.files[0].id), null);
+  await checkLoanVersions(env, a, b);
+  const list = {
+    op: 'shopping' as const,
+    list: 'Trip',
+    rows: [
+      { title: 'Apples', quantity: '2' },
+      { title: 'Tea', quantity: '3 packs' }
+    ]
+  };
+  await mutate(env, b, list);
+  await assert.rejects(mutate(env, b, list));
+  await mutate(env, a, { ...list, rows: [] });
+  for (const owner of [a, b]) {
+    const rows = (await planner(db, owner.id)).filter((i) => i.kind === 'shopping');
+    assert.equal(rows.length, owner === a ? 1 : 3);
+    assert.equal(rows.filter((i) => i.details.entity_type === 'list').length, 1);
+    if (owner === b) assert.equal(rows.find((i) => i.title === 'Tea')?.details.quantity, '3 packs');
+    await mutate(env, owner, { op: 'clear', list: list.list, ids: rows.map((i) => i.id) });
+  }
+  const old = crypto.randomUUID(),
+    emptyListId = crypto.randomUUID();
+  await mutate(env, a, {
+    op: 'save',
+    createId: old,
+    item: { ...blank('shopping'), title: 'Fruit', details: { list: 'Old list' } },
+    keep: []
+  });
+  await mutate(env, a, { op: 'delete', id: old, emptyListId });
+  assert.deepEqual((await planner(db, a.id)).find((i) => i.id === emptyListId)?.details, {
+    entity_type: 'list',
+    list: 'Old list'
+  });
+  await mutate(env, a, { op: 'delete', id: emptyListId });
+  const baseline: Draft = {
+    ...blank('budget', '2026-03-01'),
+    title: 'Starting balance',
+    details: { budget_type: 'net_worth', amount: '-4.50' }
+  };
+  const attempts = await Promise.allSettled(
+    [1, 2].map(() => mutate(env, a, { op: 'save', item: baseline, keep: [] }))
+  );
+  assert.equal(attempts.filter((r) => r.status === 'fulfilled').length, 1);
+  const balances = (await planner(db, a.id)).filter((i) => i.details.budget_type === 'net_worth');
+  assert.equal(balances.length, 1);
+  await mutate(env, a, { op: 'delete', id: balances[0].id });
+  const cap = {
+    op: 'cap' as const,
+    rate: storageRate(false),
+    gb: 25,
+    previous: 8 * GB,
+    confirmed: false
+  };
+  await assert.rejects(mutate(env, a, cap));
+  await mutate(env, a, { ...cap, confirmed: true });
+  await assert.rejects(mutate(env, a, { ...cap, confirmed: true }));
+  await db
+    .prepare("INSERT INTO files VALUES('filler',?,NULL,'image/jpeg',?,unixepoch(),0,'pending')")
+    .bind(a.id, 25 * GB - f.size)
+    .run();
+  const results = await Promise.allSettled([mutate(env, a, save, [f]), mutate(env, b, save, [f])]);
+  assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
+  assert.equal((await administration(env, a))!.usage.used, 25 * GB);
+});

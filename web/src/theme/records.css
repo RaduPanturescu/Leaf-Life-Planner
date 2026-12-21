@@ -1,0 +1,52 @@
+.records-toolbar { display: flex; justify-content: flex-end; padding: 16px 0; }
+.records-card { border: 1px solid #e1e6e7; border-radius: 6px; margin-bottom: 12px; }
+.records-summary { display: flex; align-items: center; gap: 12px; padding: 16px; cursor: pointer; }
+.records-summary::before { content: "▸"; }
+.records-card[open] > .records-summary::before { content: "▾"; }
+.records-summary strong { flex: 1; overflow-wrap: anywhere; }
+.records-muted { color: #727b7d; font-size: 12px; }
+.records-body { padding: 0 16px 16px; }
+.records-body h3, .records-legacy h3 { margin: 20px 0 10px; font-size: 14px; }
+.records-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin: 0 0 16px; }
+.records-facts dt { color: #727b7d; font-size: 12px; }
+.records-facts dd { margin: 4px 0 0; overflow-wrap: anywhere; }
+.records-actions, .records-dialog-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.records-activity { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid #e9eced; }
+.records-activity-info { min-width: 0; overflow-wrap: anywhere; }
+.records-activity p { margin: 4px 0 0; }
+.records-notes { white-space: pre-wrap; overflow-wrap: anywhere; }
+.records-past { margin-top: 14px; }
+.records-past > summary { cursor: pointer; font-weight: 650; }
+.records-gallery { margin-top: 20px; }
+.records-gallery h4 { margin: 0 0 10px; }
+.records-gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; }
+.records-photo { min-width: 0; margin: 0; }
+.records-photo img { display: block; width: 100%; height: 100px; object-fit: cover; border-radius: 4px; background: #f3f5f5; }
+.records-photo figcaption { margin-top: 4px; font-size: 11px; overflow-wrap: anywhere; }
+.records-photo button { margin-top: 5px; width: 100%; }
+.records-legacy { margin-top: 24px; }
+.records-dialog { width: min(660px, calc(100% - 24px)); max-height: calc(100% - 24px); }
+.records-dialog h2 { margin: 0 0 20px; }
+.records-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.records-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.records-form-grid label { min-width: 0; }
+.records-checkbox { display: flex; align-items: center; gap: 8px; }
+.records-checkbox input { width: auto; margin: 0; }
+.records-pet-checks { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 20px; }
+.records-pet-checks .records-checkbox { font-size: .95rem; }
+.records-pet-checks .records-checkbox input { width: 19px; height: 19px; }
+.medication-end-date { grid-column: 2; }
+.records-upload { margin: 16px 0; }
+.records-dialog-actions { justify-content: flex-end; margin-top: 20px; }
+.records-delete { margin-right: auto; color: #a53030; }
+.records-dialog [role="alert"]:empty, .records-dialog [role="status"]:empty { display: none; }
+[data-theme="dark"] .records-card, [data-theme="dark"] .records-activity { border-color: #303638; }
+[data-theme="dark"] .records-muted, [data-theme="dark"] .records-facts dt { color: #aab5b7; }
+[data-theme="dark"] .records-photo img { background: #252b2d; }
+[data-theme="dark"] .records-delete { color: #ffaaa1; }
+@media (max-width: 600px) {
+  .records-form-grid { grid-template-columns: 1fr; }
+  .medication-end-date { grid-column: auto; }
+  .records-activity { align-items: flex-start; flex-direction: column; }
+  .records-summary { align-items: flex-start; }
+}

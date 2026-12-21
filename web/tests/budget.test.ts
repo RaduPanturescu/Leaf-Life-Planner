@@ -1,0 +1,114 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { blank, type Item, type Details } from '../src/lib/model';
+import { calendarEntries, totals } from '../src/lib/domain';
+import { draft } from '../src/lib/server/validation';
+import {
+  cardExpiry,
+  sampleNumber,
+  signedCents,
+  smoothPath,
+  validNickname,
+  worthPlot,
+  worthSeries
+} from '../src/lib/budget';
+import { sampleBudgetItems } from '../src/lib/budgetPreview';
+
+function entry(date: string | null, details: Details): Item {
+  return {
+    ...blank('budget', date),
+    title: 'Travel',
+    id: crypto.randomUUID(),
+    files: [],
+    created_at: '',
+    updated_at: '',
+    details
+  };
+}
+function valid(date: string | null, details: Details, title = 'Travel') {
+  return draft.safeParse({ ...blank('budget', date), details, title }).success;
+}
+
+test('net worth accepts exact signed cents and rejects malformed or unrelated fields', () => {
+  for (const amount of ['0', '+12.02', '-1000000000.00'])
+    assert.ok(valid('2026-03-01', { budget_type: 'net_worth', amount }));
+  for (const amount of ['', '1e2', '--1', '1.', '-1000000000.01', '-0.123'])
+    assert.ok(!valid('2026-03-01', { budget_type: 'net_worth', amount }));
+  assert.ok(!valid('2026-02-29', { budget_type: 'net_worth', amount: '1' }));
+  assert.ok(!valid('2026-03-01', { budget_type: 'net_worth', amount: '1', direction: 'income' }));
+  assert.equal(signedCents('-12.02'), -1202);
+  assert.equal(signedCents('+12.02'), 1202);
+});
+test('starting balance precedes same-day transactions, unrelated entries stay excluded', () => {
+  const baseline = entry('2026-01-15', { budget_type: 'net_worth', amount: '-50.25' });
+  const tx = (date: string, direction: 'income' | 'expense', amount: string) =>
+    entry(date, { budget_type: 'transaction', amount, direction, category: 'other' });
+  const items = [
+    tx('2026-01-14', 'income', '999'),
+    tx('2026-02-01', 'income', '5'),
+    tx('2026-01-15', 'income', '100'),
+    tx('2026-02-01', 'expense', '20.50'),
+    tx('2026-03-01', 'income', '200'),
+    entry(null, { budget_type: 'card', debt: '30' }),
+    baseline
+  ];
+  const points = worthSeries(items, baseline, '2026-01-01', '2026-02-28');
+  assert.deepEqual(points, [
+    { date: '2026-01-15', value: -5025 },
+    { date: '2026-01-15', value: 4975 },
+    { date: '2026-02-01', value: 3425 },
+    { date: '2026-02-28', value: 3425 }
+  ]);
+  assert.deepEqual(worthSeries(items, baseline, '2026-02-01', '2026-02-28'), [
+    { date: '2026-02-01', value: 4975 },
+    ...points.slice(2)
+  ]);
+  assert.deepEqual(worthSeries(items, baseline, '2025-12-01', '2025-12-31'), []);
+  const plot = worthPlot(points)!;
+  assert.equal(plot.latest.y, 130);
+  assert.equal(plot.ticks[3].value, 3425);
+  assert.ok(plot.points[0].x < plot.points[1].x);
+  assert.deepEqual(
+    worthPlot(points.slice(0, 2))!.points.map((p) => p.x),
+    [480, 520]
+  );
+  assert.ok(plot.points.every((p) => Number.isFinite(p.y) && p.y >= 10 && p.y <= 250));
+  assert.equal(
+    smoothPath([
+      { x: 0, y: 0 },
+      { x: 10, y: 10 },
+      { x: 20, y: 0 }
+    ]),
+    'M 0 0 C 5 0 5 10 10 10 C 15 10 15 0 20 0'
+  );
+});
+test('validate card metadata, disallow real card numbers and project leap-month reminders', () => {
+  const legacy: Details = { budget_type: 'card', debt: '0', limit: '1000' };
+  assert.ok(valid(null, legacy));
+  const details: Details = { ...legacy, brand: 'revolut', expiry_month: '2028-02' };
+  assert.ok(valid(null, details));
+  for (const name of ['123', '1234 5678 9012 3456', 'Travel 1-2-3', '42']) {
+    assert.equal(validNickname(name), false);
+    assert.equal(valid(null, details, name), false);
+  }
+  assert.match(sampleNumber('Travel'), /^0000 (?:\d{4} ){2}\d{4}$/);
+  assert.equal(valid(null, { ...details, brand: 'unknown' as Details['brand'] }), false);
+  for (const expiry_month of ['1999-02', '2101-02', '2028-13', '2028-1'])
+    assert.equal(valid(null, { ...details, expiry_month }), false);
+  const card = entry(null, details);
+  assert.equal(cardExpiry(card), '2028-02-29');
+  assert.equal(cardExpiry(entry(null, { ...details, expiry_month: '2100-02' })), '2100-02-28');
+  const [reminder] = calendarEntries([card], '2028-02-29');
+  assert.equal(reminder.title, 'Travel expires');
+  assert.equal(reminder.derived, true);
+  assert.deepEqual(calendarEntries([entry(null, legacy)], '2028-02-29'), []);
+});
+test('2026 preview has 108 valid transactions and expected monthly net values', () => {
+  const items = sampleBudgetItems();
+  assert.equal(items.length, 108);
+  for (const i of items) assert.ok(valid(i.date, i.details, i.title));
+  assert.deepEqual(
+    Array.from({ length: 12 }, (_, i) => totals(items, '2026-' + String(i + 1).padStart(2, '0')).net),
+    [200000, 50000, 250000, 100000, 300000, 75000, 220000, 120000, 270000, 90000, 180000, 150000]
+  );
+});

@@ -9,11 +9,9 @@ function renderAnniversaries(items) {
   container.replaceChildren();
   if (!items.length) {
     container.append(el("p", "empty", "Add someone to remember their birthday."));
-    if (typeof animateFeedRows === "function") animateFeedRows("list:anniversary", []);
     return;
   }
   const grid = el("div", "birthday-grid");
-  const motionRows = [];
   items.forEach((item) => {
     const name = anniversaryName(item);
     const button = el("button", "birthday-person");
@@ -32,10 +30,8 @@ function renderAnniversaries(items) {
     button.setAttribute("aria-label", `${name}, ${date}. View birthday details`);
     button.addEventListener("click", () => openAnniversary(item));
     grid.append(button);
-    motionRows.push([button, item.id]);
   });
   container.append(grid);
-  if (typeof animateFeedRows === "function") animateFeedRows("list:anniversary", motionRows);
 }
 
 function openAnniversary(item = null) {
@@ -71,15 +67,13 @@ function openAnniversary(item = null) {
   const submit = el("button", "primary", "Save birthday");
   submit.type = "submit";
   if (item) {
-    const removeButton = holdButton("delete birthday", async () => {
-      if (busy) return;
+    const removeButton = recordButton("Delete birthday", async () => {
+      if (busy || !window.confirm(`Delete ${anniversaryName(item)}'s birthday? This cannot be undone.`)) return;
       busy = true;
       removeButton.disabled = true;
-      cancel.disabled = submit.disabled = true;
       try { await remove(item); dialog.close(); }
-      catch (err) { error.textContent = err.message; }
-      finally { busy = false; removeButton.disabled = cancel.disabled = submit.disabled = false; }
-    }, `Delete ${anniversaryName(item)}'s birthday? This cannot be undone.`, "records-delete");
+      catch (err) { error.textContent = err.message; busy = false; removeButton.disabled = false; }
+    }, "secondary records-delete");
     actions.append(removeButton);
   }
   actions.append(cancel, submit);
@@ -136,6 +130,5 @@ function openAnniversary(item = null) {
     catch (err) { error.textContent = err.message; }
     finally { busy = false; submit.disabled = false; cancel.disabled = false; }
   });
-  if (item) mountItemShowcase(dialog, editor, item, { isEditorBusy: () => busy });
-  showAppDialog(dialog);
+  dialog.showModal();
 }

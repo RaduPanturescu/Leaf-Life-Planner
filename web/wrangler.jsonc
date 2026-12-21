@@ -1,0 +1,13 @@
+{
+ "$schema":"./node_modules/wrangler/config-schema.json",
+ "name":"leaf",
+ "main":".svelte-kit/cloudflare/_worker.js",
+ "compatibility_date":"2026-06-01",
+ "compatibility_flags":["nodejs_compat"],
+ "workers_dev":true,
+ "preview_urls":false,
+ "assets":{"binding":"ASSETS","directory":".svelte-kit/cloudflare"},
+ "d1_databases":[{"binding":"DB","database_name":"leaf-db","database_id":"00000000-0000-0000-0000-000000000000"}],
+ "r2_buckets":[{"binding":"FILES","bucket_name":"leaf-private"}],
+ "vars":{"ACCESS_TEAM":"","ACCESS_AUD":"","R2_SUBSCRIBED_BEFORE_2027":"false"}
+}

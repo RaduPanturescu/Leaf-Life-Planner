@@ -57,16 +57,15 @@ function todoRow(item, list = false) {
   const check = el("button", `todo-check${item.completed ? " checked" : ""}`, item.completed ? "✓" : "");
   check.type = "button";
   check.setAttribute("aria-label", `${item.completed ? "Mark incomplete" : "Mark complete"} ${item.title}`);
-  check.setAttribute("aria-pressed", String(item.completed));
   const content = el("button", "item-content todo-content");
   content.type = "button";
   content.append(el("strong", "", item.title));
   const description = [];
   if (item.date && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && dateKey(parseDate(item.date)) === item.date) description.push(todoDateLabel(item.date));
-  if (list && item.details?.list) description.push(item.details.list);
-  if (list && item.completed) description.push("Completed");
+  if (item.details?.list) description.push(item.details.list);
+  if (item.completed) description.push("Completed");
   if (description.length) content.append(el("small", "", description.join(" · ")));
-  content.setAttribute("aria-label", `View ${item.title}`);
+  content.setAttribute("aria-label", `Edit ${item.title}`);
   content.addEventListener("click", () => editItem(item));
   row.append(check, content);
 
@@ -97,16 +96,10 @@ function renderTodos(items) {
   const container = document.querySelector("#list-items");
   container.replaceChildren();
   const groups = todoGroups(items);
-  const motionRows = [];
-  const appendRow = (group, item) => {
-    const row = todoRow(item, true);
-    group.append(row);
-    motionRows.push([row, item.id]);
-  };
   const section = (title, entries, empty) => {
     const group = el("section", "todo-group");
     group.append(el("h3", "todo-group-title", title));
-    if (entries.length) entries.forEach((item) => appendRow(group, item));
+    if (entries.length) entries.forEach((item) => group.append(todoRow(item, true)));
     else if (empty) group.append(el("p", "todo-empty", empty));
     container.append(group);
   };
@@ -122,14 +115,10 @@ function renderTodos(items) {
     const completed = el("details", "todo-group todo-completed");
     completed.open = todoCompletedExpanded;
     completed.append(el("summary", "todo-group-title", `Completed (${groups.completed.length})`));
-    groups.completed.forEach((item) => appendRow(completed, item));
-    completed.addEventListener("toggle", () => {
-      todoCompletedExpanded = completed.open;
-      if (completed.open && typeof animateFeedRows === "function") animateFeedRows("list:todo", motionRows);
-    });
+    groups.completed.forEach((item) => completed.append(todoRow(item, true)));
+    completed.addEventListener("toggle", () => { todoCompletedExpanded = completed.open; });
     container.append(completed);
   }
-  if (typeof animateFeedRows === "function") animateFeedRows("list:todo", motionRows);
 }
 
 if (typeof module !== "undefined" && module.exports) module.exports = { todoGroups };

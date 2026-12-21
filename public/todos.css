@@ -14,7 +14,7 @@
 .todo-check.checked { color: #fff; }
 .todo-check.checked::before { border-color: #3263d6; background: #3263d6; }
 .todo-check.checked { font-size: 0; }
-.todo-check.checked::after { grid-area: 1 / 1; content: "\2713"; font-size: 12px; z-index: 1; }
+.todo-check.checked::after { grid-area: 1 / 1; content: "✓"; font-size: 12px; z-index: 1; }
 .todo-content { flex: 1; }
 .todo-done .todo-content strong { text-decoration: line-through; }
 .todo-check:focus-visible, .todo-content:focus-visible { outline: 2px solid #3263d6; outline-offset: 2px; }

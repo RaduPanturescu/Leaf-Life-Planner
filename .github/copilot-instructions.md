@@ -1,0 +1,1 @@
+Leaf lives in `web/`. For a small context window, use the leaf-navigation skill and `npm --prefix web run --silent context -- <symbol>`. Start from the matching TypeScript declaration and its references. Skip generated files, dependency trees, private exports and the legacy Rust app unless explicitly relevant. Run checks in web. Keep secrets and Cloudflare bindings server-side.

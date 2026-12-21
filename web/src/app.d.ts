@@ -1,0 +1,20 @@
+import type { Member } from './lib/model';
+declare global {
+  namespace App {
+    /** Runtime bindings, available only to server handlers. */
+    interface Platform {
+      env: {
+        DB: D1Database;
+        FILES: R2Bucket;
+        ACCESS_TEAM: string;
+        ACCESS_AUD: string;
+        R2_SUBSCRIBED_BEFORE_2027?: string;
+      };
+    }
+    interface Locals {
+      user: Member;
+      demo: boolean;
+    }
+  }
+}
+export {};

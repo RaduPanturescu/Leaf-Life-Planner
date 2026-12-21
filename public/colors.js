@@ -1,6 +1,6 @@
 "use strict";
 
-const defaultColors = { event: "#5281dd", todo: "#ca9453", admin: "#628e86", anniversary: "#b77ab7" };
+const defaultColors = { event: "#5281dd", todo: "#ca9453", admin: "#628e86" };
 let savedColors = { ...defaultColors };
 
 function applyColors(colors) {
@@ -30,7 +30,7 @@ function setupColors() {
       : "Colours are saved to your account.";
     for (const key of Object.keys(defaultColors)) form.elements[key].value = savedColors[key];
     $("#colors-error").textContent = "";
-    showAppDialog(dialog);
+    dialog.showModal();
   });
   $("#colors-cancel").addEventListener("click", () => dialog.close());
   form.addEventListener("submit", async (event) => {

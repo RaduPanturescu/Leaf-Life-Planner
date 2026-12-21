@@ -18,6 +18,7 @@
       button.setAttribute("aria-pressed", String(theme === "dark"));
       const label = theme === "dark" ? "Light mode" : "Dark mode";
       button.setAttribute("aria-label", label);
+      button.querySelector("span").textContent = label;
     });
   }
 

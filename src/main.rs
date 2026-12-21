@@ -753,87 +753,6 @@ fn preserves_children(current_kind: &str, input: &ItemInput) -> bool {
         && input.details.get("entity_type").and_then(Value::as_str) == Some("record")
 }
 
-fn check_item_version(
-    headers: &HeaderMap,
-    updated_at: chrono::DateTime<chrono::Utc>,
-    required: bool,
-) -> Result<()> {
-    if required && !headers.contains_key("x-item-version") {
-        return Err(AppError(StatusCode::PRECONDITION_REQUIRED, "Reload this loan before changing or deleting it."));
-    }
-    if let Some(version) = headers.get("x-item-version") {
-        let expected = version
-            .to_str()
-            .ok()
-            .and_then(|text| chrono::DateTime::parse_from_rfc3339(text).ok())
-            .ok_or(AppError(StatusCode::BAD_REQUEST, "Invalid item version."))?;
-        if expected != updated_at {
-            return Err(AppError(
-                StatusCode::CONFLICT,
-                "This loan changed elsewhere. Reload and try again.",
-            ));
-        }
-    }
-    Ok(())
-}
-
-fn loan_history_locked(details: &Value) -> bool {
-    details.get("history_locked").and_then(Value::as_str) == Some("1")
-        || details.get("payments_made").and_then(Value::as_str)
-            .and_then(|value| value.parse::<f64>().ok()).unwrap_or(0.0) > 0.0
-}
-
-fn loan_terms_changed(current: &Value, current_date: Option<chrono::NaiveDate>, input: &ItemInput) -> bool {
-    if input.kind != "loan" { return true; }
-    let number = |details: &Value, key: &str, fallback: f64| {
-        details.get(key).and_then(Value::as_str).filter(|s| !s.is_empty())
-            .and_then(|s| s.parse::<f64>().ok()).unwrap_or(fallback)
-    };
-    let normalized = |details: &Value| {
-        let principal = number(details, "principal", 0.0);
-        let price = number(details, "property_price", principal);
-        let years = number(details, "years", 0.0);
-        let months = match details.get("term_months").and_then(Value::as_str).filter(|s| !s.is_empty()) {
-            Some(_) => years.round() * 12.0 + number(details, "term_months", 0.0),
-            None => (years * 12.0).round(),
-        };
-        [
-            price, number(details, "down_payment", 0.0), number(details, "interest", 0.0),
-            months, number(details, "payment_day", 1.0), number(details, "extra_payment", 0.0),
-            number(details, "property_tax_annual", 0.0), number(details, "home_insurance_annual", 0.0),
-            number(details, "pmi_monthly", 0.0), number(details, "hoa_monthly", 0.0),
-            number(details, "maintenance_monthly", 0.0),
-        ]
-    };
-    let old_date = current.get("first_payment_date").and_then(Value::as_str)
-        .filter(|value| !value.is_empty()).map(str::to_owned)
-        .or_else(|| current_date.map(|date| date.to_string()));
-    let new_date = input.details.get("first_payment_date").and_then(Value::as_str)
-        .filter(|value| !value.is_empty()).map(str::to_owned)
-        .or_else(|| input.date.clone().filter(|value| !value.is_empty()));
-    normalized(current) != normalized(&input.details) || old_date.is_some_and(|date| Some(date) != new_date)
-}
-
-fn protect_loan_history(current: &Value, current_date: Option<chrono::NaiveDate>, input: &mut ItemInput) -> Result<()> {
-    let locked = loan_history_locked(current);
-    let unknown = current.get("payments_made").and_then(Value::as_str).map_or(true, str::is_empty);
-    if !unknown && input.details.get("payments_made").and_then(Value::as_str).map_or(true, str::is_empty) {
-        return Err(AppError(StatusCode::CONFLICT, "The recorded paid count cannot be removed. Enter a count to correct it."));
-    }
-    if input.kind != "loan" {
-        return Err(AppError(StatusCode::CONFLICT, "A loan cannot be changed to another category."));
-    }
-    if (locked || unknown) && loan_terms_changed(current, current_date, input) {
-        return Err(AppError(StatusCode::CONFLICT, "Loan terms cannot be changed after payments are recorded or before starting progress is saved. Create a new loan instead."));
-    }
-    if locked || loan_history_locked(&input.details) {
-        input.details["history_locked"] = json!("1");
-    } else {
-        input.details.as_object_mut().unwrap().remove("history_locked");
-    }
-    Ok(())
-}
-
 async fn create_item(
     State(state): State<App>,
     headers: HeaderMap,
@@ -841,9 +760,6 @@ async fn create_item(
 ) -> Result<(StatusCode, Json<Item>)> {
     let user = authenticated_user(&state, &headers).await?;
     let date = model::validate_item(&input).map_err(|e| AppError(StatusCode::BAD_REQUEST, e))?;
-    if input.kind == "loan" && loan_history_locked(&input.details) {
-        input.details["history_locked"] = json!("1");
-    }
     let id = Uuid::new_v4();
     let mut tx = state.db.begin().await?;
     lock_item_owner(&mut tx, user.id).await?;
@@ -869,19 +785,13 @@ async fn update_item(
     let date = model::validate_item(&input).map_err(|e| AppError(StatusCode::BAD_REQUEST, e))?;
     let mut tx = state.db.begin().await?;
     lock_item_owner(&mut tx, user.id).await?;
-    let (current_kind, updated_at, current_details, current_date): (String, chrono::DateTime<chrono::Utc>, Value, Option<chrono::NaiveDate>) =
-        sqlx::query_as("SELECT kind, updated_at, details, date FROM items WHERE id = $1 AND user_id = $2")
+    let current_kind: String =
+        sqlx::query_scalar("SELECT kind FROM items WHERE id = $1 AND user_id = $2")
             .bind(id)
             .bind(user.id)
             .fetch_optional(&mut *tx)
             .await?
             .ok_or(AppError(StatusCode::NOT_FOUND, "Item not found."))?;
-    check_item_version(&headers, updated_at, current_kind == "loan" || input.kind == "loan")?;
-    if current_kind == "loan" {
-        protect_loan_history(&current_details, current_date, &mut input)?;
-    } else if input.kind == "loan" && loan_history_locked(&input.details) {
-        input.details["history_locked"] = json!("1");
-    }
     if !preserves_children(&current_kind, &input) && has_children(&mut tx, user.id, id).await? {
         return Err(AppError(
             StatusCode::CONFLICT,
@@ -909,14 +819,15 @@ async fn delete_item(
     let user = authenticated_user(&state, &headers).await?;
     let mut tx = state.db.begin().await?;
     lock_item_owner(&mut tx, user.id).await?;
-    let current: Option<(String, chrono::DateTime<chrono::Utc>)> =
-        sqlx::query_as("SELECT kind, updated_at FROM items WHERE id = $1 AND user_id = $2")
+    let exists: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM items WHERE id = $1 AND user_id = $2)")
             .bind(id)
             .bind(user.id)
-            .fetch_optional(&mut *tx)
+            .fetch_one(&mut *tx)
             .await?;
-    let (kind, updated_at) = current.ok_or(AppError(StatusCode::NOT_FOUND, "Item not found."))?;
-    check_item_version(&headers, updated_at, kind == "loan")?;
+    if !exists {
+        return Err(AppError(StatusCode::NOT_FOUND, "Item not found."));
+    }
     if has_children(&mut tx, user.id, id).await? {
         return Err(AppError(
             StatusCode::CONFLICT,
@@ -987,70 +898,6 @@ async fn delete_owned_shopping(
 #[cfg(test)]
 mod grouped_tests {
     use super::*;
-
-    #[test]
-    fn item_version_detects_stale_and_invalid_updates() {
-        let timestamp = chrono::DateTime::parse_from_rfc3339("2026-12-21T20:00:00.123456Z")
-            .unwrap()
-            .with_timezone(&chrono::Utc);
-        let mut headers = HeaderMap::new();
-        assert!(check_item_version(&headers, timestamp, false).is_ok());
-        assert_eq!(check_item_version(&headers, timestamp, true).unwrap_err().0, StatusCode::PRECONDITION_REQUIRED);
-        headers.insert(
-            "x-item-version",
-            HeaderValue::from_static("2026-12-21T20:00:00.123456Z"),
-        );
-        assert!(check_item_version(&headers, timestamp, true).is_ok());
-        headers.insert(
-            "x-item-version",
-            HeaderValue::from_static("2026-12-21T20:00:00Z"),
-        );
-        assert_eq!(
-            check_item_version(&headers, timestamp, true).unwrap_err().0,
-            StatusCode::CONFLICT
-        );
-        headers.insert("x-item-version", HeaderValue::from_static("invalid"));
-        assert_eq!(
-            check_item_version(&headers, timestamp, true).unwrap_err().0,
-            StatusCode::BAD_REQUEST
-        );
-    }
-
-    #[test]
-    fn paid_loan_history_cannot_be_rewritten_or_unlocked() {
-        let current = json!({"principal":"10000","interest":"4","years":"10",
-            "first_payment_date":"2026-01-15","payment_day":"31","payments_made":"2"});
-        let mut input = activity(Uuid::new_v4(), "loan");
-        input.details = current.clone();
-        input.details["interest"] = json!("5");
-        assert_eq!(protect_loan_history(&current, None, &mut input).unwrap_err().0, StatusCode::CONFLICT);
-        input.details = current.clone();
-        input.details["first_payment_date"] = json!("2026-01-31");
-        assert!(protect_loan_history(&current, None, &mut input).is_err());
-        input.details = current.clone();
-        input.details["payments_made"] = json!("0");
-        protect_loan_history(&current, None, &mut input).unwrap();
-        assert_eq!(input.details["history_locked"], "1");
-        let corrected = input.details.clone();
-        input.details["history_locked"] = json!("");
-        input.details["interest"] = json!("5");
-        assert!(protect_loan_history(&corrected, None, &mut input).is_err());
-        input.details = corrected.clone();
-        input.details["payments_made"] = json!("");
-        assert!(protect_loan_history(&corrected, None, &mut input).is_err());
-        input.details = corrected.clone();
-        input.details["property_price"] = json!("10000.00");
-        input.details["term_months"] = json!("0");
-        assert!(protect_loan_history(&corrected, None, &mut input).is_ok());
-        let mut legacy = current.clone();
-        legacy.as_object_mut().unwrap().remove("payments_made");
-        input.details = legacy.clone();
-        input.details["interest"] = json!("5");
-        assert!(protect_loan_history(&legacy, None, &mut input).is_err());
-        input.details = legacy.clone();
-        input.details["payments_made"] = json!("2");
-        assert!(protect_loan_history(&legacy, None, &mut input).is_ok());
-    }
 
     fn activity(parent: Uuid, kind: &str) -> ItemInput {
         ItemInput {

@@ -1,0 +1,53 @@
+.theme-icon { position: relative; display: block; width: 21px; height: 21px; }
+.theme-icon svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; transition: transform .3s ease, opacity .25s ease; }
+.theme-moon { opacity: 1; transform: rotate(0) scale(1); }
+.theme-sun { opacity: 0; transform: rotate(-90deg) scale(.5); }
+[aria-pressed="true"] .theme-moon { opacity: 0; transform: rotate(90deg) scale(.5); }
+[aria-pressed="true"] .theme-sun { opacity: 1; transform: rotate(0) scale(1); }
+.magnetic, .magnetic-label { transition: transform .22s ease-out; }
+.magnetic-label { display: inline-block; }
+#nav { position: relative; }
+.nav-glide { position: absolute; width: 2px; background: #3263d6; pointer-events: none; }
+.hold-button.hold-button {
+  position: relative;
+  overflow: hidden;
+  min-height: 41px;
+  padding: 0 11px;
+  border: 1px solid #b47570;
+  border-radius: 5px;
+  background: #ad706a;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 650;
+  touch-action: none;
+  user-select: none;
+}
+.hold-button.hold-button:hover { border-color: #9c625d; background: #9c625d; color: #fff; }
+.hold-fill {
+  position: absolute;
+  inset: 0;
+  background: #864e4a;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform .35s ease-out;
+}
+.hold-button.holding .hold-fill { transform: scaleX(1); transition: transform var(--hold-duration, 1200ms) linear; }
+.hold-label { position: relative; }
+.loading-placeholder {
+  height: 14px;
+  margin: 18px 0;
+  background: linear-gradient(90deg, #f1f3f4 25%, #e3e8ec 50%, #f1f3f4 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.2s linear infinite;
+}
+.loading-placeholder:nth-child(2) { width: 65%; }
+.loading-placeholder:nth-child(3) { width: 85%; }
+[data-theme="dark"] .hold-button.hold-button { border-color: #b57a74; background: #925c57; color: #fff; }
+[data-theme="dark"] .hold-fill { background: #754743; }
+[data-theme="dark"] .loading-placeholder { background-image: linear-gradient(90deg, #252b2d 25%, #343d40 50%, #252b2d 75%); }
+@keyframes shimmer { to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .theme-icon svg, .magnetic, .magnetic-label, .hold-fill { transition: none; }
+  .hold-button.holding .hold-fill { transform: scaleX(.5); }
+  .loading-placeholder { animation: none; }
+}

@@ -1,0 +1,1 @@
+{"typescript.tsdk":"web/node_modules/typescript/lib","typescript.enablePromptUseWorkspaceTsdk":true,"search.exclude":{"web/.svelte-kit":true,"web/.wrangler":true,"web/private":true,"web/test-results":true,"web/playwright-report":true}}
