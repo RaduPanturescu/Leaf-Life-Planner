@@ -4,6 +4,7 @@ import {
   dayKey,
   day,
   calendarEntries,
+  completable,
   shift,
   todoGroups,
   cents,
@@ -36,6 +37,40 @@ test('local dates, leap birthdays and expiry reminders', () => {
   assert.equal(calendarEntries([d], '2026-01-01').length, 1);
   d.details.reminder_days = '0';
   assert.equal(calendarEntries([d], '2025-12-02').length, 0);
+});
+test('daily medication and card reminders stay outside bulk completion', () => {
+  const med = item('medication', '2024-02-28');
+  med.details = { recurrence: 'daily', end_date: '2024-03-01' };
+  const card = item('budget', null);
+  card.details = { budget_type: 'card', expiry_month: '2024-02' };
+  const budget = item('budget', '2024-02-29');
+  const rows = [med, card, budget];
+  assert.equal(calendarEntries(rows, '2024-02-27').length, 0);
+  assert.equal(calendarEntries(rows, '2024-02-28').length, 1);
+  assert.deepEqual(
+    calendarEntries(rows, '2024-02-29').map((r) => r.item.id),
+    [med.id, card.id]
+  );
+  assert.equal(calendarEntries(rows, '2024-03-01').length, 1);
+  assert.equal(calendarEntries(rows, '2024-03-02').length, 0);
+  const todo = item('todo', '2024-02-29');
+  assert.deepEqual(
+    completable([...rows, todo, item('anniversary', med.date)], med.date!, '2024-03-01'),
+    [todo]
+  );
+  assert.equal(
+    draft.safeParse({ ...blank('medication', med.date), title: 'Vitamin', details: med.details })
+      .success,
+    true
+  );
+  assert.equal(
+    draft.safeParse({
+      ...blank('medication', med.date),
+      title: 'Vitamin',
+      details: { ...med.details, end_date: '2024-02-01' }
+    }).success,
+    false
+  );
 });
 test('empty tomorrow, overdue, completed and undated tasks', () => {
   const rows = ['2026-03-01', '2026-03-03', '2026-02-01', null].map((d) => item('todo', d));

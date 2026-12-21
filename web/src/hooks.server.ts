@@ -12,9 +12,9 @@ export const handle: Handle = async ({ event, resolve }) => {
   if (locals.demo)
     locals.user = {
       id: 'demo',
-      email: 'demo@example.com',
+      email: 'hello@leaf.app',
       admin: true,
-      name: 'Demo',
+      name: '',
       colors: defaultColors
     };
   else {

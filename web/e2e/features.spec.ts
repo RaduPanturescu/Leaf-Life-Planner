@@ -12,39 +12,42 @@ test('saved finances, birthday image and linked profile activities', async ({ pa
   await page.goto('/');
   await page.waitForLoadState('networkidle');
   await btn('Budget').click();
-  await btn('Transaction').click();
-  await editor.getByLabel('Description').fill('Food ' + id);
+  await page.getByRole('button', { name: /transaction$/i }).click();
+  await editor.getByLabel('Transaction name').fill('Food ' + id);
   await editor.getByLabel('Amount').fill('13.59');
   await save();
   await expect(page.getByText('Food ' + id)).toBeVisible();
   await page.screenshot({ path: '.wrangler/budget.png' });
-  await btn('Add card').click();
-  await editor.getByLabel('Card nickname').fill('Travel ' + id);
+  await page.getByRole('button', { name: /add card$/i }).click();
+  const nickname = 'Travel ' + id.replace(/\d/g, (digit) => 'abcdefghij'[Number(digit)]);
+  await editor.getByLabel('Card nickname').fill(nickname);
+  await editor.getByLabel('Expiry month (MM)').fill('02');
+  await editor.getByLabel('Expiry year (YYYY)').fill('2030');
   await editor.getByLabel('Credit limit').fill('1000');
   await save();
-  await expect(page.getByText('Travel ' + id)).toBeVisible();
+  await expect(page.locator('.budget-cards-slide.is-active')).toContainText(nickname);
   await btn('Anniversaries').click();
-  await btn('Add new').click();
-  await editor.getByLabel('Person’s name').fill('Friend ' + id);
+  await btn('Add birthday').click();
+  await editor.getByLabel("Person's name").fill('Friend ' + id);
   await editor.getByLabel('Birthday', { exact: true }).fill('2000-02-29');
   const image = await page.screenshot();
   await editor
     .locator('input[type=file]')
     .setInputFiles({ name: 'portrait.png', mimeType: 'image/png', buffer: image });
   await expect(editor.getByAltText('Preview attachment')).toBeVisible();
-  await save();
+  await btn('Save birthday').click();
   await expect(page.getByText('Friend ' + id)).toBeVisible();
   await btn('Vehicles').click();
-  await btn('Add new').click();
-  await editor.getByLabel('Name', { exact: true }).fill('Car ' + id);
+  await btn('Add vehicle').click();
+  await editor.getByLabel('Vehicle name', { exact: true }).fill('Car ' + id);
   await editor.getByLabel('Mileage').fill('2400');
   await save();
   await page
-    .locator('details.panel')
+    .locator('details.records-card')
     .filter({ hasText: 'Car ' + id })
-    .getByRole('button', { name: 'Add activity' })
+    .getByRole('button', { name: 'Add element to car' })
     .click();
-  await editor.getByLabel('Name', { exact: true }).fill('Oil ' + id);
+  await editor.getByLabel('Element name', { exact: true }).fill('Oil ' + id);
   await save();
   await expect(page.getByText('Oil ' + id)).toBeVisible();
   await expect(page.locator('.sync-status')).toHaveCount(0);

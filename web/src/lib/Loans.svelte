@@ -1,171 +1,235 @@
 <script lang="ts">
-  import Odometer from '$lib/Odometer.svelte';
   import { planner } from './planner.svelte';
-  import { loanCalculate, loanDefaults, loanTypes } from './loans';
-  import { day, euro, formatDate } from './domain';
-  import type { Item } from './model';
+  import { loanSummary, loanBaseline } from './loans';
+  import { day, euro } from './domain';
+  import Hold from './Hold.svelte';
+  import Odometer from './Odometer.svelte';
+  import LoanChart from './LoanChart.svelte';
   const p = planner();
   let expanded = $state<Record<string, boolean>>({});
-  const loans = $derived(
-    p.data.items
-      .filter((i) => i.kind === 'loan')
-      .map((item) => {
-        const d = loanDefaults(item, p.today);
-        const c = loanCalculate(d, day(p.today));
-        return { item, d, c, share: c ? (c.principal / c.totalRepaid) * 100 : 0 };
-      })
-  );
-  const money = (euros: number) => euro(Math.round(euros * 100));
-  function remove(item: Item) {
-    if (confirm('Delete the analysis for “' + item.title + '”?')) p.act({ op: 'delete', id: item.id });
-  }
+  const items = $derived(p.data.items.filter((i) => i.kind === 'loan'));
+  const money = (n: number) => euro(n * 100);
+  // Reuse a single formatter across up to 1,211 monthly installments.
+  const scheduleDate = new Intl.DateTimeFormat('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric'
+  });
+  const columns = [
+    '#',
+    'Payment date',
+    'Status',
+    'Total due',
+    'Principal',
+    'Interest',
+    'Balance after payment'
+  ];
+  const costs = [
+    ['Principal & interest', 'monthlyPayment'],
+    ['Property tax', 'propertyTaxMonthly'],
+    ['Home insurance', 'insuranceMonthly'],
+    ['Mortgage insurance (PMI)', 'pmiMonthly'],
+    ['HOA fees', 'hoaMonthly'],
+    ['Maintenance reserve', 'maintenanceMonthly']
+  ] as const;
 </script>
 
-{#snippet metric(label: string, value: string)}
-  <div class="loan-metric"><small>{label}</small><strong><Odometer {value} /></strong></div>
+{#snippet metric(label: string, value: string, explanation: string, detail = '')}
+  <div class="loan-metric">
+    <span>{label}</span><strong><Odometer {value} /></strong>
+    {#if detail}<small>{detail}</small>{/if}
+    <details class="loan-info">
+      <summary aria-label={'About ' + label}>i</summary>
+      <p>{explanation}</p>
+    </details>
+  </div>
 {/snippet}
 <div class="loan-dashboard">
-  {#each loans as { item, d, c, share } (item.id)}
+  {#each items as item (item.id)}
+    {const c = $derived(loanSummary(item))}
+    {const baseline = $derived(loanBaseline(item, p.today))}
     <article class="loan-property" aria-label={item.title}>
-      <header class="loan-property-head">
-        <div>
-          <p class="loan-kicker">{loanTypes[d.loan_type || 'mortgage']}</p>
-          <h3>{item.title}</h3>
-        </div>
-        <div class="loan-property-actions">
-          <button class="loan-button" onclick={() => p.edit(item)}>Edit</button><button
-            disabled={p.busy}
-            class="loan-button loan-delete"
-            onclick={() => remove(item)}
-          >
-            Delete
-          </button>
-        </div>
-      </header>
-      {#if !c}
-        <p class="notice">Incomplete details. Edit this loan to calculate payments.</p>
+      {#if baseline}
+        <h3>{item.title}</h3>
+        <p class="loan-error">
+          Starting progress could not be saved, so installment status is hidden. Retry or reload if this
+          loan changed elsewhere.
+        </p>
+        <button class="loan-button" onclick={() => p.update(item, { details: baseline! })}>
+          Retry saving starting progress
+        </button>
       {:else}
-        <div class="loan-primary-layout">
-          <section class="loan-analysis-panel loan-chart-panel">
-            <h4>Principal vs. interest</h4>
-            <div
-              class="loan-donut"
-              style:background={'conic-gradient(#25866f 0 ' + share + '%, #efad78 ' + share + '% 100%)'}
-              aria-hidden="true"
-            >
-              <div class="loan-donut-center">
-                <strong><Odometer value={share.toFixed(0)} />%</strong><small>principal</small>
-              </div>
-            </div>
-            <div class="loan-analysis-legend">
-              <div class="loan-legend-row">
-                <span>Principal</span><strong><Odometer value={money(c.principal)} /></strong><small>
-                  {share.toFixed(1)}%
-                </small>
-              </div>
-              <div class="loan-legend-row">
-                <span class="loan-legend-interest">Interest</span><strong>
-                  <Odometer value={money(c.totalInterest)} />
-                </strong><small>
-                  {(100 - share).toFixed(1)}%
-                </small>
-              </div>
-            </div>
-          </section>
-          <div class="loan-summary">
-            {@render metric('Monthly payment', money(c.monthlyPayment))}
-            {@render metric('Monthly total', money(c.monthlyAllIn))}
-            {@render metric('Cash to close', money(c.cashToClose))}
-            {@render metric('Loan-to-value', ((100 * c.principal) / c.propertyPrice).toFixed(1) + '%')}
+        <header class="loan-property-head">
+          <div>
+            <p class="loan-kicker">
+              {(item.details.loan_type || 'mortgage').replace(/^./, (c) => c.toUpperCase())}
+            </p>
+            <h3>{item.title}</h3>
           </div>
-        </div>
-        <details class="loan-collapsible">
-          <summary>Monthly cost breakdown</summary>
-          {#each Object.entries( { 'Principal & interest': c.basePayment, 'Extra principal': c.monthlyPayment - c.basePayment, 'Property tax': c.propertyTaxMonthly, 'Home insurance': c.insuranceMonthly, 'Mortgage insurance (PMI)': c.pmiMonthly, 'HOA fees': c.hoaMonthly, 'Maintenance reserve': c.maintenanceMonthly } ) as [label, value]}
-            <div class="loan-cost-row">
-              {label}<strong class="push"><Odometer value={money(value)} /></strong>
-            </div>
-          {/each}
-          {#if c.monthlyRent > 0}<div class="loan-cost-row">
-              Estimated rent minus monthly costs<strong class="push">
-                <Odometer value={money(c.monthlyCashFlow)} />
-              </strong>
-            </div>{/if}
-        </details>
-        <section class="loan-progress-panel">
-          <h4>Repayment progress</h4>
-          <p class="loan-muted">
-            <Odometer value={c.paymentsMade} /> of {c.schedule.length}
-            {c.explicitPayments ? 'entered' : 'due'}
-          </p>
-          <progress max={100} value={c.progressPercent} aria-label="Principal repaid"></progress>
-          <div class="loan-progress-metrics">
-            {@render metric(
-              'Principal paid · ' + c.progressPercent.toFixed(1) + '%',
-              money(c.principalPaid)
-            )}
-            {@render metric('Balance', money(c.currentBalance))}
+          <div class="loan-property-actions">
+            <button class="loan-button" onclick={() => p.edit(item)}>Edit</button>
+            <Hold
+              label="delete"
+              class="loan-delete"
+              confirmation={'Delete the analysis for "' + item.title + '"? This cannot be undone.'}
+              disabled={p.busy}
+              action={() => p.act({ op: 'delete', id: item.id, version: item.updated_at })}
+            />
           </div>
-          {#if !c.explicitPayments}<small>
-              Assumes all due payments were made. Edit to set actual payments.
-            </small>{/if}
-        </section>
-        <details class="loan-collapsible">
-          <summary>Interest details</summary>
-          <div class="loan-progress-metrics">
-            {@render metric('Interest paid', money(c.interestPaid))}
-            {@render metric('Total interest', money(c.totalInterest))}
-            {@render metric('Remaining interest', money(c.totalInterest - c.interestPaid))}
-          </div>
-        </details>
-        {#if c.monthlyRent > 0}
-          <details class="loan-collapsible">
-            <summary>Rental analysis</summary>
-            <div class="loan-progress-metrics">
-              {@render metric('Gross yield', c.grossYield.toFixed(2) + '%')}
-              {@render metric('Operating yield', c.capRate.toFixed(2) + '%')}
-              {@render metric('Annual cash flow', money(c.annualCashFlow))}
+        </header>
+        {#if !c}
+          <p class="loan-error">Incomplete details. Edit to fix.</p>
+        {:else}
+          <div class="loan-primary-layout">
+            <LoanChart id={item.id} analysis={c} />
+            <div class="loan-summary">
               {@render metric(
-                'Cash-on-cash',
-                c.cashOnCash === null ? '—' : c.cashOnCash.toFixed(2) + '%'
+                'Monthly payment',
+                money(c.monthlyPayment),
+                'The amount you pay toward the loan and its interest each month, including any extra payment.'
+              )}
+              {@render metric(
+                'Monthly total',
+                money(c.monthlyAllIn),
+                'Your loan payment plus the monthly property costs you entered.'
+              )}
+              {@render metric(
+                'Cash to close',
+                money(c.cashToClose),
+                'The money you need upfront includes your down payment and closing costs.'
+              )}
+              {@render metric(
+                'Loan-to-value',
+                ((100 * c.principal) / c.propertyPrice).toFixed(1) + '%',
+                'How much of the purchase price you borrow. For example, 80% means borrowing 80 out of every 100 euros.'
               )}
             </div>
+          </div>
+          <section class="loan-progress-panel">
+            <h4>Repayment progress</h4>
+            <p class="loan-muted"><Odometer value={c.paymentsMade} /> of {c.schedule.length} paid</p>
+            <progress
+              max={100}
+              value={c.progressPercent}
+              aria-label={c.progressPercent.toFixed(1) + ' percent of principal repaid'}
+            ></progress>
+            <div class="loan-progress-metrics">
+              {@render metric(
+                'Principal paid',
+                money(c.principalPaid),
+                'The part of the original amount you have paid back. Interest is not included.',
+                c.progressPercent.toFixed(1) + '%'
+              )}
+              {@render metric(
+                'Balance',
+                money(c.currentBalance),
+                'The amount of the original loan you still need to pay back, not including future interest.'
+              )}
+            </div>
+            <details class="loan-collapsible loan-interest-details">
+              <summary>Interest details</summary>
+              <div class="loan-progress-metrics">
+                {@render metric(
+                  'Interest paid',
+                  money(c.interestPaid),
+                  'The cost of borrowing that has been paid so far.'
+                )}
+                {@render metric(
+                  'Total interest',
+                  money(c.totalInterest),
+                  'The estimated cost of borrowing over the whole loan, based on the payment schedule.'
+                )}
+                {@render metric(
+                  'Remaining interest',
+                  money(Math.max(0, c.totalInterest - c.interestPaid)),
+                  'The estimated borrowing cost still to be paid if the schedule stays the same.'
+                )}
+              </div>
+            </details>
+            <p class="loan-muted">
+              Complete installments in calendar order, or edit the paid count to correct progress.
+            </p>
+          </section>
+          <details class="loan-collapsible loan-cost-details">
+            <summary>Monthly cost breakdown</summary>
+            <section class="loan-costs">
+              {#each costs as [label, key]}
+                <div class="loan-cost-row">
+                  <span>{label}</span><strong><Odometer value={money(c[key])} /></strong>
+                </div>
+              {/each}
+              {#if c.monthlyRent > 0}
+                <div class="loan-rent-result">
+                  <span>Estimated rent minus monthly costs</span><strong>
+                    <Odometer value={money(c.monthlyCashFlow)} />
+                  </strong>
+                </div>
+              {/if}
+            </section>
+          </details>
+          {#if c.monthlyRent > 0}
+            <details class="loan-collapsible">
+              <summary>Rental analysis</summary>
+              <section class="loan-investment">
+                <div class="loan-investment-metrics">
+                  {@render metric(
+                    'Gross yield',
+                    c.grossYield.toFixed(2) + '%',
+                    "A year's rent compared with the purchase price, before costs."
+                  )}
+                  {@render metric(
+                    'Operating yield',
+                    c.capRate.toFixed(2) + '%',
+                    "A year's rent after property costs, compared with the purchase price. Loan payments are not included."
+                  )}
+                  {@render metric(
+                    'Annual cash flow',
+                    money(c.annualCashFlow),
+                    "A year's rent minus the loan payments and property costs you entered."
+                  )}
+                  {@render metric(
+                    'Cash-on-cash',
+                    c.cashOnCash.toFixed(2) + '%',
+                    'Annual cash flow compared with the upfront money you paid.'
+                  )}
+                </div>
+              </section>
+            </details>
+          {/if}
+          <details
+            class="loan-collapsible loan-schedule"
+            ontoggle={(e) => (expanded[item.id] = e.currentTarget.open)}
+          >
+            <summary>Payment schedule · {c.schedule.length}</summary>
+            {#if expanded[item.id]}
+              <div class="loan-schedule-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      {#each columns as column}<th scope="col">{column}</th>{/each}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {#each c.schedule as row}
+                      <tr>
+                        <td>{row.number}</td><td>{scheduleDate.format(day(row.dateKey))}</td>
+                        <td>
+                          {row.number <= c.paymentsMade
+                            ? 'Paid'
+                            : row.dateKey < p.today
+                              ? 'Unpaid'
+                              : 'Upcoming'}
+                        </td>
+                        <td>{money(row.payment + c.recurringCosts)}</td><td>{money(row.principal)}</td>
+                        <td>{money(row.interest)}</td><td>{money(row.balance)}</td>
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
+              </div>
+            {/if}
           </details>
         {/if}
-        <details class="loan-collapsible loan-schedule" bind:open={expanded[item.id]}>
-          <summary>Payment schedule · {c.schedule.length}</summary>
-          {#if expanded[item.id]}<div class="loan-schedule-wrap">
-              <table aria-label={'Payment schedule for ' + item.title}>
-                <thead>
-                  <tr>
-                    {#each ['#', 'Payment date', 'Status', 'Total due', 'Principal', 'Interest', 'Balance after payment'] as label}<th
-                        scope="col"
-                      >
-                        {label}
-                      </th>{/each}
-                  </tr>
-                </thead>
-                <tbody>
-                  {#each c.schedule as row}
-                    <tr>
-                      <td>{row.number}</td><td>{formatDate(row.dateKey)}</td>
-                      <td>
-                        {row.number <= c.paymentsMade
-                          ? c.explicitPayments
-                            ? 'Paid'
-                            : 'Estimated paid'
-                          : 'Upcoming'}
-                      </td>
-                      <td>{money(row.payment + c.recurringCosts)}</td><td>{money(row.principal)}</td><td>
-                        {money(row.interest)}
-                      </td><td>{money(row.balance)}</td>
-                    </tr>
-                  {/each}
-                </tbody>
-              </table>
-            </div>{/if}
-        </details>
-        {#if item.notes}<p class="muted">{item.notes}</p>{/if}
       {/if}
     </article>
   {:else}
@@ -174,5 +238,10 @@
       <h3>No loans yet</h3>
     </section>
   {/each}
-  <p class="loan-disclaimer">Estimates only.</p>
 </div>
+
+<style>
+  .loan-metric :global(.odometer) {
+    white-space: normal;
+  }
+</style>

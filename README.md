@@ -6,7 +6,7 @@ Leaf brings your calendar, tasks, shopping lists, birthdays, documents, vehicles
 
 - [Local setup](#run-locally)
 - [Deploy on Cloudflare](#deploy-on-cloudflare)
-- [Automatic production deployments](#automatic-production-deployments)
+- [Working on dev](#working-on-dev)
 - [Administration and billing](#administration-and-billing)
 - [Move an existing PostgreSQL planner](docs/import-postgres.md)
 - [Tests and editor setup](#tests-and-editor-setup)
@@ -16,23 +16,27 @@ Leaf brings your calendar, tasks, shopping lists, birthdays, documents, vehicles
 
 | Area | Workflows |
 | --- | --- |
-| Overview | Month grid, selected day with tasks and events, counts, priority highlights, calendar colors, drag to reschedule and date editing |
-| Daily planning | Events with time and location, grouped to-dos, completion and reopening, named shopping lists with quantity and bulk deletion, yearly birthdays with photos and gift ideas |
-| Life admin | Document expiry and advance reminders, vehicle and pet profiles, upcoming and past activities, galleries, medication dosage and start dates |
-| Finances | Manual euro transactions, categories, monthly totals, income and spending bars with a net line over 3, 6 or 12 months, manual credit card debt |
-| Loans & mortgage | Mortgage, auto and personal loans, down payment, extra principal, monthly cost breakdown, payment schedule, progress and optional rental analysis |
+| Overview | Month grid, selected day with tasks and events, today ticker, category filters, priority highlights, drag to reschedule and hold to complete a day or month |
+| Daily planning | Events with time and location, grouped to-dos, completion and reopening, named shopping lists with empty lists, multiple quantity rows and bulk deletion, yearly birthdays with photos and gift ideas |
+| Life admin | Document expiry and advance reminders, vehicle brands, pet colours and health status, upcoming and past activities, galleries and daily medication reminders with an optional end date |
+| Finances | Manual euro transactions, expandable spending categories, interactive monthly cash flow, net worth history with a starting balance and credit cards with balances, limits and expiry reminders |
+| Loans & mortgage | Guided setup, monthly costs, amortization, rental estimates, interactive principal and interest charts, calendar installments and payment tracking |
 | Account | Display name, Google sign-in through Access, sign-out, device theme, attachment management, mobile navigation and installable manifest |
 | Administration | Exact email allowlist, enrollment switch, account suspension, shared upload cap, per-user storage totals, cost preview and file cleanup |
 
-Dated activities appear in the calendar. A February 29 anniversary appears on February 28 in ordinary years. Reminders are calendar entries only. There are no scheduled notifications, offline synchronization, shared household data, bank connections or automatic medication schedules. Never enter payment credentials.
+Dated activities appear in the calendar. A February 29 anniversary appears on February 28 in ordinary years. Reminders are calendar entries only. There are no scheduled notifications, offline synchronization, shared household data, or bank connections. Never enter payment credentials.
 
-Use the palette button in **Overview** to preview calendar colours, enter hex values or restore defaults. Save to apply them to your account. Tasks and shopping share a colour.
+Use the palette button in **Overview** to preview calendar colours, enter hex values or restore defaults. Save to apply them to your account. Tasks and shopping share a colour. Anniversaries have a separate colour. Grid filters leave the selected day’s details visible. Clearing completes dated items and leaves payments, recurring reminders, profiles and budget entries alone.
 
 Drag a calendar entry with a mouse or finger and release it over the highlighted date. Press Escape to cancel, or open the entry and edit its date directly. Rolling counters respect the device's reduced motion setting.
 
 Personal edits appear immediately. Leaf sends them in order and shows **Saving changes…** during longer saves. Keep the tab open until saving finishes. Pending changes and file previews live in that tab only. If a save fails, Leaf rolls back that change and dependent edits. Use **Review edit** when offered to recover the draft and files. If the connection dropped, check whether the item was saved before submitting it again. Administrative controls wait for server confirmation.
 
-**Loans & mortgage** uses a fixed rate and the costs you supply. Leave payments made empty to estimate progress from due dates, or enter a count including zero. The first date is used as entered. Subsequent payments use the selected day or the last day of a shorter month. The final payment includes any rounding remainder. Older loans without a date use the first of next month until you save a date. Rental indicators are estimates based on the entered rent and costs. Loan schedules do not post transactions automatically.
+**Budget** lets you set a signed starting balance, inspect historical values and switch between monthly net flow and total net worth. Use a nickname for each card. Only the balance, limit, brand and expiry month are needed. Card expiry appears on the final day of the month.
+
+**Loans & mortgage** uses a fixed rate and your entered costs. The first date is used as entered. Subsequent installments use the selected day or the last day of a shorter month. The final payment includes the rounding remainder. Mark installments paid in order in the calendar. Dates alone do not advance the count. Correct the paid count in the editor. After a payment, changes to schedule and recurring cost terms require a new loan, even if the count is reset to zero. Schedules are estimates and do not post transactions automatically.
+
+For older loans Leaf saves estimated progress once when it can calculate a schedule. Entries missing required terms may need repair before progress can be saved. Check the original principal, first date and term carefully for incomplete or fractional-year loans imported from older versions.
 
 ## Run locally
 
@@ -47,7 +51,7 @@ $env:LEAF_DEV_EMAIL = "admin@example.test"
 npm run dev
 ```
 
-Open [http://127.0.0.1:5173](http://127.0.0.1:5173). To try a normal user, stop Vite, change the email to `member@example.test` and restart it. For a temporary demo use [the preview route](http://127.0.0.1:5173/?preview=1). Refreshing discards demo changes. Use synthetic data.
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173). To try a normal user, stop Vite, change the email to `member@example.test` and restart it. For a temporary demo use [the preview route](http://127.0.0.1:5173/?preview=1). Preview loans persist in IndexedDB (`daymark-preview-loans`) in this browser on this device. Other demo changes disappear on reload. Clear site data to erase stored preview loans. Use synthetic data.
 
 Local login needs both SvelteKit development mode and a loopback host. Do not expose the dev server through a tunnel, shared proxy or public network. Keep the local binding configuration separate from production. The production build ignores `LEAF_DEV_EMAIL` and the demo switch. Without valid Access configuration it denies requests. After local use, run `Remove-Item Env:LEAF_DEV_EMAIL -ErrorAction SilentlyContinue` to clear the shell setting.
 
@@ -162,29 +166,13 @@ The [server hook](web/src/hooks.server.ts) checks the Access assertion with [Clo
 - Test PDF download, phone navigation, calendar dates, a failed upload and a second sign-in after session expiry. Check the network inspector locally for same-origin Leaf calls. Never share raw HAR files, session cookies or JWTs.
 - Inspect Worker metrics, usage and errors with realistic data. Use the browser's install or add-to-home-screen command on supported devices. Test Access login in standalone mode separately.
 
-## Automatic production deployments
+## Working on dev
 
-The [GitHub Actions workflow](.github/workflows/production.yml) runs only on pushes to `production`, including merged pull requests. Finish the manual Cloudflare setup and verification above first. Use the same Worker name to keep the existing URL and Access application. Avoid a second build trigger in Cloudflare for the same Worker.
+The SvelteKit implementation on `dev` follows the planner in `main` at `7397582`. Keep using the local setup and tests above while developing. When the release branch contains the reviewed Svelte app, run the manual build and Wrangler deploy commands in step 5 from that checkout. This checkout has no GitHub deployment workflow.
 
-1. In Cloudflare, follow the [Workers GitHub Actions guide](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/) to create a dedicated **Edit Cloudflare Workers** token. Restrict its resources to the intended account. Keep the token out of source, Wrangler files, frontend variables, and logs.
-2. On GitHub, open **Settings → Secrets and variables → Actions**. In **Secrets**, add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as [repository secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets). Only the final Wrangler step in this workflow receives them. No Google secret, global API key or R2 access key is needed.
-3. In **Variables**, add the following repository variables using the working values from your local `web/wrangler.deploy.jsonc`. Paste each value without quotation marks. These resource identifiers can appear in the Actions log.
+The port uses existing D1 tables and private R2 objects. There is no additional schema migration for these features. Extra details live in the existing item JSON. Older three-colour accounts inherit the default anniversary colour. Opening the planner can persist starting progress for older loans. Test a copy of existing data before rolling out. See [the navigation guide](.github/skills/leaf-navigation/SKILL.md) for entry points and tests.
 
-| GitHub variable | Config field |
-| --- | --- |
-| `LEAF_WORKER_NAME` | `name` |
-| `LEAF_D1_NAME` | `d1_databases[0].database_name` |
-| `LEAF_D1_ID` | `d1_databases[0].database_id` |
-| `LEAF_R2_BUCKET` | `r2_buckets[0].bucket_name` |
-| `LEAF_ACCESS_TEAM` | `vars.ACCESS_TEAM` |
-| `LEAF_ACCESS_AUD` | `vars.ACCESS_AUD` |
-| `LEAF_R2_SUBSCRIBED_BEFORE_2027` | `vars.R2_SUBSCRIBED_BEFORE_2027`, defaults to `false` |
-
-4. Limit repository write access to trusted maintainers. Someone who can change workflows can also access repository secrets. Protect `production` and review workflow and dependency changes. Where supported, you can further restrict deployment by [creating a GitHub environment](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) limited to the `production` branch, adding `environment: production` under `jobs.deploy`, and moving both secrets to that environment.
-5. To release for the first time, create the `production` branch on GitHub from the **reviewed commit containing the SvelteKit app and workflow**. This branch creation triggers a deployment. For subsequent releases merge reviewed changes into `production`. Work on `main` and `refactor/svelte-revamp` can continue independently.
-6. Watch **Actions → Deploy Leaf to Cloudflare**. The job installs locked dependencies, runs type, binding and Chromium tests, builds and audits the client, generates a temporary Wrangler config and performs a dry run before deployment. Verify the app through Access after the run. To roll back application code, revert the release on `production` and check schema compatibility.
-
-The workflow never applies remote migrations or seeds a live database. For releases that require schema changes, back up D1 and R2, review the migration and apply compatible migrations manually using the [step 2 migration command](#2-create-and-bind-the-database-and-bucket) before merging. Changes to custom domains, bindings, or compatibility settings outside the table must also be reflected in the tracked template or [config generator](web/scripts/production-config.mjs).
+**Installed icons** come from [the website mark](web/static/icon.svg). After changing the SVG, run `node scripts/icons.mjs` from `web/` with Playwright Chromium installed or `LEAF_BROWSER` set. Update the asset versions in the manifest and HTML, then run the calendar browser tests. Existing installations may retain a cached icon until the browser refreshes the manifest or the user reinstalls the shortcut.
 
 ## Administration and billing
 

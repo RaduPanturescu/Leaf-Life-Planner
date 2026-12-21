@@ -1,7 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loanCalculate, loanDefaults } from '../src/lib/loans';
-import { blank, type Details } from '../src/lib/model';
+import {
+  loanBaseline,
+  loanChartBreakdown,
+  loanInstallmentUpdate,
+  loanOccurrences,
+  loanPrepareUpdate,
+  loanCalculate,
+  loanDefaults
+} from '../src/lib/loans';
+import { loanWizardValidate, loanWizardPayload, loanWizardStepsFor } from '../src/lib/loans-wizard';
+import { blank, type Details, type Item } from '../src/lib/model';
 import { draft } from '../src/lib/server/validation';
 import { euro } from '../src/lib/domain';
 function details(overrides: Details = {}): Details {
@@ -115,4 +124,91 @@ test('new and legacy loan details pass the importer and reject invalid fields', 
     { owner: 'unknown' }
   ])
     assert(!draft.safeParse({ ...old, details: { ...details(), ...invalid } }).success);
+});
+
+function loan(overrides: Details = {}): Item {
+  return {
+    ...blank('loan'),
+    id: 'loan',
+    created_at: '',
+    updated_at: '',
+    files: [],
+    title: 'Flat',
+    details: details(overrides)
+  };
+}
+test('starting progress is frozen once and overdue installments remain unpaid until completion', () => {
+  const original = loan();
+  const baseline = loanBaseline(original, '2026-03-01');
+  assert.equal(baseline?.payments_made, '2');
+  assert.equal(loanOccurrences([original]).length, 0);
+  const current = { ...original, details: baseline! };
+  assert.equal(loanBaseline(current, '2029-01-15'), null);
+  const rows = loanOccurrences([current]);
+  assert.equal(rows[1].completed, true);
+  assert.equal(rows[1].date, '2026-02-28');
+  assert.equal(rows[2].next, true);
+  assert.equal(rows[3].next, false);
+  assert.equal(rows[3].completed, false);
+  assert.throws(() => loanInstallmentUpdate(current, 2));
+  assert.throws(() => loanInstallmentUpdate(current, 4));
+  const paid = loanPrepareUpdate(current, { ...current, details: loanInstallmentUpdate(current, 3) }, 3);
+  assert.equal(paid.details.payments_made, '3');
+  assert.equal(paid.details.history_locked, '1');
+  assert.throws(() => loanPrepareUpdate(current, loan({ payments_made: '4' }), 4));
+  assert.throws(() => loanPrepareUpdate(current, loan({ payments_made: '4' }), 3));
+  assert.throws(() => loanPrepareUpdate(undefined, loan({ payments_made: '121' })));
+});
+test('correcting paid count to zero cannot unlock existing interest or recurring costs', () => {
+  const paid = loan({ payments_made: '2' });
+  const corrected = loanPrepareUpdate(paid, loan({ payments_made: '0' }));
+  assert.equal(corrected.details.history_locked, '1');
+  assert.throws(() => loanPrepareUpdate(corrected, loan({ payments_made: '0', extra_payment: '1' })));
+  assert.throws(() =>
+    loanPrepareUpdate(corrected, loan({ payments_made: '0', property_tax_annual: '0' }))
+  );
+  assert.throws(() => loanPrepareUpdate(corrected, loan({ payments_made: '0', interest: '5' })));
+  assert.throws(() => loanPrepareUpdate(paid, loan({ payments_made: '' })));
+  assert.throws(() => loanPrepareUpdate(loan(), loan({ payment_day: '1' })));
+  assert.equal(
+    loanPrepareUpdate(corrected, loan({ payments_made: '0', monthly_rent: '3000' })).details
+      .monthly_rent,
+    '3000'
+  );
+});
+test('chart uses the first unpaid installment and full scheduled principal and interest', () => {
+  const c = loanCalculate(details({ interest: '3', payments_made: '2' }))!;
+  assert.equal(loanChartBreakdown(c, 'next')?.payment?.number, 3);
+  assert.equal(loanChartBreakdown(c, 'full')?.total, c.totalRepaid);
+  assert.equal(loanChartBreakdown({ ...c, paymentsMade: c.schedule.length }, 'next'), null);
+});
+test('wizard keeps personal loans free of stale mortgage fields and rejects imprecise amounts', () => {
+  const fields = loanWizardStepsFor('mortgage');
+  const personal = loanWizardStepsFor('personal');
+  assert.equal(fields.length, 12);
+  assert.equal(personal.length, 10);
+  const price = fields.find((s) => s.fields.includes('property_price'))!;
+  for (const property_price of ['0', '123.123', '12e-3', 'abc', 'Infinity'])
+    assert.ok(loanWizardValidate(price, { property_price }));
+  for (const property_price of ['1', '1.00', '123.1200', '1e-2', '10e-3'])
+    assert.equal(loanWizardValidate(price, { property_price }), '');
+  assert.ok(loanWizardValidate(fields[1], { title: '€'.repeat(67) }));
+  assert.ok(loanWizardValidate(fields[3], { property_price: '500', down_payment: '500' }));
+  const item = loanWizardPayload({
+    loan_type: 'personal',
+    principal: '6500',
+    title: ' Car ',
+    property_price: '300000',
+    down_payment: '5000',
+    monthly_rent: '3000',
+    interest: '4',
+    years: '3',
+    first_payment_date: '2027-01-20',
+    payment_day: '20'
+  });
+  assert.equal(item.details.principal, '6500');
+  assert.equal(item.details.monthly_rent, '');
+  assert.equal(item.details.payments_made, '0');
+  assert.equal(item.title, 'Car');
+  assert.ok(draft.safeParse(item).success);
 });

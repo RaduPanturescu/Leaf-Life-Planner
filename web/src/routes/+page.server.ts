@@ -1,3 +1,4 @@
+import { sampleBudgetItems } from '$lib/budgetPreview';
 import { dev } from '$app/environment';
 import { planner, administration } from '$lib/server/read';
 import { blank, type Snapshot, type Item } from '$lib/model';
@@ -26,7 +27,8 @@ export const load: PageServerLoad = async ({ locals, platform }): Promise<Snapsh
       example('document', 'Renew passport', 2),
       example('shopping', 'Pick up groceries', 3),
       example('vehicle', 'Car service', 5, { vehicle: 'My car', mileage: '48000' }),
-      example('event', 'A little time for me', -2)
+      example('event', 'A little time for me', -2),
+      ...sampleBudgetItems()
     ];
     return {
       demo,

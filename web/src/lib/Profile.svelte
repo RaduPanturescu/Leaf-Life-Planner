@@ -12,26 +12,37 @@
     saved = $state(false);
 </script>
 
-<div class="profile-view">
-  <form
-    class="profile-card stack"
-    onsubmit={async (e) => {
-      e.preventDefault();
-      saved = await p.act({ op: 'profile', name });
-    }}
-  >
+<section id="profile-view" class="profile-view">
+  <section class="profile-card">
     <h2>Account details</h2>
-    <p>{p.data.user.email}</p>
-    <label>
-      Display name<input bind:value={name} oninput={() => (saved = false)} required maxlength="100" />
-    </label>
-    <div class="row">
-      <button class="primary" disabled={p.busy}>
-        Save name
-      </button>{#if saved && !p.pending && !p.failures.length}<span role="status"> Saved </span>{/if}
-    </div>
-    <hr />
-    <h3>Sign-in and security</h3>
+    <p class="muted">Your email is used to sign in and cannot be changed here.</p>
+    <p class="profile-email-label">Email</p>
+    <p id="profile-email" class="profile-email">{p.data.user.email}</p>
+    <form
+      id="profile-name-form"
+      onsubmit={async (e) => {
+        e.preventDefault();
+        saved = await p.act({ op: 'profile', name: name.trim() });
+      }}
+    >
+      <label>
+        Display name<input
+          name="display_name"
+          autocomplete="nickname"
+          bind:value={name}
+          oninput={() => (saved = false)}
+          required
+          maxlength="200"
+        />
+      </label>
+      <p class="profile-message" role="status" aria-live="polite">
+        {saved && !p.pending && !p.failures.length ? 'Display name saved.' : ''}
+      </p>
+      <button class="primary" disabled={p.busy}>Save display name</button>
+    </form>
+  </section>
+  <section class="profile-card">
+    <h2>Sign-in and security</h2>
     <p>
       Google manages your password and recovery. Signing out of Access can also sign you out of other
       apps in this organization.
@@ -39,7 +50,7 @@
     {#if p.data.local}<p>Local session</p>{:else}<a href="/cdn-cgi/access/logout" data-sveltekit-reload>
         Sign out of Access
       </a>{/if}
-  </form>
+  </section>
   <section class="profile-card stack">
     <h2>My attachments</h2>
     <p class="muted">Open an entry, remove unneeded files and save to free up space.</p>
@@ -47,4 +58,4 @@
         {item.title}<small class="push">{size(bytes)}</small>
       </button>{:else}<small>No files stored.</small>{/each}
   </section>
-</div>
+</section>

@@ -1,5 +1,6 @@
 import { day, dayKey, monthAt, payment } from './domain';
-import type { Details, Draft } from './model';
+import type { Occurrence } from './domain';
+import type { Details, Draft, Item } from './model';
 
 export const loanTypes = { mortgage: 'Mortgage', auto: 'Auto loan', personal: 'Personal loan' };
 export const costs = {
@@ -24,6 +25,7 @@ export const loanFields = [
   'first_payment_date',
   'payment_day',
   'payments_made',
+  'history_locked',
   ...costFields
 ] satisfies (keyof Details)[];
 
@@ -46,7 +48,8 @@ export function validLoan(d: Details) {
   if (d.years && !inRange(d.years, 0.01, 100, !!d.term_months)) return false;
   if (d.term_months && !inRange(d.term_months, 0, 11, true)) return false;
   if (d.payment_day && !inRange(d.payment_day, 1, 31, true)) return false;
-  if (d.payments_made && !inRange(d.payments_made, 0, 1200, true)) return false;
+  if (d.history_locked !== undefined && d.history_locked !== '1') return false;
+  if (d.payments_made && !inRange(d.payments_made, 0, 1211, true)) return false;
   for (const field of ['principal', 'property_price', 'down_payment', ...costFields] as const) {
     if (d[field] && !inRange(d[field])) return false;
   }
@@ -84,7 +87,7 @@ export function loanDefaults(item: Draft, today: string): Details {
     years: months < 12 ? d.years : String(Math.floor(months / 12)),
     term_months: months < 12 ? '' : String(months % 12),
     first_payment_date: first,
-    payment_day: d.payment_day || String(day(first).getDate())
+    payment_day: d.payment_day || '1'
   };
 }
 
@@ -201,6 +204,126 @@ export function loanCalculate(d: Details, asOf = new Date()) {
     annualCashFlow,
     grossYield: (monthlyRent * 1200) / propertyPrice,
     capRate: ((monthlyRent - recurringCosts) * 1200) / propertyPrice,
-    cashOnCash: cashToClose > 0 ? (annualCashFlow * 100) / cashToClose : null
+    cashOnCash: cashToClose > 0 ? (annualCashFlow * 100) / cashToClose : 0
   };
+}
+
+export type LoanAnalysis = NonNullable<ReturnType<typeof loanCalculate>>;
+export function loanHistoryLocked(d: Details) {
+  return d.history_locked === '1' || Number(d.payments_made) > 0;
+}
+
+/** Compare normalized economic terms so a converted legacy principal or fractional year is equivalent. */
+function terms(d: Details) {
+  return [
+    Number(d.property_price || d.principal || 0),
+    Number(d.down_payment || 0),
+    Number(d.interest || 0),
+    Math.round(Number(d.years || 0) * 12) + Number(d.term_months || 0),
+    Number(d.payment_day || 1),
+    Number(d.extra_payment || 0),
+    Number(d.property_tax_annual || 0),
+    Number(d.home_insurance_annual || 0),
+    Number(d.pmi_monthly || 0),
+    Number(d.hoa_monthly || 0),
+    Number(d.maintenance_monthly || 0)
+  ];
+}
+export function loanTermsChanged(current: Draft, next: Draft) {
+  const first = current.details.first_payment_date || current.date;
+  const after = terms(next.details);
+  return (
+    next.kind !== 'loan' ||
+    (!!first && first !== (next.details.first_payment_date || next.date)) ||
+    terms(current.details).some((n, i) => n !== after[i])
+  );
+}
+
+/** A paid-count correction is explicit. Calendar commands can only pay the first outstanding row.
+ * Called against the original owned D1 row before the version-checked write, and for local projections.
+ */
+export function loanPrepareUpdate(current: Draft | undefined, next: Draft, installment?: number): Draft {
+  if (next.kind !== 'loan' || (current && current.kind !== 'loan'))
+    throw new Error('A loan cannot change category.');
+  const locked = !!current && loanHistoryLocked(current.details);
+  const details = { ...next.details };
+  if (current?.details.payments_made && !details.payments_made)
+    throw new Error('The recorded paid count cannot be removed. Enter a count to correct it.');
+  if (
+    current &&
+    (locked || !current.details.payments_made || installment !== undefined) &&
+    loanTermsChanged(current, next)
+  )
+    throw new Error(
+      'Loan terms cannot be changed after payments are recorded or before starting progress is saved. Create a new loan instead.'
+    );
+  if (
+    installment !== undefined &&
+    (!current?.details.payments_made ||
+      installment !== Number(current.details.payments_made) + 1 ||
+      Number(details.payments_made) !== installment)
+  )
+    throw new Error('Complete the earliest unpaid installment first.');
+  const calc = loanCalculate(details);
+  if (!calc) throw new Error('Check the price, rate, term and payment dates.');
+  if (Number(details.payments_made) > calc.schedule.length)
+    throw new Error('The paid count exceeds the payment schedule.');
+  if (locked || loanHistoryLocked(details)) details.history_locked = '1';
+  else delete details.history_locked;
+  return { ...next, details };
+}
+
+/** Freeze the legacy date-based estimate once, using the local civil date at first load. */
+export function loanBaseline(item: Item, today: string): Details | null {
+  const d = item.details;
+  if (item.kind !== 'loan' || (d.payments_made && d.first_payment_date && d.payment_day) || !d.years)
+    return null;
+  const details = loanDefaults(item, today);
+  const c = loanCalculate(details, day(today));
+  return c ? { ...details, payments_made: String(c.paymentsMade) } : null;
+}
+
+// Items are immutable snapshots. Share a schedule between all six calendar weeks and the loan view.
+const cached = new WeakMap<Item, LoanAnalysis | null>();
+export function loanSummary(item: Item) {
+  if (!cached.has(item)) cached.set(item, loanCalculate(item.details));
+  return cached.get(item) ?? null;
+}
+export function loanOccurrences(items: Item[]): Occurrence[] {
+  const rows: Occurrence[] = [];
+  for (const item of items) {
+    if (item.kind !== 'loan' || !item.details.payments_made || !item.details.payment_day) continue;
+    const c = loanSummary(item);
+    if (!c) continue;
+    for (const installment of c.schedule) {
+      rows.push({
+        item,
+        installment,
+        derived: true,
+        title: item.title + ' · installment ' + installment.number,
+        date: installment.dateKey,
+        completed: installment.number <= c.paymentsMade,
+        next: installment.number === c.paymentsMade + 1
+      });
+    }
+  }
+  return rows;
+}
+export function loanInstallmentUpdate(item: Item, number: number): Details {
+  const c = loanSummary(item);
+  if (!c?.explicitPayments)
+    throw new Error('Loan progress could not be calculated. Edit the loan and try again.');
+  if (number !== c.paymentsMade + 1 || number > c.schedule.length)
+    throw new Error(
+      'Complete the earliest unpaid installment first. Paid installments cannot be undone here.'
+    );
+  return { ...item.details, payments_made: String(number), history_locked: '1' };
+}
+
+export function loanChartBreakdown(c: LoanAnalysis, mode: 'next' | 'full') {
+  const payment = mode === 'next' ? c.schedule[c.paymentsMade] : null;
+  if (mode === 'next' && !payment) return null;
+  const principal = payment?.principal ?? c.principal,
+    interest = payment?.interest ?? c.totalInterest;
+  return { principal, interest, total: principal + interest, payment };
 }

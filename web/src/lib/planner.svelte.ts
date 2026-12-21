@@ -1,3 +1,8 @@
+import { loanPrepareUpdate } from './loans';
+import { savePreviewLoan, deletePreviewLoan } from './loans-preview';
+import { listName, shoppingItems, deleteRows } from './shopping';
+import { confetti } from './motion';
+import { calendarEntries, installmentIndex, type Occurrence } from './domain';
 import { getContext, tick } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 import {
@@ -43,7 +48,24 @@ export class Planner {
   private generation = 0;
   private refreshing?: number;
   private previewUrls = new Set<string>();
-  budgetRange = $state(6);
+  budgetRange = $state(12);
+  budgetUi = $state({
+    worth: false,
+    flipped: false,
+    recent: true,
+    expanded: false,
+    card: 0,
+    series: { income: true, expense: true, net: false }
+  });
+  completedExpanded = $state(true);
+  pastExpanded = $state<string[]>([]);
+  shoppingOpen = $state(false);
+  loanPayment = $state.raw<Occurrence | null>(null);
+  private payments = $derived(installmentIndex(this.data.items));
+  entries(date: string) {
+    return calendarEntries(this.data.items, date, this.payments);
+  }
+  filters = $state({ event: true, todo: true, anniversary: true, admin: true });
   expanded = $state<string[]>([]);
   constructor(data: Snapshot) {
     this.confirmed = this.data = data;
@@ -102,7 +124,8 @@ export class Planner {
     if (!response.headers.get('content-type')?.includes('application/json'))
       throw new Error('Session expired. Reload to sign in again.');
     const result: ActionResult = await response.json();
-    if (!response.ok) throw new Error(result.message || 'Save failed.');
+    if (!response.ok)
+      throw Object.assign(new Error(result.message || 'Save failed.'), { status: response.status });
     return result;
   }
   private paint() {
@@ -199,17 +222,42 @@ export class Planner {
   }
   /** Personal actions complete locally. Security and billing controls wait for server confirmation. */
   async send(command: Command, files: File[] = [], review = false) {
-    if (this.busy) throw new Error('Please wait for the current save.');
+    if (this.busy) throw Object.assign(new Error('Please wait for the current save.'), { status: 409 });
     this.notice = '';
+    if (command.op === 'save' && command.item.kind === 'loan') {
+      const id = command.id;
+      const current = this.data.items.find((i) => i.id === id);
+      if (
+        id &&
+        (!current ||
+          (command.version !== current.updated_at &&
+            this.aliases.get(command.version ?? '') !== current.updated_at))
+      )
+        throw new Error('This loan changed. Close and reopen it before saving.');
+      command = { ...command, item: loanPrepareUpdate(current, command.item, command.installment) };
+    }
+    if (command.op === 'delete') {
+      const id = command.id;
+      const old = this.data.items.find((i) => i.id === id);
+      if (
+        old?.kind === 'shopping' &&
+        old.details.entity_type !== 'list' &&
+        !this.data.items.some(
+          (i) => i.kind === 'shopping' && i.id !== id && listName(i) === listName(old)
+        )
+      )
+        command = { ...command, emptyListId: crypto.randomUUID() };
+    }
     if (this.data.demo) {
-      this.simulate(command, files);
+      await this.simulate(command, files);
       return;
     }
     if (isPersonal(command)) {
       this.enqueue(command, files, review);
       return;
     }
-    if (this.pending) throw new Error('Wait for your planner to finish syncing first.');
+    if (this.pending)
+      throw Object.assign(new Error('Wait for your planner to finish syncing first.'), { status: 409 });
     clearTimeout(this.refreshTimer);
     this.busy = true;
     try {
@@ -229,12 +277,13 @@ export class Planner {
       return false;
     }
   }
-  async update(item: Item, patch: Partial<Draft>) {
+  async update(item: Item, patch: Partial<Draft>, installment?: number) {
     const { id, created_at, updated_at, files, ...draft } = item;
     return await this.act({
       op: 'save',
       id,
       version: updated_at,
+      installment,
       keep: files.map((f) => f.id),
       item: { ...draft, ...patch }
     });
@@ -246,7 +295,7 @@ export class Planner {
     if (keyboard)
       (
         document.querySelector<HTMLButtonElement>('[data-toggle="' + item.id + '"]') ||
-        document.querySelector<HTMLButtonElement>('#new')
+        document.querySelector<HTMLButtonElement>('#add-button')
       )?.focus();
     if (
       ok &&
@@ -254,22 +303,7 @@ export class Planner {
       item.kind === 'todo' &&
       !matchMedia('(prefers-reduced-motion: reduce)').matches
     ) {
-      for (let j = 0; j < 16; j++) {
-        const dot = document.createElement('span');
-        dot.className = 'confetti';
-        dot.style.cssText = `left:${left + width / 2}px;top:${top + height / 2}px;background:hsl(${j * 42} 68% 53%)`;
-        document.body.appendChild(dot);
-        dot.animate(
-          [
-            { transform: 'translate(0,0)' },
-            {
-              transform: `translate(${Math.cos(j) * 58}px,${Math.sin(j) * 58}px) rotate(185deg)`,
-              opacity: 0
-            }
-          ],
-          { duration: 500, easing: 'ease-out' }
-        ).onfinish = () => dot.remove();
-      }
+      confetti(left + width / 2, top + height / 2);
     }
   }
   move(id: string, destination: string) {
@@ -288,7 +322,7 @@ export class Planner {
     void this.update(item, { date });
   }
   /** Demo never communicates with production handlers. */
-  private simulate(c: Command, files: File[]) {
+  private async simulate(c: Command, files: File[]) {
     const s = structuredClone(this.data),
       a = s.admin!;
     switch (c.op) {
@@ -304,17 +338,33 @@ export class Planner {
             ...structuredClone($state.snapshot(c.item)),
             id: c.id || crypto.randomUUID(),
             files: attachments,
-            created_at: '',
-            updated_at: ''
+            created_at: old?.created_at ?? new Date().toISOString(),
+            updated_at: crypto.randomUUID()
           },
           ...s.items.filter((i) => i.id !== c.id)
         ];
+        if (c.item.kind === 'loan') {
+          const item = s.items[0];
+          await savePreviewLoan(item, c.version);
+          this.data = { ...this.data, items: [item, ...this.data.items.filter((i) => i.id !== c.id)] };
+          return;
+        }
         break;
       }
+      case 'shopping':
+        if (s.items.some((i) => i.kind === 'shopping' && listName(i) === c.list))
+          throw new Error('A shopping list with this name already exists.');
+        s.items = [...shoppingItems(c), ...s.items];
+        break;
       case 'delete':
         if (s.items.some((i) => i.details.parent_id === c.id))
           throw new Error('Remove activities first.');
-        s.items = s.items.filter((i) => i.id !== c.id);
+        if (s.items.some((i) => i.id === c.id && i.kind === 'loan')) {
+          await deletePreviewLoan(c.id, c.version ?? '');
+          this.data = { ...this.data, items: deleteRows(this.data.items, c) };
+          return;
+        }
+        s.items = deleteRows(s.items, c);
         break;
       case 'clear':
         s.items = s.items.filter((i) => !c.ids.includes(i.id));

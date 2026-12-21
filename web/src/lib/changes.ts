@@ -1,3 +1,4 @@
+import { deleteRows } from './shopping';
 import type { Attachment, Command, Item, SaveReceipt, Snapshot } from './model';
 
 /** One local write. Temporary versions link rapid edits to the exact save they follow. */
@@ -28,6 +29,7 @@ export function change(command: Personal, files: File[], review: boolean): Chang
 
 /** Only translate values previously issued by this tab. Real database versions are never rebased. */
 export function resolveCommand(c: Personal, aliases: Map<string, string>): Personal {
+  if (c.op === 'delete' && c.version) return { ...c, version: aliases.get(c.version) ?? c.version };
   if (c.op !== 'save') return c;
   const resolve = (key: string) => aliases.get(key) ?? key;
   return { ...c, version: c.version ? resolve(c.version) : undefined, keep: c.keep.map(resolve) };
@@ -51,7 +53,7 @@ export function project(
       return { ...s, items: s.items.filter((i) => !ids.has(i.id)) };
     }
     case 'delete':
-      return { ...s, items: s.items.filter((i) => i.id !== c.id) };
+      return { ...s, items: deleteRows(s.items, c) };
     case 'save': {
       const previous = c.id ? s.items.find((i) => i.id === c.id) : undefined;
       const item: Item = {

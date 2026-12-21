@@ -1,3 +1,5 @@
+import { loanOccurrences, type Instalment } from './loans';
+import { cardExpiry } from './budget';
 import type { Item, Details } from './model';
 /** Format a civil day without converting through UTC. */
 export function dayKey(d = new Date()) {
@@ -31,14 +33,63 @@ export interface Occurrence {
   date: string;
   title: string;
   derived: boolean;
+  installment?: Instalment;
+  completed?: boolean;
+  next?: boolean;
+}
+
+/** Index long loan schedules once per snapshot, outside the per-day calendar loop. */
+export function installmentIndex(items: Item[]) {
+  const byDay = new Map<string, Map<string, Occurrence>>();
+  for (const entry of loanOccurrences(items)) {
+    const bucket = byDay.get(entry.date) ?? new Map<string, Occurrence>();
+    bucket.set(entry.item.id, entry);
+    byDay.set(entry.date, bucket);
+  }
+  return byDay;
+}
+export function calendarGroup(kind: Item['kind']) {
+  if (kind === 'event' || kind === 'anniversary') return kind;
+  return kind === 'todo' || kind === 'shopping' ? 'todo' : 'admin';
+}
+/** Clearing completes open dated entries. Recurrences and payments use their own actions. */
+export function completable(items: Item[], start: string, end = start) {
+  return items.filter(
+    (i) =>
+      !i.completed &&
+      !!i.date &&
+      i.date >= start &&
+      i.date <= end &&
+      !['anniversary', 'medication', 'budget', 'loan'].includes(i.kind) &&
+      i.details.entity_type !== 'record' &&
+      !i.details.budget_type
+  );
 }
 /** Expirations are projected from the document. Anniversaries repeat from the original year. */
-export function calendarEntries(items: Item[], date: string): Occurrence[] {
+export function calendarEntries(
+  items: Item[],
+  date: string,
+  payments = installmentIndex(items)
+): Occurrence[] {
   const rows: Occurrence[] = [];
   for (const item of items) {
     const d = item.details;
     const add = (title: string, derived = false) => rows.push({ item, date, title, derived });
-    if (d.entity_type === 'record') {
+    if (item.kind === 'loan') {
+      const installment = payments.get(date)?.get(item.id);
+      if (installment) rows.push(installment);
+    } else if (item.kind === 'budget') {
+      if (cardExpiry(item) === date) add(item.title + ' expires', true);
+    } else if (item.kind === 'medication') {
+      if (
+        item.date === date ||
+        (d.recurrence === 'daily' &&
+          item.date &&
+          date >= item.date &&
+          (!d.end_date || date <= d.end_date))
+      )
+        add(item.title, true);
+    } else if (d.entity_type === 'record') {
       if (item.kind === 'document' && d.expiry_date) {
         if (d.expiry_date === date) add(item.title + ' expires', true);
         if (Number(d.reminder_days) > 0 && shift(d.expiry_date, -Number(d.reminder_days)) === date)
@@ -73,7 +124,8 @@ export function todoGroups(items: Item[], today: string) {
           ? 'Today'
           : d === shift(today, 1)
             ? 'Tomorrow'
-            : (d < today ? 'Overdue · ' : '') + formatDate(d),
+            : (d < today ? 'Overdue · ' : '') +
+              formatDate(d, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
       items: open.filter((i) => i.date === d)
     }))
     .concat({ label: 'No date', items: open.filter((i) => !i.date) })

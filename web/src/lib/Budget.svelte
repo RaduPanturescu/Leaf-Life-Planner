@@ -1,70 +1,90 @@
 <script lang="ts">
-  import Odometer from '$lib/Odometer.svelte';
-  import { Shuffle } from '@lucide/svelte';
+  import { tick } from 'svelte';
   import { planner } from './planner.svelte';
   import { categories } from './model';
-  import { cents, formatDate, isTransaction, monthAt, totals, euro } from './domain';
-  import Entry from './Entry.svelte';
+  import { cents, euro, formatDate, isTransaction, monthAt, totals } from './domain';
+  import { worthSeries } from './budget';
+  import BudgetFlow from './BudgetFlow.svelte';
+  import BudgetCards from './BudgetCards.svelte';
+  import BudgetWorth from './BudgetWorth.svelte';
+  import BudgetAmount from './BudgetAmount.svelte';
   const p = planner();
-  let month = $derived(monthAt(p.budgetMonth)),
-    index = $state(0),
-    start = 0;
-  let items = $derived(p.data.items.filter((i) => i.kind === 'budget'));
-  let cards = $derived(items.filter((i) => i.details.budget_type === 'card'));
-  let current = $derived(cards[index % cards.length]);
-  let debt = $derived(cents(current?.details.debt) ?? 0),
-    limit = $derived(cents(current?.details.limit) ?? 0);
-  let summary = $derived(totals(items, month));
-  let history = $derived(
-    Array.from({ length: p.budgetRange }, (_, i) => {
-      const date = monthAt(month, i - p.budgetRange + 1);
-      const values = totals(items, date);
-      const description =
-        formatDate(date, { month: 'long', year: 'numeric' }) +
-        ' · ' +
-        series.map((s) => (s === 'expense' ? 'spending' : s) + ' ' + euro(values[s])).join(' · ');
-      return { date, description, ...values };
-    })
+  const ui = $derived(p.budgetUi);
+  const month = $derived(monthAt(p.budgetMonth));
+  const monthLabel = $derived(formatDate(month, { month: 'long', year: 'numeric' }));
+  const items = $derived(p.data.items.filter((i) => i.kind === 'budget'));
+  const transactions = $derived(items.filter(isTransaction));
+  const cards = $derived(items.filter((i) => i.details.budget_type === 'card'));
+  const baseline = $derived(items.find((i) => i.details.budget_type === 'net_worth'));
+  const summary = $derived(totals(transactions, month));
+  const current = $derived(
+    worthSeries(transactions, baseline, baseline?.date ?? p.today, p.today).at(-1)?.value
   );
-  let max = $derived(Math.max(1, ...history.flatMap((h) => [h.income, h.expense, Math.abs(h.net)])));
-  let hasFlow = $derived(history.some((h) => h.income || h.expense));
-  let points = $derived(
-    history.map((h, i) => ((i + 0.5) * 100) / history.length + ',' + (50 - (h.net / max) * 50)).join(' ')
+  const worthText = $derived(
+    current === undefined ? (baseline ? 'Not available yet' : 'Not set') : euro(current)
   );
-  let old = $derived(
-    items.filter((i) => i.details.budget_type !== 'card' && (!i.date || !isTransaction(i)))
+  const recent = $derived(
+    transactions
+      .filter((i) => i.date?.startsWith(month.slice(0, 7)))
+      .sort((a, b) => b.date!.localeCompare(a.date!) || b.created_at.localeCompare(a.created_at))
   );
-  const bars = ['income', 'expense'] as const;
-  const series = [...bars, 'net'] as const;
-  let visible = $state({ income: true, expense: true, net: true });
-  function cycle(n: number) {
-    index = (index + n + cards.length) % cards.length;
+  const breakdown = $derived(Object.entries(summary.breakdown).sort((a, b) => b[1] - a[1]));
+  const legacy = $derived(items.filter((i) => !i.details.budget_type && (!i.date || !isTransaction(i))));
+  const tiles = [
+    ['Income', 'income', 'income'],
+    ['Spending', 'expense', 'spend']
+  ] as const;
+
+  /** Stretch a transient marker across old and new bounds without replacing focused controls. */
+  async function slide(button: HTMLButtonElement, change: () => void) {
+    const group = button.parentElement!;
+    const old = group.querySelector('.is-active');
+    if (old === button) return;
+    const before = old?.getBoundingClientRect();
+    change();
+    if (!before || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    await tick();
+    if (!button.isConnected) return;
+    const after = button.getBoundingClientRect(),
+      parent = group.getBoundingClientRect();
+    const left = Math.min(before.left, after.left),
+      right = Math.max(before.right, after.right);
+    const marker = document.createElement('span');
+    group.querySelector('.budget-pill-marker')?.remove();
+    marker.setAttribute('aria-hidden', 'true');
+    marker.className = 'budget-pill-marker';
+    marker.style.top = after.top - parent.top + 'px';
+    marker.style.height = after.height + 'px';
+    group.appendChild(marker);
+    group.classList.add('is-pill-moving');
+    const frame = (x: number, width: number, offset: number) => ({
+      left: x - parent.left + 'px',
+      width: width + 'px',
+      offset
+    });
+    const animation = marker.animate(
+      [
+        frame(before.left, before.width, 0),
+        frame(left, right - left, 0.48),
+        frame(after.left, after.width, 1)
+      ],
+      { duration: 360, easing: 'cubic-bezier(.2,.7,.2,1)' }
+    );
+    animation.onfinish = animation.oncancel = () => {
+      if (!marker.isConnected) return;
+      group.classList.remove('is-pill-moving');
+      marker.remove();
+    };
   }
 </script>
 
-<div class="budget-dashboard">
-  <div class="budget-intro">
-    <div>
-      <p class="budget-kicker">A personal overview of what comes in and goes out.</p>
-      <h2>A clearer picture.</h2>
-    </div>
-    <div class="budget-actions">
-      <button
-        class="budget-button budget-primary"
-        aria-label="Transaction"
-        onclick={() => p.create('budget')}
-      >
-        + Add transaction
-      </button>
-      <button
-        class="budget-button"
-        aria-label="Add card"
-        onclick={() => p.create('budget', null, undefined, true)}
-      >
-        + Add card
-      </button>
-    </div>
-  </div>
+<div
+  class="budget-dashboard"
+  data-month={month.slice(0, 7)}
+  data-net={summary.net}
+  data-income={summary.income}
+  data-expense={summary.expense}
+>
   <div class="budget-month-nav">
     <button
       class="budget-button"
@@ -73,7 +93,7 @@
     >
       ‹
     </button>
-    <strong aria-live="polite">{formatDate(month, { month: 'long', year: 'numeric' })}</strong>
+    <strong aria-live="polite">{monthLabel}</strong>
     <button
       class="budget-button"
       aria-label="Next budget month"
@@ -83,197 +103,162 @@
     </button>
   </div>
   <div class="budget-summary-grid">
-    {#each Object.entries( { Net: summary.net, Income: summary.income, Spending: summary.expense } ) as [label, amount]}
-      <div class={'budget-summary budget-' + label.toLowerCase()}>
-        <span>{label}</span><strong><Odometer value={euro(amount)} /></strong><small>
-          Selected month
-        </small>
+    <button
+      class="budget-summary budget-net budget-net-flip"
+      aria-pressed={ui.flipped}
+      aria-label={ui.flipped
+        ? `Total net worth ${worthText}. Show monthly net.`
+        : `Monthly net ${euro(summary.net)}. Show total net worth.`}
+      onclick={() => (ui.flipped = !ui.flipped)}
+    >
+      <div class={['budget-net-flipper', { 'is-flipped': ui.flipped }]}>
+        <div class="budget-net-face budget-net-front" aria-hidden={ui.flipped}>
+          <span>Net</span>
+          {#key month}<BudgetAmount value={summary.net} net={summary.net} />{/key}
+          <small>{month.slice(0, 7) === p.today.slice(0, 7) ? 'This month' : monthLabel}</small>
+        </div>
+        <div class="budget-net-face budget-net-back" aria-hidden={!ui.flipped}>
+          <span>Total net worth</span><strong>{worthText}</strong>
+          <small>
+            {current !== undefined
+              ? 'As of today'
+              : baseline?.date && baseline.date > p.today
+                ? 'Starts ' + baseline.date
+                : 'Set a starting value in Net worth'}
+          </small>
+        </div>
+      </div>
+    </button>
+    {#each tiles as [label, key, style]}
+      <div class={'budget-summary budget-' + style}>
+        <span>{label}</span>
+        {#key month}<BudgetAmount value={summary[key]} net={summary.net} />{/key}
+        <small>Selected month</small>
       </div>
     {/each}
   </div>
   <div class="budget-grid">
-    <section class="budget-panel">
+    <section class="budget-panel budget-flow-panel">
       <div class="budget-panel-head">
-        <div>
-          <h3>Monthly flow</h3>
-          <p class="budget-muted">Income, spending, and net cash flow over {p.budgetRange} months</p>
-        </div>
-        <div class="budget-range-controls" role="group" aria-label="Monthly flow time range">
-          {#each [3, 6, 12] as range}
+        <div class="budget-chart-switch" role="group" aria-label="Budget chart view">
+          {#each [false, true] as worth}
             <button
-              class={['budget-range-button', { 'is-active': p.budgetRange === range }]}
-              aria-pressed={p.budgetRange === range}
-              aria-label={'Show ' + range + ' months'}
-              onclick={() => (p.budgetRange = range)}
+              class={['budget-chart-switch-button', { 'is-active': ui.worth === worth }]}
+              aria-pressed={ui.worth === worth}
+              onclick={(e) => slide(e.currentTarget, () => (ui.worth = worth))}
             >
-              {range}
+              {worth ? 'Net worth' : 'Monthly flow'}
             </button>
           {/each}
         </div>
-      </div>
-      <div
-        class={['bars', { year: p.budgetRange === 12 }]}
-        role="list"
-        aria-label={'Monthly income, spending and net cash flow over ' + p.budgetRange + ' months'}
-      >
-        {#each history as h}
-          <div class="column" role="listitem" aria-label={h.description} title={h.description}>
-            {#each bars as s}
-              {#if visible[s]}<i
-                  style:background={'var(--' + s + ')'}
-                  style:height={(h[s] / max) * 50 + '%'}
-                ></i>{/if}
+        {#if !ui.worth}
+          <div class="budget-range-controls" role="group" aria-label="Monthly flow time range">
+            {#each [3, 6, 12] as range}
+              <button
+                class={['budget-range-button', { 'is-active': p.budgetRange === range }]}
+                aria-pressed={p.budgetRange === range}
+                aria-label={'Show ' + range + ' months'}
+                onclick={(e) => slide(e.currentTarget, () => (p.budgetRange = range))}
+              >
+                {range}
+              </button>
             {/each}
-            {#if visible.net && hasFlow}<b style:top={50 - (h.net / max) * 50 + '%'}></b>{/if}
-            <small>
-              {formatDate(h.date, { month: 'short' }).slice(0, 3)}
-              {#if p.budgetRange === 12}<br />{h.date.slice(2, 4)}{/if}
-            </small>
           </div>
-        {/each}
-        {#if visible.net}
-          <svg
-            class={{ hidden: !hasFlow }}
-            aria-hidden="true"
-            viewBox="0 0 100 100"
-            preserveAspectRatio="none"
-          >
-            <polyline
-              {points}
-              fill="none"
-              stroke="var(--net)"
-              stroke-width="2"
-              stroke-linejoin="round"
-              vector-effect="non-scaling-stroke"
-            />
-          </svg>
         {/if}
       </div>
-      <div class="budget-legend">
-        {#each series as s}<button
-            class={[
-              'budget-legend-toggle',
-              {
-                'budget-legend-net': s === 'net',
-                'budget-legend-spend': s === 'expense',
-                'is-hidden': !visible[s]
-              }
-            ]}
-            aria-pressed={visible[s]}
-            onclick={() => (visible[s] = !visible[s])}
-          >
-            <span>
-              {s === 'expense' ? 'Spending' : s === 'net' ? 'Net' : 'Income'}
-            </span>
-          </button>{/each}
-      </div>
-    </section>
-    <section class="budget-panel">
-      <div class="budget-panel-head">
-        <div>
-          <h3>Credit cards</h3>
-          <p class="budget-muted">Manually tracked · no bank connection</p>
-        </div>
-      </div>
-      {#if current}
+      <div class="budget-chart-body">
         <div
-          class="budget-credit-card"
-          role="group"
-          aria-label="Credit card"
-          ontouchstart={(e) => (start = e.touches[0].clientX)}
-          ontouchend={(e) => {
-            const delta = e.changedTouches[0].clientX - start;
-            if (Math.abs(delta) > 40) cycle(delta < 0 ? 1 : -1);
-          }}
+          class={['budget-chart-pane budget-flow-pane', { 'is-inactive': ui.worth }]}
+          aria-hidden={ui.worth}
+          inert={ui.worth}
         >
-          <span class="budget-card-label">CREDIT CARD · MANUAL</span><strong class="budget-card-name">
-            {current.title}
-          </strong><span>Outstanding debt</span><b class="budget-card-debt">
-            <Odometer value={euro(debt)} />
-          </b><small>
-            Limit <Odometer value={euro(limit)} /> · Available <Odometer
-              value={euro(Math.max(0, limit - debt))}
-            />
-          </small>
+          <BudgetFlow {transactions} {month} />
         </div>
-        <div class="budget-card-actions">
-          <button
-            class="budget-button"
-            disabled={cards.length < 2}
-            aria-label="Previous card"
-            onclick={() => cycle(-1)}
-          >
-            ←
-          </button>{(index % cards.length) + 1} / {cards.length}
-          <button
-            class="budget-button"
-            disabled={cards.length < 2}
-            aria-label="Next card"
-            onclick={() => cycle(1)}
-          >
-            →
-          </button>
-          <button
-            class="budget-button"
-            disabled={cards.length < 2}
-            aria-label="Shuffle cards"
-            onclick={() => cycle(1 + Math.floor(Math.random() * (cards.length - 1)))}
-          >
-            <Shuffle size={16} />
-          </button><button class="budget-button" onclick={() => p.edit(current)}>Edit</button>
+        <div
+          class={['budget-chart-pane', { 'is-inactive': !ui.worth }]}
+          aria-hidden={!ui.worth}
+          inert={!ui.worth}
+        >
+          <BudgetWorth {transactions} {month} {baseline} />
         </div>
-      {:else}<p class="budget-empty">No cards yet. Add a card to track its debt and limit.</p>{/if}
+      </div>
     </section>
-    <section class="budget-panel">
+    <BudgetCards {cards} />
+    <section class="budget-panel budget-recent-panel">
       <div class="budget-panel-head">
         <div>
           <h3>Recent transactions</h3>
-          <p class="budget-muted">For the selected month</p>
+          <p class="budget-muted">{monthLabel}</p>
         </div>
-      </div>
-      {#each items
-        .filter((i) => isTransaction(i) && i.date?.startsWith(month.slice(0, 7)))
-        .sort((a, b) => b.date!.localeCompare(a.date!)) as i (i.id)}
-        <button class="budget-transaction" onclick={() => p.edit(i)}>
-          <div>
-            <strong>{i.title}</strong><small class="budget-muted">
-              {formatDate(i.date!)} · {categories[i.details.category || 'other']}
-            </small>
-          </div>
-          <strong class={{ 'budget-positive': i.details.direction === 'income' }}>
-            {i.details.direction === 'income' ? '+' : '−'}<Odometer
-              value={euro(cents(i.details.amount, true)!)}
-            />
-          </strong>
+        <button
+          class="budget-button"
+          aria-controls="budget-recent-content"
+          aria-expanded={ui.recent}
+          aria-label={(ui.recent ? 'Hide' : 'Show') + ' recent transactions'}
+          onclick={() => (ui.recent = !ui.recent)}
+        >
+          {ui.recent ? 'Hide' : 'Show'}
         </button>
-      {:else}<p class="budget-empty">No transactions this month.</p>{/each}
+      </div>
+      <div id="budget-recent-content" class="budget-recent-content" hidden={!ui.recent}>
+        {#if ui.recent}
+          {#each recent as i (i.id)}
+            <div class="budget-transaction">
+              <div>
+                <strong>{i.title}</strong><small class="budget-muted">
+                  {i.date} · {categories[i.details.category ?? 'other']}
+                </small>
+              </div>
+              <strong class={{ 'budget-positive': i.details.direction === 'income' }}>
+                {i.details.direction === 'income' ? '+' : '−'}{euro(
+                  cents(i.details.amount, !i.details.budget_type)!
+                )}
+              </strong>
+              <button class="budget-link" onclick={() => p.edit(i)}>Edit</button>
+            </div>
+          {:else}<p class="budget-empty">No transactions for this month.</p>{/each}
+        {/if}
+      </div>
     </section>
     <section class="budget-panel">
-      <div class="budget-panel-head">
-        <div>
-          <h3>Spending categories</h3>
-          <p class="budget-muted">Where your money went this month</p>
-        </div>
-      </div>
-      {#each Object.entries(summary.breakdown).sort((a, b) => b[1] - a[1]) as [key, value] (key)}
+      <div class="budget-panel-head"><div><h3>Spending categories</h3></div></div>
+      {#each breakdown.slice(0, ui.expanded ? undefined : 3) as [key, amount] (key)}
         <div class="budget-category">
           <div class="budget-category-line">
-            {categories[key as keyof typeof categories]}<strong class="push">
-              <Odometer value={euro(value)} />
-            </strong>
+            <strong>{categories[key as keyof typeof categories]}</strong><span>{euro(amount)}</span>
           </div>
           <div class="budget-progress">
             <div
               class="budget-progress-fill"
-              style:width={(100 * value) / (summary.expense || 1) + '%'}
+              style:width={(amount / (summary.expense || 1)) * 100 + '%'}
             ></div>
           </div>
         </div>
-      {:else}<p class="budget-empty">No expenses this month.</p>{/each}
+      {:else}<p class="budget-empty">No spending to categorise yet.</p>{/each}
+      {#if breakdown.length > 3}
+        <button
+          class="budget-button budget-category-toggle"
+          aria-expanded={ui.expanded}
+          onclick={() => (ui.expanded = !ui.expanded)}
+        >
+          {ui.expanded ? 'Show less' : 'Show all'}
+        </button>
+      {/if}
     </section>
   </div>
-  {#if old.length}<section class="panel">
-      <h2>Other budget entries</h2>
-      {#each old as item}<Entry {item} />{/each}
-    </section>{/if}
+  {#if legacy.length}
+    <section class="budget-panel">
+      <div class="budget-panel-head">
+        <div>
+          <h3>Other budget entries</h3>
+          <p class="budget-muted">Older or undated entries are not included in monthly totals.</p>
+        </div>
+      </div>
+      {#each legacy as i (i.id)}
+        <div class="budget-transaction">
+          <strong>{i.title}</strong><button class="budget-link" onclick={() => p.edit(i)}>Edit</button>
+        </div>
+      {/each}
+    </section>
+  {/if}
 </div>

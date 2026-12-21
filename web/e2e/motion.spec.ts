@@ -46,13 +46,13 @@ test('a calendar item can be moved twice before its first save returns', async (
     await gate.promise;
     await route.continue();
   });
-  const stat = page.locator('.stat strong').first();
+  const stat = page.locator('.stat strong .odometer').first();
   const initial = Number(await stat.textContent());
   await page.getByRole('button', { name: 'Add to this day' }).click();
-  await dialog.getByLabel('Name', { exact: true }).fill(title);
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await dialog.getByLabel('Event name', { exact: true }).fill(title);
+  await dialog.getByRole('button', { name: 'Save Item', exact: true }).click();
   await expect(stat).toHaveText(String(initial + 1));
-  await expect(stat.locator('.digit[data-old]')).not.toHaveCount(0);
+  await expect(stat.locator('.digit[data-old]').first()).toHaveCSS('display', 'block');
   await expect(chip).toBeVisible();
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
   for (const index of [0, 1]) {
@@ -92,23 +92,23 @@ test('a rejected upload rolls back and the editor recovers its draft and photo',
     },
     { times: 1 }
   );
-  await page.getByRole('button', { name: 'Anniversaries' }).click();
-  await page.getByRole('button', { name: 'Add new' }).click();
-  await editor.getByLabel('Person’s name').fill(title);
+  await page.getByRole('navigation').getByRole('button', { name: 'Anniversaries' }).click();
+  await page.getByRole('button', { name: 'Add birthday' }).click();
+  await editor.getByLabel("Person's name").fill(title);
   await editor.getByLabel('Birthday', { exact: true }).fill('2000-02-29');
   const image = await page.screenshot();
   await editor
     .locator('input[type=file]')
     .setInputFiles({ name: 'portrait.png', mimeType: 'image/png', buffer: image });
-  await editor.getByRole('button', { name: 'Save', exact: true }).click();
+  await editor.getByRole('button', { name: 'Save birthday', exact: true }).click();
   await expect(person.locator('img')).toHaveAttribute('src', /^blob:/);
   gate.resolve();
   await expect(page.getByRole('alert')).toContainText('No space');
   await expect(person).toHaveCount(0);
   await page.getByRole('button', { name: 'Review edit' }).click();
-  await expect(editor.getByLabel('Person’s name')).toHaveValue(title);
+  await expect(editor.getByLabel("Person's name")).toHaveValue(title);
   await expect(editor.getByAltText('Preview attachment')).toBeVisible();
-  await editor.getByRole('button', { name: 'Save', exact: true }).click();
+  await editor.getByRole('button', { name: 'Save birthday', exact: true }).click();
   await expect(person.locator('img')).toHaveAttribute('src', /^\/file\//);
   await expect(page.getByRole('alert')).toHaveCount(0);
 });

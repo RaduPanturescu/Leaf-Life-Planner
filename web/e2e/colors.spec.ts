@@ -8,17 +8,21 @@ test('custom task colours preview, cancel, save and persist across themes', asyn
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/');
   await page.waitForLoadState('networkidle');
-  await button('Add to this day').click();
-  await editor.getByRole('combobox', { name: 'Category', exact: true }).selectOption('todo');
-  await editor.getByLabel('Name', { exact: true }).fill(task);
+  const today = await page.locator('.calendar-day.selected').getAttribute('data-day');
+  await button('To-do lists').click();
+  await button('Add to-do').click();
+  await editor.getByLabel('Task name', { exact: true }).fill(task);
+  await editor.getByLabel('Due date').fill(today!);
   await editor.getByRole('combobox', { name: 'Priority' }).selectOption('high');
-  await button('Save').click();
+  await button('Save Item').click();
+  await button('Overview').click();
   await expect(editor).toBeHidden();
   const chip = page.locator('.chip').filter({ hasText: task });
   const check = button('Mark complete ' + task);
   await expect(check).toHaveCSS('width', '44px');
   await button('Calendar colours').click();
   await button('Reset colours').click();
+  await expect(picker).toHaveCSS('height', '40px');
   await picker.fill('#7847bc');
   await expect(hex).toHaveValue('#7847bc');
   await expect(chip).toHaveCSS('border-left-color', 'rgb(120, 71, 188)');
@@ -48,7 +52,7 @@ test('custom task colours preview, cancel, save and persist across themes', asyn
   await expect(chip).toHaveCSS('border-left-color', 'rgb(120, 71, 188)');
   await button('Menu').click();
   await button('To-do lists').click();
-  await expect(page.locator('.copy').filter({ hasText: task })).toHaveCSS(
+  await expect(page.locator('.todo-content').filter({ hasText: task })).toHaveCSS(
     'border-left-color',
     'rgb(120, 71, 188)'
   );

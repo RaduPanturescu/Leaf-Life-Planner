@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { categories, labels, recordKinds, type Command, type Draft } from '../model';
+import { defaultColors, labels, recordKinds, type Command, type Draft } from '../model';
 import { loanFields, validLoan } from '../loans';
-import { cents } from '../domain';
+import { validBudget } from '../budget';
 import { address } from './auth';
 const text = (max: number) =>
   z.string().refine((s) => !s.includes('\0') && new TextEncoder().encode(s).length <= max);
@@ -12,7 +12,7 @@ const fields: Record<string, string[]> = {
   todo: ['list'],
   shopping: ['list', 'quantity'],
   anniversary: ['person', 'gift_ideas'],
-  medication: ['dosage', 'doses_per_day'],
+  medication: ['dosage', 'doses_per_day', 'recurrence', 'end_date'],
   loan: loanFields,
   vehicle: ['vehicle', 'mileage', 'record_type'],
   document: ['document_type', 'reference'],
@@ -22,7 +22,7 @@ const fields: Record<string, string[]> = {
 const profiles: Record<string, string[]> = {
   vehicle: ['vehicle', 'make', 'model', 'registration', 'year', 'mileage'],
   document: ['document_type', 'reference', 'issued_date', 'expiry_date', 'reminder_days'],
-  pet: ['pet_name', 'birthday', 'species', 'breed']
+  pet: ['pet_name', 'birthday', 'species', 'breed', 'color', 'neutered', 'chipped']
 };
 const numberIn = (s: string, min: number, max: number, integer = false) =>
   s.trim() !== '' && Number(s) >= min && Number(s) <= max && (!integer || Number.isInteger(Number(s)));
@@ -30,6 +30,23 @@ const numberIn = (s: string, min: number, max: number, integer = false) =>
 export function validDetails(i: Draft) {
   const { kind, details: d } = i;
   let allowed = fields[kind];
+  if (kind === 'shopping' && d.entity_type === 'list') {
+    return (
+      !i.date &&
+      !i.completed &&
+      !i.notes &&
+      !!d.list?.trim() &&
+      text(500).safeParse(d.list).success &&
+      Object.keys(d).length === 2
+    );
+  }
+  if (kind === 'medication' && (d.recurrence !== undefined || d.end_date !== undefined)) {
+    if (!i.date || i.date.startsWith('0000') || (d.recurrence !== undefined && d.recurrence !== 'daily'))
+      return false;
+    if (d.end_date && (!date.safeParse(d.end_date).success || d.end_date < i.date)) return false;
+  }
+  if ([d.neutered, d.chipped].some((v) => v !== undefined && v !== 'true' && v !== 'false'))
+    return false;
   if (d.entity_type !== undefined) {
     if (!recordKinds.includes(kind)) return false;
     if (d.entity_type === 'record') {
@@ -47,22 +64,7 @@ export function validDetails(i: Draft) {
   }
   if (kind === 'loan' && !validLoan(d)) return false;
   if (kind === 'anniversary' && !i.date) return false;
-  if (kind === 'budget' && d.budget_type !== undefined) {
-    if (i.notes || i.completed) return false;
-    if (d.budget_type === 'card') {
-      if (i.date || cents(d.debt) === null || !cents(d.limit)) return false;
-      allowed = ['budget_type', 'debt', 'limit'];
-    } else if (
-      d.budget_type === 'transaction' &&
-      i.date &&
-      cents(d.amount) &&
-      d.direction &&
-      d.category &&
-      Object.hasOwn(categories, d.category)
-    ) {
-      allowed = ['budget_type', 'amount', 'direction', 'category'];
-    } else return false;
-  }
+  if (kind === 'budget' && d.budget_type !== undefined) return validBudget(i);
   if (d.direction && !['income', 'expense'].includes(d.direction)) return false;
   if (d.record_type && !['maintenance', 'repair', 'vehicle'].includes(d.record_type)) return false;
   if (d.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(d.time)) return false;
@@ -92,7 +94,12 @@ export const draft = z
   })
   .refine(validDetails);
 const color = z.string().regex(/^#[0-9a-f]{6}$/i);
-export const colors = z.strictObject({ event: color, todo: color, admin: color });
+export const colors = z.strictObject({
+  event: color,
+  todo: color,
+  admin: color,
+  anniversary: color.default(defaultColors.anniversary)
+});
 export const command: z.ZodType<Command> = z.discriminatedUnion('op', [
   z
     .strictObject({
@@ -101,10 +108,32 @@ export const command: z.ZodType<Command> = z.discriminatedUnion('op', [
       id: id.optional(),
       createId: z.uuidv4().optional(),
       version: z.string().max(60).optional(),
+      installment: z.number().int().positive().optional(),
       keep: z.array(id).max(20)
     })
-    .refine((c) => !c.createId || (!c.id && !c.version)),
-  z.strictObject({ op: z.literal('delete'), id }),
+    .refine(
+      (c) =>
+        (!c.createId || (!c.id && !c.version)) &&
+        (!c.installment || (c.item.kind === 'loan' && !!c.id && !!c.version))
+    ),
+  z.strictObject({
+    op: z.literal('delete'),
+    id,
+    emptyListId: z.uuidv4().optional(),
+    version: z.string().max(60).optional()
+  }),
+  z.strictObject({
+    op: z.literal('shopping'),
+    list: z.string().trim().min(1).pipe(text(500)),
+    rows: z
+      .array(
+        z.strictObject({
+          title: z.string().trim().min(1).pipe(text(200)),
+          quantity: z.string().trim().pipe(text(500))
+        })
+      )
+      .max(1000)
+  }),
   z.strictObject({ op: z.literal('clear'), ids: z.array(id).min(1).max(10000), list: text(500) }),
   z.strictObject({ op: z.literal('colors'), colors }),
   z.strictObject({
@@ -113,7 +142,7 @@ export const command: z.ZodType<Command> = z.discriminatedUnion('op', [
       .string()
       .trim()
       .min(1)
-      .max(100)
+      .max(200)
       .regex(/^[^\x00-\x1F\x7F-\x9F]+$/)
   }),
   z.strictObject({ op: z.literal('registration'), open: z.boolean() }),

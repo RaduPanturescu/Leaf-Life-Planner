@@ -71,6 +71,10 @@ try {
     if (r.type !== 'item' || !owners.has(r.owner) || ids.has(id)) throw new Error();
     ids.add(id);
     const { photo, receipts, ...details } = r.draft.details;
+    // The Rust exporter used JSON booleans. Leaf stores detail values as strings.
+    if (r.draft.kind === 'pet')
+      for (const key of ['neutered', 'chipped'])
+        if (typeof details[key] === 'boolean') details[key] = String(details[key]);
     const i = draft.parse({ ...r.draft, details });
     if (details.parent_id && !ids.has(details.parent_id)) throw new Error();
     insert('items', {

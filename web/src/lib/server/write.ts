@@ -1,3 +1,6 @@
+import { loanPrepareUpdate } from '../loans';
+import { shoppingItems } from '../shopping';
+import type { Draft } from '../model';
 import { error, isHttpError } from '@sveltejs/kit';
 import type { Attachment, Command, Member } from '../model';
 import { GB, storageRate } from '../domain';
@@ -8,8 +11,8 @@ async function save(env: Env, user: Member, c: Extract<Command, { op: 'save' }>,
   const db = env.DB,
     owner = user.id,
     // A client-generated UUID is only used for INSERT. Never upsert or change the owner's ID.
-    id = c.id ?? c.createId ?? crypto.randomUUID(),
-    i = c.item;
+    id = c.id ?? c.createId ?? crypto.randomUUID();
+  let i = c.item;
   const prior = c.id
     ? (
         await db
@@ -20,14 +23,29 @@ async function save(env: Env, user: Member, c: Extract<Command, { op: 'save' }>,
     : [];
   const retained = prior.filter((f) => c.keep.includes(f.id));
   if (retained.length !== c.keep.length) error(400, 'Invalid attachments.');
-  if (
-    c.id &&
-    !(await db
-      .prepare('SELECT 1 FROM items WHERE owner=? AND id=? AND updated_at=?')
-      .bind(owner, id, c.version ?? '')
-      .first())
-  )
+  const current = c.id
+    ? await db
+        .prepare(
+          'SELECT kind,title,date,priority,notes,completed,details FROM items WHERE owner=? AND id=? AND updated_at=?'
+        )
+        .bind(owner, id, c.version ?? '')
+        .first<Omit<Draft, 'completed' | 'details'> & { completed: number; details: string }>()
+    : null;
+  if (c.id && (!current || current.kind !== i.kind))
     error(409, 'This entry changed. Reload before editing.');
+  if (i.kind === 'loan') {
+    try {
+      i = loanPrepareUpdate(
+        current
+          ? { ...current, completed: !!current.completed, details: JSON.parse(current.details) }
+          : undefined,
+        i,
+        c.installment
+      );
+    } catch (e) {
+      error(409, (e as Error).message);
+    }
+  }
   const added = uploads.map((file) => ({ id: crypto.randomUUID(), mime: file.type, bytes: file.size }));
   checkAttachments(i, [...retained, ...added]);
   for (const f of uploads) await validateFile(f);
@@ -64,6 +82,18 @@ async function save(env: Env, user: Member, c: Extract<Command, { op: 'save' }>,
           )
           .bind(...args, id, owner, stamp)
       ];
+  // Check inside the same transaction so two tabs cannot create competing starting balances.
+  if (i.kind === 'budget' && i.details.budget_type === 'net_worth') {
+    batch.unshift(
+      db
+        .prepare(
+          `INSERT INTO write_guard SELECT 'conflict' WHERE EXISTS (
+      SELECT 1 FROM items WHERE owner=? AND kind='budget' AND id!=?
+      AND json_extract(details,'$.budget_type')='net_worth')`
+        )
+        .bind(owner, id)
+    );
+  }
   // Removing a file leaves a gap. Append after the last retained position.
   const nextPosition = retained.reduce((n, file) => Math.max(n, file.position + 1), 0);
   for (const [idx, file] of added.entries()) {
@@ -99,9 +129,51 @@ export async function mutate(env: Env, user: Member, c: Command, uploads: File[]
     switch (c.op) {
       case 'save':
         return await save(env, user, c, uploads);
+      case 'shopping': {
+        // Guard and insert the marker and all quantity rows in one atomic D1 batch.
+        const items = shoppingItems(c);
+        await db.batch([
+          db
+            .prepare(
+              `INSERT INTO write_guard SELECT 'conflict' WHERE EXISTS (
+            SELECT 1 FROM items WHERE owner=? AND kind='shopping'
+            AND coalesce(nullif(trim(json_extract(details,'$.list')),''),'Shopping list')=?)`
+            )
+            .bind(user.id, c.list),
+          db
+            .prepare(
+              `INSERT INTO items(id,owner,kind,title,date,priority,notes,completed,details,created_at,updated_at)
+            SELECT json_extract(value,'$.id'),?,'shopping',json_extract(value,'$.title'),NULL,'medium','',0,
+            json_extract(value,'$.details'),?,? FROM json_each(?)`
+            )
+            .bind(user.id, items[0].created_at, items[0].updated_at, JSON.stringify(items))
+        ]);
+        return;
+      }
       case 'delete': {
-        const r = await db.prepare('DELETE FROM items WHERE owner=? AND id=?').bind(user.id, c.id).run();
-        if (!r.meta.changes) error(404, 'Entry unavailable.');
+        const statements: D1PreparedStatement[] = [];
+        if (c.emptyListId) {
+          // A legacy list may consist entirely of groceries without a separate marker.
+          const list = "coalesce(nullif(trim(json_extract(details,'$.list')),''),'Shopping list')";
+          const now = new Date().toISOString();
+          statements.push(
+            db
+              .prepare(
+                `INSERT INTO items(id,owner,kind,title,date,priority,notes,completed,details,created_at,updated_at)
+          SELECT ?,owner,'shopping','Shopping list',NULL,'medium','',0,json_object('entity_type','list','list',${list}),?,?
+          FROM items i WHERE owner=? AND id=? AND kind='shopping' AND json_extract(details,'$.entity_type') IS NULL
+          AND NOT EXISTS(SELECT 1 FROM items WHERE owner=i.owner AND kind='shopping' AND id!=i.id AND ${list}=${list.replace('details', 'i.details')})`
+              )
+              .bind(c.emptyListId, now, now, user.id, c.id)
+          );
+        }
+        statements.push(
+          db
+            .prepare("DELETE FROM items WHERE owner=? AND id=? AND (kind!='loan' OR updated_at=?)")
+            .bind(user.id, c.id, c.version ?? ''),
+          db.prepare("INSERT INTO write_guard SELECT 'conflict' WHERE changes()=0")
+        );
+        await db.batch(statements);
         await cleanup(env).catch(() => {});
         return;
       }

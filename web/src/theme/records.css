@@ -32,6 +32,10 @@
 .records-form-grid label { min-width: 0; }
 .records-checkbox { display: flex; align-items: center; gap: 8px; }
 .records-checkbox input { width: auto; margin: 0; }
+.records-pet-checks { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 20px; }
+.records-pet-checks .records-checkbox { font-size: .95rem; }
+.records-pet-checks .records-checkbox input { width: 19px; height: 19px; }
+.medication-end-date { grid-column: 2; }
 .records-upload { margin: 16px 0; }
 .records-dialog-actions { justify-content: flex-end; margin-top: 20px; }
 .records-delete { margin-right: auto; color: #a53030; }
@@ -42,6 +46,7 @@
 [data-theme="dark"] .records-delete { color: #ffaaa1; }
 @media (max-width: 600px) {
   .records-form-grid { grid-template-columns: 1fr; }
+  .medication-end-date { grid-column: auto; }
   .records-activity { align-items: flex-start; flex-direction: column; }
   .records-summary { align-items: flex-start; }
 }

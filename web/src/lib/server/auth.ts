@@ -70,6 +70,6 @@ export async function authenticate(
     email: row.email,
     name: row.name,
     admin: !!row.admin,
-    colors: row.colors ? JSON.parse(row.colors) : defaultColors
+    colors: { ...defaultColors, ...(row.colors ? JSON.parse(row.colors) : {}) }
   };
 }

@@ -1,8 +1,10 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import Odometer from '$lib/Odometer.svelte';
+  import LoanRow from './LoanRow.svelte';
+  import Hold from './Hold.svelte';
+  import { feed } from './motion';
   import { planner } from './planner.svelte';
-  import { calendarEntries, day, formatDate, monthAt, shift } from './domain';
+  import { calendarGroup, completable, day, formatDate, monthAt, shift } from './domain';
   import Entry from './Entry.svelte';
   import { defaultColors, type Colors } from './model';
   const p = planner();
@@ -14,27 +16,39 @@
       const date = shift(first, i - offset);
       return {
         date,
-        rows: calendarEntries(p.data.items, date),
+        rows: p.entries(date).filter((r) => p.filters[calendarGroup(r.item.kind)]),
         outside: i < offset || i >= offset + last
       };
     });
   });
-  let selected = $derived(calendarEntries(p.data.items, p.selected));
-  let monthly = $derived(
-    new Set(cells.filter((c) => !c.outside).flatMap((c) => c.rows.map((r) => r.item.id))).size
-  );
-  let soon = $derived(
-    new Set(
-      Array.from({ length: 8 }, (_, i) => calendarEntries(p.data.items, shift(p.today, i)))
-        .flat()
-        .filter((r) => !r.item.completed)
-        .map((r) => r.item.id)
-    ).size
-  );
+  const selected = $derived(p.entries(p.selected));
+  const anniversaries = $derived(selected.filter((r) => r.item.kind === 'anniversary'));
+  const sections = $derived([
+    { title: 'Tasks', entries: selected.filter((r) => r.item.kind === 'todo') },
+    { title: 'Events', entries: selected.filter((r) => !['todo', 'anniversary'].includes(r.item.kind)) },
+    ...(anniversaries.length ? [{ title: '🎂 Anniversaries', entries: anniversaries }] : [])
+  ]);
+  let clearOpen = $state(false);
+  function complete(month: boolean) {
+    const from = month ? first : p.selected;
+    const items = completable(p.data.items, from, month ? shift(monthAt(first, 1), -1) : from);
+    if (!items.length) {
+      p.notice =
+        'No open items to complete for ' +
+        formatDate(
+          from,
+          month ? { month: 'long', year: 'numeric' } : { day: 'numeric', month: 'long', year: 'numeric' }
+        ) +
+        '.';
+      return;
+    }
+    for (const i of items) void p.update(i, { completed: true });
+  }
   const palette = [
     ['event', 'Events'],
     ['todo', 'Tasks and shopping'],
-    ['admin', 'Life admin']
+    ['admin', 'Life admin'],
+    ['anniversary', 'Anniversaries']
   ] as const;
   let colors = $state<Colors>({ ...p.data.user.colors });
   let preview = $state(false);
@@ -52,10 +66,10 @@
     if (!reduce)
       dayPanel.animate(
         [
-          { opacity: 0.55, transform: 'translateY(4px)' },
-          { opacity: 1, transform: 'none' }
+          { clipPath: 'inset(0 0 100% 0)', opacity: 0.7 },
+          { clipPath: 'inset(0)', opacity: 1 }
         ],
-        { duration: 180 }
+        { duration: 180, easing: 'ease-out' }
       );
     if (innerWidth <= 1100) dayPanel.scrollIntoView({ behavior: reduce ? 'instant' : 'smooth' });
   }
@@ -149,7 +163,13 @@
   }}
   onblur={cancel}
   onkeydown={(e) => {
-    if (e.key === 'Escape') cancel();
+    if (e.key === 'Escape') {
+      cancel();
+      if (clearOpen && e.target instanceof Element && e.target.closest('.calendar-clear-controls')) {
+        document.getElementById('clear-day')?.focus();
+        clearOpen = false;
+      }
+    }
   }}
 />
 {#if drag}
@@ -164,17 +184,9 @@
   </div>
 {/if}
 
-<div class="stats">
-  <div class="stat"><strong><Odometer value={monthly} /></strong><span>This month</span></div>
-  <div class="stat">
-    <strong>
-      <Odometer value={p.data.items.filter((i) => i.kind === 'todo' && !i.completed).length} />
-    </strong><span> Open tasks </span>
-  </div>
-  <div class="stat"><strong><Odometer value={soon} /></strong><span>Next 7 days</span></div>
-</div>
 <div
   class="calendar-layout"
+  style:--calendar-anniversary={tone('anniversary')}
   style:--calendar-event={tone('event')}
   style:--calendar-todo={tone('todo')}
   style:--calendar-admin={tone('admin')}
@@ -182,8 +194,8 @@
   <section class="calendar-card">
     <div class="calendar-head">
       <div>
+        <h2 id="month-title">{formatDate(first, { month: 'long', year: 'numeric' })}</h2>
         <p class="eyebrow">CALENDAR</p>
-        <h2>{formatDate(first, { month: 'long', year: 'numeric' })}</h2>
       </div>
       <div class="calendar-actions">
         <button
@@ -211,7 +223,7 @@
     <div class="weekdays">
       {#each ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'] as label}<span>{label}</span>{/each}
     </div>
-    <div class="calendar-grid">
+    <div class="calendar-grid" id="calendar-grid">
       {#each cells as cell (cell.date)}
         <div
           class={[
@@ -223,29 +235,33 @@
             }
           ]}
           role="group"
-          aria-label={formatDate(cell.date)}
+          aria-label={formatDate(cell.date, { dateStyle: 'full' })}
           data-day={cell.date}
         >
           <button
             class={['date-number', { 'is-today': cell.date === p.today }]}
             aria-pressed={p.selected === cell.date}
-            aria-label={formatDate(cell.date)}
+            aria-label={formatDate(cell.date, { dateStyle: 'full' })}
             onclick={() => select(cell.date)}
           >
             {day(cell.date).getDate()}
           </button>
           {#each cell.rows.slice(0, 3) as r (r.item.id)}
+            {const priority = $derived(!['medication', 'budget', 'loan'].includes(r.item.kind))}
             <button
               class={[
                 'calendar-entry chip',
                 r.item.kind,
-                'priority-' + r.item.priority,
+                priority && 'priority-' + r.item.priority,
                 {
-                  done: r.item.completed,
+                  done: r.completed ?? r.item.completed,
                   movable: !r.derived,
                   lifted: drag?.id === r.item.id,
                   imminent:
-                    !r.item.completed && r.item.priority === 'high' && cell.date <= shift(p.today, 7)
+                    priority &&
+                    !r.item.completed &&
+                    r.item.priority === 'high' &&
+                    cell.date <= shift(p.today, 7)
                 }
               ]}
               onpointerdown={(e) => {
@@ -255,14 +271,25 @@
                 if (e.pointerId === start?.pointer) cancel();
               }}
               onclick={(e) => {
-                if (r.derived || !e.detail || !suppressClick) p.edit(r.item);
+                if (r.installment) p.loanPayment = r;
+                else if (r.derived || !e.detail || !suppressClick) p.edit(r.item);
               }}
               title={r.title + ' · ' + r.item.priority}
-              aria-label={r.title + ' · ' + r.item.priority + ' priority'}
+              aria-label={r.installment
+                ? r.title + (r.completed ? ', paid' : ', unpaid')
+                : priority
+                  ? r.title +
+                    ', ' +
+                    r.item.priority +
+                    ' priority' +
+                    (!r.item.completed && r.item.priority === 'high' && cell.date <= shift(p.today, 7)
+                      ? ', due soon or overdue'
+                      : '')
+                  : r.title}
             >
-              <span class="priority-mark">
-                {r.item.priority === 'high' ? '!!' : r.item.priority === 'medium' ? '!' : '·'}
-              </span>{r.title}
+              {#if priority}<span class="priority-mark">
+                  {r.item.priority === 'high' ? '!!' : r.item.priority === 'medium' ? '!' : '·'}
+                </span>{/if}{r.title}
             </button>
           {/each}
           {#if cell.rows.length > 3}<button class="more-items" onclick={() => select(cell.date)}>
@@ -272,39 +299,105 @@
       {/each}
     </div>
     <div class="calendar-footer">
-      <span><i class="legend-dot"></i> Events</span><span>
-        <i class="legend-dot task-dot"></i> Tasks
-      </span><span><i class="legend-dot admin-dot"></i> Life admin</span><span class="drag-hint">
-        Drag to reschedule
-      </span>
+      <div class="calendar-legend" role="group" aria-label="Calendar filters">
+        {#each palette as [key, label]}
+          <button
+            type="button"
+            class="calendar-filter"
+            data-calendar-filter={key}
+            aria-pressed={p.filters[key]}
+            onclick={() => (p.filters[key] = !p.filters[key])}
+          >
+            <i class={'legend-dot ' + (key === 'todo' ? 'task' : key) + '-dot'} aria-hidden="true"></i>
+            {key === 'todo' ? 'Tasks' : label}
+          </button>
+        {/each}
+      </div>
+      <div
+        id="calendar-clear-controls"
+        class={['calendar-clear-controls', { 'is-open': clearOpen }]}
+        role="group"
+        aria-label="Complete calendar items"
+        onpointerenter={(e) => {
+          if (e.pointerType === 'mouse') clearOpen = true;
+        }}
+        onpointerdown={(e) => {
+          if (e.pointerType !== 'mouse') clearOpen = true;
+        }}
+        onpointerleave={(e) => {
+          if (e.pointerType === 'mouse' && !e.currentTarget.contains(document.activeElement))
+            clearOpen = false;
+        }}
+        onfocusin={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) clearOpen = true;
+        }}
+        onfocusout={(e) => {
+          if (
+            !e.currentTarget.contains(e.relatedTarget as Node | null) &&
+            !e.currentTarget.matches(':hover')
+          )
+            clearOpen = false;
+        }}
+      >
+        <Hold
+          label="clear day"
+          id="clear-day"
+          controls="clear-month"
+          expanded={clearOpen}
+          disabled={p.busy}
+          action={() => complete(false)}
+          confirmation="Mark open items on the selected day complete? Loan installments must be completed individually."
+        />
+        <Hold
+          label="clear month"
+          id="clear-month"
+          class="calendar-clear-month"
+          duration={2700}
+          inert={!clearOpen}
+          disabled={p.busy}
+          action={() => complete(true)}
+          confirmation="Mark open items in this month complete? Loan installments must be completed individually."
+        />
+      </div>
     </div>
   </section>
   <aside class="right-column">
     <section class="side-card day-card" bind:this={dayPanel}>
       <div class="side-heading">
-        <p class="eyebrow">DAY VIEW</p>
-        <h3>{p.selected === p.today ? 'Today' : formatDate(p.selected, { weekday: 'long' })}</h3>
+        <h3 id="day-title">
+          {p.selected === p.today ? 'Today' : formatDate(p.selected, { weekday: 'long' })}
+        </h3>
       </div>
-      <p class="muted day-subtitle">
+      <p id="day-subtitle" class="muted day-subtitle">
         {formatDate(p.selected, { day: 'numeric', month: 'long', year: 'numeric' })}
       </p>
-      <div>
-        {#each ['Tasks', 'Events'] as title}
-          <section class="day-section">
-            <h4 class="day-section-title">{title}</h4>
-            {#each selected.filter((r) => (r.item.kind === 'todo') === (title === 'Tasks')) as r}<Entry
-                {...r}
-              />{:else}<p class="day-section-empty">No {title.toLowerCase()} for this day.</p>{/each}
-          </section>
-        {/each}
-      </div>
-      <button class="add-day" aria-label="Add to this day" onclick={() => p.create('event', p.selected)}>
+      {#key p.selected}
+        <div id="day-items" {@attach feed}>
+          {#each sections as section (section.title)}
+            <section class="day-section">
+              <h4 class="day-section-title">{section.title}</h4>
+              {#each section.entries as r (r.item.id)}
+                {#if r.installment}<LoanRow entry={r} />{:else}<Entry {...r} />{/if}
+              {:else}<p class="day-section-empty">
+                  No {section.title.toLowerCase()} for this day.
+                </p>{/each}
+            </section>
+          {/each}
+        </div>
+      {/key}
+      <button
+        class="add-day"
+        id="add-day"
+        aria-label="Add to this day"
+        onclick={() => p.create('event', p.selected)}
+      >
         ＋ <span>Add to this day</span>
       </button>
     </section>
   </aside>
 </div>
 <dialog
+  id="colors-dialog"
   aria-labelledby="palette-heading"
   bind:this={colorDialog}
   onclose={() => (preview = false)}
@@ -313,6 +406,7 @@
   }}
 >
   <form
+    id="colors-form"
     class="stack"
     onsubmit={async (e) => {
       e.preventDefault();
@@ -320,12 +414,18 @@
         colorDialog.close();
     }}
   >
-    <h2 id="palette-heading">Calendar colours</h2>
+    <div class="dialog-head"><h2 id="palette-heading">Calendar colours</h2></div>
+    <p class="muted">
+      {p.data.demo
+        ? 'Preview only: colours reset when the page reloads.'
+        : 'Colours are saved to your account.'}
+    </p>
     {#each palette as [key, label]}
       <div class="picker">
         <label for={'color-' + key}>{label}</label>
         <input
           type="color"
+          name={key}
           id={'color-' + key}
           value={tone(key)}
           disabled={p.busy}
@@ -430,6 +530,9 @@
     margin-top: 0;
   }
   .picker input[type='color'] {
+    width: 50px;
+    height: 40px;
+    padding: 3px;
     cursor: pointer;
   }
   .picker input:not([type='color']) {

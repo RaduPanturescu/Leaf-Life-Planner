@@ -1,0 +1,114 @@
+<script lang="ts">
+  import { tick } from 'svelte';
+  import { planner } from './planner.svelte';
+  import { labels, type Item } from './model';
+  import { showcaseFacts, displayName } from './fields';
+  import Hold from './Hold.svelte';
+  /** Read-only side of the shared sliding details/editor shell. */
+  let {
+    item,
+    editing,
+    busy,
+    close,
+    remove,
+    edit,
+    complete,
+    parent
+  }: {
+    item: Item;
+    editing: boolean;
+    busy: boolean;
+    close: () => void;
+    edit: () => void;
+    remove: () => void | Promise<unknown>;
+    complete?: () => Promise<void>;
+    parent?: Item;
+  } = $props();
+  const p = planner();
+  const title = $derived(displayName(item));
+  const portrait = $derived(item.kind === 'anniversary' && item.files[0]);
+  const facts = $derived(showcaseFacts(item, !!complete));
+  let message = $state('');
+  let pending = $state(false);
+  let editButton: HTMLButtonElement;
+  let locked = $derived(busy || pending);
+  async function act(action: () => void | Promise<unknown>) {
+    if (locked) return;
+    message = '';
+    pending = true;
+    try {
+      await action();
+    } catch (e) {
+      message = (e as Error).message;
+    } finally {
+      pending = false;
+    }
+  }
+  $effect(() => {
+    if (!editing) void tick().then(() => editButton?.focus({ preventScroll: true }));
+  });
+</script>
+
+<section class="showcase-panel" inert={editing} aria-hidden={editing}>
+  <header class="showcase-header">
+    <div class="showcase-identity">
+      {#if portrait}
+        <img class="showcase-avatar" src={p.src(portrait.id)} alt={'Photo of ' + title} />
+      {/if}
+      <p class="showcase-kicker">
+        {item.kind === 'event' ? 'Event' : labels[item.kind]}{parent ? ' · ' + parent.title : ''}
+      </p>
+      <h2 class="showcase-title" id="showcase-title">{title}</h2>
+    </div>
+    <button
+      class="showcase-close"
+      type="button"
+      aria-label="Close details"
+      disabled={locked}
+      onclick={close}
+    >
+      ×
+    </button>
+  </header>
+  {#if facts.length}
+    <dl class="showcase-facts">
+      {#each facts as [label, value]}
+        <div class="showcase-fact">
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      {/each}
+    </dl>
+  {/if}
+  {#if !portrait && item.files.length}
+    <h3 class="showcase-gallery-title">Photos and receipts</h3>
+    <div class="showcase-gallery">
+      {#each item.files as file, index (file.id)}
+        <a
+          href={p.src(file.id)}
+          target="_blank"
+          rel="noreferrer"
+          data-sveltekit-reload
+          download={file.mime === 'application/pdf' ? 'document.pdf' : undefined}
+        >
+          {#if file.mime === 'application/pdf'}PDF ↓{:else}<img
+              src={p.src(file.id)}
+              alt={'Photo ' + (index + 1)}
+            />{/if}
+        </a>
+      {/each}
+    </div>
+  {/if}
+  {#if message}<p class="error showcase-error" role="alert">{message}</p>{/if}
+  <div class="showcase-actions">
+    {#if complete}
+      <button type="button" class="secondary" disabled={locked} onclick={() => act(complete!)}>
+        {item.completed ? 'Mark incomplete' : 'Mark complete'}
+      </button>
+    {/if}
+    <Hold action={() => act(remove)} label="delete" class="showcase-delete" disabled={locked} />
+    <button type="button" bind:this={editButton} class="primary" disabled={locked} onclick={edit}>
+      Edit
+    </button>
+  </div>
+</section>

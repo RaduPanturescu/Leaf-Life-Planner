@@ -7,8 +7,11 @@
 @import './theme/anniversaries.css';
 @import './theme/todos.css';
 @import './theme/budget.css';
+@import './theme/budget-net-worth.css';
+@import './theme/budget-cards.css';
 @import './theme/loans.css';
 @import './theme/profile.css';
+@import './theme/showcase.css';
 
 /* Svelte-only controls and responsive layout adjustments. */
 :root {
@@ -40,6 +43,7 @@ a {
   color: var(--accent);
 }
 .account a {
+  padding: 5px;
   margin-left: auto;
   text-decoration: none;
   color: #899294;
@@ -61,8 +65,7 @@ a {
 .push {
   margin-left: auto;
 }
-.stack,
-.loan-dialog form.stack {
+.stack {
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -100,35 +103,14 @@ a {
 .line .danger {
   color: var(--bad);
 }
-.hold {
-  position: relative;
-  overflow: hidden;
-  touch-action: none;
-  user-select: none;
-  min-height: 41px;
-}
-.hold.holding:before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: currentColor;
-  opacity: 0.2;
-  transform-origin: left;
-  animation: hold 1.2s linear;
-}
-@keyframes hold {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
-}
 .calendar-day {
   position: relative;
 }
-.date-number,
-.more-items {
+button.date-number {
+  padding-inline: 0;
+}
+button.date-number,
+button.more-items {
   border: 0;
   background: transparent;
   padding-block: 0;
@@ -142,223 +124,27 @@ a {
 .more-items {
   position: relative;
 }
-.task-dot {
-  background: var(--calendar-todo);
-}
-.calendar-card,
-.calendar-layout,
-.right-column,
-.calendar-grid,
-.day-entry,
-.list-entry {
-  min-width: 0;
-}
 .day-card {
   scroll-margin: 20px;
 }
-.confetti {
-  position: fixed;
-  width: 6px;
-  height: 9px;
-  pointer-events: none;
-  z-index: 10;
-  border-radius: 2px;
-}
-.custom-task.copy {
-  border-left: 3px solid var(--calendar-todo);
-  padding-left: 9px;
+body:has(dialog:modal) {
+  overflow: hidden;
 }
 @media (prefers-reduced-motion: reduce) {
   .sidebar {
     transition: none;
   }
 }
-.estimate small {
-  display: block;
-  color: var(--sub);
-}
-
-.fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 15px;
-  min-width: 0;
-  border: 0;
-  padding: 0;
-  margin: 0;
-}
-.fields .wide {
-  grid-column: 1/-1;
-}
-.fields label.wide,
-.fields p.wide,
-.fields details.wide,
-.fields small.wide {
-  display: block;
-}
-.fields label,
 input,
 select,
 textarea {
   min-width: 0;
-}
-textarea {
-  min-height: 84px;
-}
-input[type='checkbox'] {
-  width: 18px;
-  height: 18px;
-  margin: 0;
-}
-input[type='color'] {
-  height: 40px;
-  padding: 3px;
 }
 .row input {
   margin-top: 0;
 }
 .row input[type='email'] {
   flex: 1 1 190px;
-}
-dialog .close {
-  display: grid;
-  place-items: center;
-}
-dialog.loan-dialog,
-dialog.budget-dialog {
-  padding: 0;
-}
-.loan-dialog {
-  --loan-green: #25866f;
-  --loan-line: #dfe9e4;
-  --loan-surface: white;
-  --loan-ink: #20302b;
-  --loan-muted: #687a73;
-}
-.loan-dialog input,
-.loan-dialog select {
-  margin: 0;
-}
-.loan-property-head h3,
-.loan-property-head > div:first-child,
-.loan-metric,
-.loan-cost-row {
-  overflow-wrap: anywhere;
-  min-width: 0;
-}
-.loan-property .loan-muted,
-.loan-property .loan-progress-panel > small {
-  display: block;
-  color: var(--sub);
-  margin-block: 8px;
-}
-.loan-analysis-panel h4,
-.loan-progress-panel h4 {
-  margin: 0 0 12px;
-}
-.loan-property .loan-cost-row strong {
-  flex: 0 1 auto;
-}
-.loan-property .loan-donut-center {
-  background: var(--loan-surface);
-}
-.loan-progress-panel .loan-progress-metrics {
-  margin-bottom: 10px;
-}
-.loan-empty h3 {
-  margin: 10px 0 6px;
-}
-.budget-dashboard {
-  grid-template-columns: minmax(0, 1fr);
-}
-.budget-transaction {
-  width: 100%;
-  border: 0;
-  border-bottom: 1px solid var(--budget-border);
-  background: none;
-  color: inherit;
-  text-align: left;
-}
-.budget-legend {
-  flex-wrap: wrap;
-}
-[data-theme='dark'] .budget-range-button.is-active {
-  color: #171b1c;
-}
-.bars {
-  position: relative;
-  display: flex;
-  height: 162px;
-  margin: 24px 0 28px;
-}
-.bars .column::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 5px;
-  right: 5px;
-  border-top: 1px solid var(--budget-border);
-}
-.bars.year {
-  margin-bottom: 44px;
-}
-.bars svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  pointer-events: none;
-}
-.column b {
-  position: absolute;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--net);
-}
-.column {
-  min-width: 0;
-  display: flex;
-  gap: 3px;
-  flex: 1;
-  align-items: end;
-  justify-content: center;
-  position: relative;
-}
-.column i {
-  display: block;
-  position: relative;
-  bottom: 50%;
-  border-radius: 4px 4px 0 0;
-  width: min(24%, 18px);
-}
-
-.column small {
-  position: absolute;
-  top: calc(100% + 6px);
-  text-align: center;
-  line-height: 1.35;
-}
-.bars.year small {
-  font-size: clamp(0.6rem, 0.9vw, 0.77rem);
-  white-space: nowrap;
-}
-@media (max-width: 400px) {
-  .bars.year small {
-    font-size: 0.56rem;
-  }
-}
-
-.records-card .records-body {
-  gap: 12px;
-}
-.facts small {
-  color: var(--sub);
-  display: block;
-  text-transform: capitalize;
 }
 .gallery {
   display: flex;
@@ -407,39 +193,5 @@ hr {
     background: #0005;
     border: none;
     z-index: 4;
-  }
-  .topbar .mobile-menu {
-    color: inherit;
-  }
-  .fields {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .calendar-actions {
-    flex-shrink: 0;
-  }
-  .calendar-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .heading {
-    gap: 10px;
-  }
-  .loan-property-head {
-    align-items: flex-start;
-  }
-  .budget-month-nav {
-    gap: 10px;
-  }
-  .budget-panel {
-    padding: 16px;
-  }
-}
-@media (max-width: 365px) {
-  .calendar-head,
-  .heading,
-  .budget-panel-head {
-    flex-wrap: wrap;
-  }
-  .budget-summary-grid {
-    grid-template-columns: minmax(0, 1fr);
   }
 }

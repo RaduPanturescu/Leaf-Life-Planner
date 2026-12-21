@@ -5,6 +5,8 @@ export default defineConfig({
   optimizeDeps: { include: ['pdf-lib'] },
   server: {
     host: '127.0.0.1',
+    // File changes during a Playwright run must not reload the app mid-interaction.
+    ...(process.env.LEAF_E2E === '1' ? { hmr: false, watch: null } : {}),
     fs: {
       deny: [
         '.env',

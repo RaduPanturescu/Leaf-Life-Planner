@@ -1,0 +1,36 @@
+.has-showcase { overflow-x: hidden; }
+.showcase-shell { position: relative; overflow: hidden; }
+.showcase-panel, .showcase-shell > form {
+  width: 100%;
+  box-sizing: border-box;
+  transition: transform 260ms ease, opacity 200ms ease, visibility 260ms;
+}
+.showcase-panel { padding: 27px; }
+.showcase-shell > form { position: absolute; top: 0; left: 0; visibility: hidden; opacity: 0; transform: translateX(12%); }
+.showcase-editing > .showcase-panel { position: absolute; top: 0; left: 0; visibility: hidden; opacity: 0; transform: translateX(-12%); }
+.showcase-editing > form { position: relative; visibility: visible; opacity: 1; transform: translateX(0); }
+.showcase-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.showcase-identity { min-width: 0; }
+.showcase-kicker { margin: 0 0 6px; color: var(--muted, #687875); font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; }
+.showcase-title { margin: 0; overflow-wrap: anywhere; }
+.showcase-close, .showcase-back { border: 0; background: transparent; color: inherit; cursor: pointer; }
+.showcase-close { font-size: 1.7rem; line-height: 1; }
+.showcase-back { display: block; grid-column: 1 / -1; width: fit-content; padding: 0; margin-bottom: 16px; font-weight: 700; }
+.showcase-avatar { width: 76px; height: 76px; object-fit: cover; border-radius: 50%; margin-bottom: 14px; }
+.showcase-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 24px 0; }
+.showcase-fact { min-width: 0; }
+.showcase-fact dt { color: var(--muted, #687875); font-size: .76rem; font-weight: 700; margin-bottom: 4px; }
+.showcase-fact dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.showcase-gallery { display: flex; flex-wrap: wrap; gap: 10px; }
+.showcase-gallery img { width: 100px; height: 100px; object-fit: cover; border-radius: 9px; }
+.showcase-gallery-title { font-size: .9rem; }
+.showcase-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 9px; margin-top: 24px; }
+.showcase-actions .showcase-delete { margin-right: auto; }
+.showcase-error:empty { display: none; }
+@media (max-width: 520px) {
+  .showcase-panel { padding: 20px; }
+  .showcase-facts { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .showcase-panel, .showcase-shell > form { transition: none; }
+}

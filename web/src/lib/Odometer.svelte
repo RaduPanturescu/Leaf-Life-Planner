@@ -19,10 +19,13 @@
       for (const motion of node.getAnimations()) motion.cancel();
       node.dataset.old = before;
       node.style.setProperty('--from', up ? '-100%' : '100%');
-      node.animate(
+      const animation = node.animate(
         [{ transform: up ? 'translateY(100%)' : 'translateY(-100%)' }, { transform: 'translateY(0)' }],
         { duration: 260 + Math.min(place, 6) * 18, easing: 'cubic-bezier(.2,.8,.2,1)' }
       );
+      animation.onfinish = () => {
+        if (!node.getAnimations().length) delete node.dataset.old;
+      };
     }
   });
 </script>
@@ -35,21 +38,22 @@
   .odometer span {
     font-size: inherit;
     color: inherit;
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: inherit;
   }
   .odometer {
     white-space: nowrap;
   }
-  .slot {
+  /* Use ordinary inline text until a digit rolls. This preserves the surrounding font's spacing. */
+  .slot:has(.digit:global([data-old])) {
     display: inline-block;
-    overflow: clip;
+    overflow-y: clip;
     vertical-align: bottom;
   }
-  .digit {
+  .digit:global([data-old]) {
     display: block;
     position: relative;
   }
-  .digit::before {
+  .digit:global([data-old])::before {
     content: attr(data-old) / '';
     position: absolute;
     left: 0;

@@ -25,7 +25,12 @@ export const categories = {
   income: 'Income',
   other: 'Other'
 };
-export const defaultColors = { event: '#5281dd', todo: '#ca9453', admin: '#628e86' };
+export const defaultColors = {
+  event: '#5281dd',
+  todo: '#ca9453',
+  admin: '#628e86',
+  anniversary: '#b77ab7'
+};
 export type Colors = typeof defaultColors;
 /** Public account projection. Identity tokens and provider subjects stay on the server. */
 export interface Member {
@@ -50,7 +55,7 @@ export interface Details {
   person?: string;
   gift_ideas?: string;
   /** Absent on pre-profile legacy records. A record owns zero or more activities. */
-  entity_type?: 'record' | 'activity';
+  entity_type?: 'record' | 'activity' | 'list';
   /** Only a same-owner, same-kind record UUID is valid here. */
   parent_id?: string;
   activity_type?: string;
@@ -71,9 +76,19 @@ export interface Details {
   species?: string;
   breed?: string;
   birthday?: string;
+  color?: string;
+  /** String booleans keep D1 details compatible with the editor and importer. */
+  neutered?: 'true' | 'false';
+  chipped?: 'true' | 'false';
+  /** Daily occurrences include both the start date and optional final day. */
+  recurrence?: 'daily';
+  end_date?: string;
   doses_per_day?: string;
   dosage?: string;
-  budget_type?: 'transaction' | 'card';
+  budget_type?: 'transaction' | 'card' | 'net_worth';
+  brand?: 'visa' | 'mastercard' | 'revolut' | 'bancontact';
+  /** YYYY-MM, shown as a reminder on the final day of the month. */
+  expiry_month?: string;
   amount?: string;
   direction?: 'expense' | 'income';
   category?: keyof typeof categories;
@@ -99,6 +114,8 @@ export interface Details {
   monthly_rent?: string;
   /** Empty estimates progress by date. An explicit zero overrides that estimate. */
   payments_made?: string;
+  /** Once a loan has recorded payments its original terms stay locked. */
+  history_locked?: '1';
   interest?: string;
   years?: string;
 }
@@ -171,8 +188,17 @@ export interface EditorState {
 
 /** Mutation contract. New uploads use multipart alongside the save command. */
 export type Command =
-  | { op: 'save'; item: Draft; id?: string; createId?: string; version?: string; keep: string[] }
-  | { op: 'delete'; id: string }
+  | {
+      op: 'save';
+      item: Draft;
+      id?: string;
+      createId?: string;
+      version?: string;
+      installment?: number;
+      keep: string[];
+    }
+  | { op: 'delete'; id: string; version?: string; emptyListId?: string }
+  | { op: 'shopping'; list: string; rows: { title: string; quantity: string }[] }
   | { op: 'clear'; ids: string[]; list: string }
   | { op: 'profile'; name: string }
   | { op: 'colors'; colors: Colors }

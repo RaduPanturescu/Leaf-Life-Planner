@@ -18,7 +18,6 @@ test('account, calendar, task, files and admin work with local bindings', async 
   const t = 'Read ' + Date.now();
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const edit = page.getByRole('dialog');
-  const name = edit.getByLabel('Name', { exact: true });
   const save = async () => {
     await button('Save').click();
     await expect(edit).not.toBeVisible();
@@ -27,21 +26,22 @@ test('account, calendar, task, files and admin work with local bindings', async 
   await page.waitForLoadState('networkidle');
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
   await page.screenshot({ path: '.wrangler/desktop.png' });
-  await button('Add to this day').click();
-  await edit.getByRole('combobox', { name: 'Category', exact: true }).selectOption('todo');
-  await name.fill(t);
-  await save();
+  const today = await page.locator('.calendar-day.selected').getAttribute('data-day');
   await button('To-do lists').click();
+  await button('Add to-do').click();
+  await edit.getByLabel('Task name').fill(t);
+  await edit.getByLabel('Due date').fill(today!);
+  await button('Save Item').click();
   await button('Mark complete ' + t).click();
-  await page.locator('summary').filter({ hasText: 'Completed' }).click();
+  await expect(page.locator('.todo-completed')).toHaveAttribute('open', '');
   await expect(button('Mark incomplete ' + t)).toBeVisible();
   await expect(page.locator('.sync-status')).toHaveCount(0);
   await page.reload();
   await page.waitForLoadState('networkidle');
   await expect(button('Mark incomplete ' + t)).toBeVisible();
   await button('Documents').click();
-  await button('Add new').click();
-  await name.fill(t + ' document');
+  await button('Add document').click();
+  await edit.getByLabel('Document name').fill(t + ' document');
   await edit.getByLabel('Expiry date').fill('2028-03-01');
   const pdf = await PDFDocument.create();
   pdf.addPage();
@@ -52,7 +52,7 @@ test('account, calendar, task, files and admin work with local bindings', async 
   });
   await expect(edit.getByText('Preview PDF')).toBeVisible({ timeout: 15000 });
   await save();
-  const doc = page.locator('details.panel').filter({ hasText: t + ' document' });
+  const doc = page.locator('details.records-card').filter({ hasText: t + ' document' });
   await expect(doc.locator('a')).toBeVisible();
   await expect(doc.locator('a')).toHaveAttribute('href', /^\/file\//);
   const fileUrl = await doc.locator('a').getAttribute('href');
@@ -72,7 +72,7 @@ test('account, calendar, task, files and admin work with local bindings', async 
   await expect(page.getByText(email)).toBeVisible();
   expect(errors).toEqual([]);
 });
-test('mobile demo exercises every view without persistence', async ({ page }) => {
+test('mobile demo navigates each planner view without horizontal overflow', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   const errors: string[] = [];
   page.on('pageerror', (e) => console.error(e.message));
@@ -87,6 +87,7 @@ test('mobile demo exercises every view without persistence', async ({ page }) =>
     'To-do lists',
     'Shopping',
     'Anniversaries',
+    'Documents',
     'Vehicles',
     'Pets',
     'Medication',
@@ -97,7 +98,11 @@ test('mobile demo exercises every view without persistence', async ({ page }) =>
   ]) {
     await page.getByRole('button', { name: 'Menu' }).click();
     await page.getByRole('button', { name, exact: true }).click();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      name === 'Administration' ? 'Admin' : name
+    );
+    if (name === 'Documents' || name === 'Pets')
+      await expect(page.locator('#list-count')).toHaveText('0 records');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   }
   expect(errors).toEqual([]);

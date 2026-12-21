@@ -1,3 +1,4 @@
+import { checkLoanVersions } from './loans-bindings';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -31,7 +32,14 @@ test('D1 and R2 with separate owners and a protected admin', async (t) => {
   await assert.rejects(authenticate(db, a.email, 'impostor', issuedAt));
   await assert.rejects(authenticate(db, 'unknown@example.test', 'three', issuedAt));
   assert.equal(await administration(env, b), undefined);
-  const palette = { event: '#abc123', todo: '#ff4782', admin: '#223344' };
+  await db
+    .prepare('UPDATE users SET colors=? WHERE id=?')
+    .bind(JSON.stringify({ event: '#aabbcc', todo: '#ff4782', admin: '#223344' }), b.id)
+    .run();
+  const legacy = await authenticate(db, b.email, 'two', issuedAt);
+  assert.equal(legacy.colors.anniversary, a.colors.anniversary);
+  assert.equal(legacy.colors.event, '#aabbcc');
+  const palette = { event: '#abc123', todo: '#ff4782', admin: '#223344', anniversary: '#1122aa' };
   await mutate(env, b, { op: 'colors', colors: palette });
   assert.deepEqual((await authenticate(db, b.email, 'two', issuedAt)).colors, palette);
   assert.deepEqual((await authenticate(db, a.email, 'one', issuedAt)).colors, a.colors);
@@ -90,6 +98,51 @@ test('D1 and R2 with separate owners and a protected admin', async (t) => {
   await mutate(env, b, del);
   await cleanup(env);
   assert.equal(await env.FILES.get(record.files[0].id), null);
+  await checkLoanVersions(env, a, b);
+  const list = {
+    op: 'shopping' as const,
+    list: 'Trip',
+    rows: [
+      { title: 'Apples', quantity: '2' },
+      { title: 'Tea', quantity: '3 packs' }
+    ]
+  };
+  await mutate(env, b, list);
+  await assert.rejects(mutate(env, b, list));
+  await mutate(env, a, { ...list, rows: [] });
+  for (const owner of [a, b]) {
+    const rows = (await planner(db, owner.id)).filter((i) => i.kind === 'shopping');
+    assert.equal(rows.length, owner === a ? 1 : 3);
+    assert.equal(rows.filter((i) => i.details.entity_type === 'list').length, 1);
+    if (owner === b) assert.equal(rows.find((i) => i.title === 'Tea')?.details.quantity, '3 packs');
+    await mutate(env, owner, { op: 'clear', list: list.list, ids: rows.map((i) => i.id) });
+  }
+  const old = crypto.randomUUID(),
+    emptyListId = crypto.randomUUID();
+  await mutate(env, a, {
+    op: 'save',
+    createId: old,
+    item: { ...blank('shopping'), title: 'Fruit', details: { list: 'Old list' } },
+    keep: []
+  });
+  await mutate(env, a, { op: 'delete', id: old, emptyListId });
+  assert.deepEqual((await planner(db, a.id)).find((i) => i.id === emptyListId)?.details, {
+    entity_type: 'list',
+    list: 'Old list'
+  });
+  await mutate(env, a, { op: 'delete', id: emptyListId });
+  const baseline: Draft = {
+    ...blank('budget', '2026-03-01'),
+    title: 'Starting balance',
+    details: { budget_type: 'net_worth', amount: '-4.50' }
+  };
+  const attempts = await Promise.allSettled(
+    [1, 2].map(() => mutate(env, a, { op: 'save', item: baseline, keep: [] }))
+  );
+  assert.equal(attempts.filter((r) => r.status === 'fulfilled').length, 1);
+  const balances = (await planner(db, a.id)).filter((i) => i.details.budget_type === 'net_worth');
+  assert.equal(balances.length, 1);
+  await mutate(env, a, { op: 'delete', id: balances[0].id });
   const cap = {
     op: 'cap' as const,
     rate: storageRate(false),

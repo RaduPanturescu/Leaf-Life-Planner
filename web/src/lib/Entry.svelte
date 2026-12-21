@@ -1,79 +1,89 @@
 <script lang="ts">
   import { planner } from './planner.svelte';
-  import { formatDate, euro, payment } from './domain';
+  import { formatDate } from './domain';
   import { defaultColors, labels, type Item } from './model';
-
   let {
     item,
     title,
-    derived: projected = false
-  }: { item: Item; title?: string; derived?: boolean } = $props();
+    derived: projected = false,
+    date
+  }: { item: Item; title?: string; derived?: boolean; date?: string } = $props();
   const p = planner();
-  let d = $derived(item.details);
-  const todo = $derived(item.kind === 'todo');
-  const shopping = $derived(p.view === 'shopping');
   const daily = $derived(p.view === 'calendar');
-  let description = $derived(
-    (todo
-      ? [
-          item.date &&
-            formatDate(item.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
-          d.list,
-          item.completed ? 'Completed' : ''
-        ]
-      : [
-          item.kind === 'event' ? 'Event' : labels[item.kind],
-          item.date && !projected && formatDate(item.date),
-          d.time,
-          d.location,
-          d.dosage,
-          d.doses_per_day && d.doses_per_day + ' times per day',
-          d.activity_type,
-          item.kind === 'loan' && payment(d) && euro(Math.round(payment(d)! * 100)) + ' / month',
-          d.amount && euro(Math.round(+d.amount * 100))
-        ]
-    )
-      .filter(Boolean)
-      .join(' · ')
+  const todo = $derived(item.kind === 'todo');
+  const checkable = $derived(
+    !projected && !['anniversary', 'medication'].includes(item.kind) && !item.details.budget_type
   );
+  const description = $derived.by(() => {
+    if (todo)
+      return [
+        item.date &&
+          formatDate(item.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+        !daily && item.details.list,
+        !daily && item.completed && 'Completed'
+      ]
+        .filter(Boolean)
+        .join(' · ');
+    if (daily) return formatDate(date ?? p.selected);
+    return [
+      labels[item.kind],
+      item.date && formatDate(item.date),
+      item.details.doses_per_day && item.details.doses_per_day + ' times per day'
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  });
 </script>
 
 <div
   class={[
-    shopping ? 'shopping-line' : daily ? 'day-entry' : 'list-entry',
-    { 'todo-row': todo, 'todo-done': todo && item.completed, crossed: shopping && item.completed }
+    daily ? 'day-entry' : 'list-entry',
+    {
+      'todo-row': todo,
+      'todo-done': todo && item.completed,
+      'item-done': !todo && !projected && item.completed
+    }
   ]}
+  data-feed-skip={daily && item.kind === 'shopping' ? '' : undefined}
+  data-todo-id={todo ? item.id : undefined}
+  data-item-id={!todo ? item.id : undefined}
 >
-  {#if !projected && item.kind !== 'anniversary' && !d.budget_type}
+  {#if checkable}
     <button
+      type="button"
+      class={[todo ? 'todo-check' : 'check', { checked: item.completed }]}
       disabled={p.busy}
-      class={[shopping ? 'shopping-toggle' : todo ? 'todo-check' : 'check', { checked: item.completed }]}
       data-toggle={item.id}
       aria-label={(item.completed ? 'Mark incomplete ' : 'Mark complete ') + item.title}
+      aria-pressed={item.completed}
       onclick={(e) => p.toggle(item, e.currentTarget, e.detail === 0)}
     >
-      {#if item.completed && !todo && (!daily || shopping)}✓{/if}
+      {item.completed && (todo || !daily) ? '✓' : ''}
     </button>
   {:else if daily}<span class="day-check-spacer" aria-hidden="true"></span>{/if}
   <button
+    type="button"
     class={[
-      shopping ? 'shopping-edit' : 'item-content',
-      'copy',
+      'item-content',
       {
         'todo-content': todo,
-        'custom-task': !daily && (todo || shopping) && p.data.user.colors.todo !== defaultColors.todo
+        'custom-task': !daily && todo && p.data.user.colors.todo !== defaultColors.todo
       }
     ]}
+    aria-label={todo ? 'View ' + item.title : undefined}
     onclick={() => p.edit(item)}
   >
-    {#if shopping}<span class="shopping-name">{item.title}</span><small>{d.quantity || ''}</small>
-    {:else}<strong>{title || item.title}</strong>{#if description}<small>{description}</small>{/if}
-      {#if d.activity_type && item.notes}<span>{item.notes}</span>{/if}
-    {/if}
+    <strong>{title || item.title}</strong>
+    {#if description}<small>{description}</small>{/if}
   </button>
-  {#if !todo && !shopping && (!daily || item.date || projected)}<span
-      class={['priority', item.priority]}
-    >
-      {item.priority} priority
-    </span>{/if}
+  {#if !todo && item.kind !== 'medication' && (!projected || item.kind !== 'budget') && (!daily || item.date || projected)}
+    <span class={['priority', item.priority]}>{item.priority} priority</span>
+  {/if}
 </div>
+
+<style>
+  .custom-task {
+    border-left: 3px solid var(--calendar-todo);
+    padding-left: 9px;
+  }
+</style>

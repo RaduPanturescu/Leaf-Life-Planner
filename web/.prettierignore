@@ -1,0 +1,2 @@
+# These stylesheets are kept byte-for-byte in sync with the reference theme.
+src/theme/*.css
