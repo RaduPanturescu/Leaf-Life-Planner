@@ -8,11 +8,11 @@ import { createServer as createViteServer } from 'vite';
 
 const staticFile = (name: string) => new URL(`../static/${name}`, import.meta.url);
 
-test('iOS link and fallback contain the 180px Leaf logo', async () => {
+test('iOS link points to the pinned public logo and fallback contains the 180px Leaf logo', async () => {
   const html = await readFile(new URL('../src/app.html', import.meta.url), 'utf8');
   assert.match(
     html,
-    /<link rel="apple-touch-icon" sizes="180x180" href="\/apple-touch-icon-v5\.png"\s*\/>/
+    /<link rel="apple-touch-icon" sizes="180x180" href="https:\/\/raw\.githubusercontent\.com\/RaduPanturescu\/Leaf-Life-Planner\/04f01fdb8fe221b66f3748786b4d134546567b68\/web\/static\/apple-touch-icon-v5\.png" referrerpolicy="no-referrer"\s*\/>/
   );
   const png = await readFile(staticFile('apple-touch-icon-v5.png'));
   assert.deepEqual(png, await readFile(staticFile('apple-touch-icon.png')));

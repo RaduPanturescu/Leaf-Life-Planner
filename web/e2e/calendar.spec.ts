@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { fileURLToPath } from 'node:url';
 
 test('overview shows the current total net worth from the budget', async ({ page }) => {
   await page.goto('/?preview=1');
@@ -84,6 +85,14 @@ test('preview profile and admin controls work independently of hosted credential
 });
 
 test('install icons are full-size Leaf renders on desktop and mobile', async ({ page }) => {
+  const touchIcon = 'https://raw.githubusercontent.com/RaduPanturescu/Leaf-Life-Planner/04f01fdb8fe221b66f3748786b4d134546567b68/web/static/apple-touch-icon-v5.png';
+  await page.route(touchIcon, (route) =>
+    route.fulfill({
+      path: fileURLToPath(new URL('../static/apple-touch-icon-v5.png', import.meta.url)),
+      contentType: 'image/png',
+      headers: { 'Access-Control-Allow-Origin': '*' }
+    })
+  );
   await page.goto('/?preview=1');
   await page.waitForLoadState('networkidle');
   const icons = await page.evaluate(async () => {
@@ -98,6 +107,7 @@ test('install icons are full-size Leaf renders on desktop and mobile', async ({ 
     return Promise.all(
       images.map(async ({ src, sizes }) => {
         const img = new Image();
+        img.crossOrigin = 'anonymous';
         img.src = src;
         await img.decode();
         const canvas = document.createElement('canvas');

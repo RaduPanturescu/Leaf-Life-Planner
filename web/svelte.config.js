@@ -15,7 +15,12 @@ export default {
         'base-uri': ['none'],
         'frame-ancestors': ['none'],
         'style-src': ['self', 'unsafe-inline'],
-        'img-src': ['self', 'blob:', 'data:'],
+        'img-src': [
+          'self',
+          'blob:',
+          'data:',
+          'https://raw.githubusercontent.com/RaduPanturescu/Leaf-Life-Planner/04f01fdb8fe221b66f3748786b4d134546567b68/web/static/apple-touch-icon-v5.png'
+        ],
         'worker-src': ['self', 'blob:']
       }
     }

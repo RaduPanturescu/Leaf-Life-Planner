@@ -1,32 +1,29 @@
 # Installed Leaf icons
 
-The iPhone home-screen icon is a 180×180 PNG of the Leaf mark, linked at
-`/apple-touch-icon-v5.png`; `/apple-touch-icon.png` is the conventional fallback.
-Both are non-sensitive static assets, not planner data. The manifest's icons are
-for other install surfaces. The current app has no service worker; Cloudflare
-serves static files before the SvelteKit authentication hook, but Access can
-still protect them. The `web/_headers` rules require revalidation for both touch
-icons. The app's dynamic responses remain private and no-store.
+The iPhone home-screen icon is a 180×180 PNG of the Leaf mark. The touch icon
+link points to the public GitHub copy pinned to a specific commit, so iOS can
+retrieve it without an Access session. GitHub receives the icon request; the
+link requests no referrer. The local `/apple-touch-icon-v5.png` and conventional
+`/apple-touch-icon.png` remain available but can be protected by Access. These
+are non-sensitive static assets, not planner data. The manifest's icons are for
+other install surfaces. The current app has no service worker; the app's dynamic
+responses remain private and no-store.
 
-Cloudflare Access is an outer gate and can intercept icon fetches before they
-reach Leaf, including fetches without the browser's login cookies. If so, an
-iPhone may display a generic initial instead. Keep the hostname-wide Access
-policy and no-bypass guidance in the README. Deploying the code does not change
-Access configuration. If icon retrieval is blocked, the administrator should
-separately review any narrowly scoped Access configuration against the security
-requirements; no configuration change is automatic or assumed necessary.
+Cloudflare Access is an outer gate and can intercept same-origin icon fetches
+without browser login cookies. Keep the hostname-wide Access policy and no-bypass
+guidance in the README. Deploying the code does not change Access configuration.
 
-After deployment, verify each icon can be retrieved in the intended signed-in
-installation flow: check for status 200, `Content-Type: image/png`, a
-revalidating cache header, and the actual image rather than a login page. Check
-without cookies or authorization as well to diagnose whether Access intercepts
-icon requests; a redirect or denial is consistent with the existing protection.
-Test each hostname and verify `/`, `/action`, and a sample attachment remain
-protected without a session. An existing iOS shortcut may retain its old icon:
-reload in Safari and remove and re-add the home-screen shortcut if needed.
+After deployment, verify the page links to the public icon, and that it returns
+status 200, `Content-Type: image/png`, and the actual image without cookies or
+authorization. Test each app hostname and verify `/`, `/action`, and a sample
+attachment remain protected without a session. An existing iOS shortcut may
+retain its old icon: reload in Safari and remove and re-add it if needed. Confirm
+the result on a physical iPhone.
 
 When the mark changes, run `node scripts/icons.mjs` in `web/` with Playwright
-Chromium installed or `LEAF_BROWSER` set. Give the touch icon a new filename in
-the generator and `src/app.html`, and retain the unversioned fallback. Review
-icon retrieval after deployment. Update the manifest versions for its changed images.
-Run `npx tsx --test tests/install-icon.test.ts` for local checks.
+Chromium installed or `LEAF_BROWSER` set. Publish the new PNG to the public
+repository first, then update the pinned commit and filename in `src/app.html`,
+the matching CSP in `svelte.config.js`, and the icon tests. Retain the
+unversioned fallback and update the manifest versions for its changed images.
+Review icon retrieval after deployment. Run `npx tsx --test
+tests/install-icon.test.ts` for local checks.
