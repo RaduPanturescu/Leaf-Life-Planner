@@ -1,5 +1,49 @@
 import { test, expect } from '@playwright/test';
 
+test('overview shows the current total net worth from the budget', async ({ page }) => {
+  await page.goto('/?preview=1');
+  await page.waitForLoadState('networkidle');
+  const worth = page.locator('#stat-worth');
+  await expect(worth).toHaveText('Not set');
+  await page.getByRole('button', { name: 'Budget', exact: true }).click();
+  await page.getByRole('button', { name: 'Net worth', exact: true }).click();
+  await page.getByRole('button', { name: 'Set starting value' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Starting net worth').fill('1000');
+  await dialog.getByLabel('Starting date').fill('2025-01-01');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  const flip = page.locator('.budget-net-flip');
+  await expect(flip).toHaveAttribute('aria-pressed', 'true');
+  const budgetWorth = await flip.locator('.budget-net-back strong').innerText();
+  await page.getByRole('button', { name: 'Overview', exact: true }).click();
+  await expect(worth).toHaveText(budgetWorth);
+  await expect(page.getByText('Coming up in 7 days')).toHaveCount(0);
+});
+
+test('mobile calendar legend spans the grid and the day panel stays close', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?preview=1');
+  await page.waitForLoadState('networkidle');
+  const grid = page.locator('#calendar-grid');
+  const legend = page.getByRole('group', { name: 'Calendar filters' });
+  const clear = page.locator('#clear-day');
+  const day = page.locator('.day-card');
+  const gridBox = (await grid.boundingBox())!;
+  const legendBox = (await legend.boundingBox())!;
+  const clearBox = (await clear.boundingBox())!;
+  const dayBox = (await day.boundingBox())!;
+  expect(Math.abs(legendBox.x - gridBox.x)).toBeLessThan(1);
+  expect(Math.abs(legendBox.width - gridBox.width)).toBeLessThan(1);
+  expect(dayBox.y - (clearBox.y + clearBox.height)).toBeGreaterThanOrEqual(12);
+  expect(dayBox.y - (clearBox.y + clearBox.height)).toBeLessThanOrEqual(20);
+  await expect(page.locator('.right-column')).toHaveCSS('border-top-width', '0px');
+  await clear.focus();
+  const monthBox = (await page.locator('#clear-month').boundingBox())!;
+  const expandedDayBox = (await day.boundingBox())!;
+  expect(expandedDayBox.y).toBeGreaterThanOrEqual(monthBox.y + monthBox.height);
+});
+
 test('calendar filters keep day details and clearing completes the selected date', async ({ page }) => {
   await page.goto('/?preview=1');
   await page.waitForLoadState('networkidle');

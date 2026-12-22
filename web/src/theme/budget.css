@@ -170,7 +170,7 @@
 .budget-transaction > strong { overflow-wrap: anywhere; }
 .budget-link { padding: 7px; border-color: transparent; background: transparent; }
 .budget-category { margin-top: 17px; }
-.budget-category-toggle { margin-top: 16px; }
+.budget-category-toggle { display: block; margin: 16px 0 0 auto; }
 .budget-category-line { font-size: .86rem; }
 .budget-progress { height: 7px; background: var(--budget-soft); border-radius: 10px; margin-top: 9px; overflow: hidden; }
 .budget-progress-fill { height: 100%; background: #25866f; border-radius: inherit; }

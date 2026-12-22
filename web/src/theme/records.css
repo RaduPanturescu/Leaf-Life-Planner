@@ -4,6 +4,14 @@
 .records-summary::before { content: "▸"; }
 .records-card[open] > .records-summary::before { content: "▾"; }
 .records-summary strong { flex: 1; overflow-wrap: anywhere; }
+.showcase-name { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.showcase-identity:has(.pet-photo-control) { flex: 1; }
+.pet-photo-control { position: relative; display: inline-grid; place-items: center; width: 36px; height: 36px; border: 1px solid currentColor; border-radius: 50%; overflow: hidden; cursor: pointer; }
+.pet-photo-empty { margin-left: auto; }
+.pet-photo-control:focus-within { outline: 2px solid currentColor; outline-offset: 3px; }
+.pet-photo-control img { width: 100%; height: 100%; object-fit: cover; }
+.pet-photo-control input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.pet-photo-control:has(input:disabled) { opacity: .6; cursor: wait; }
 .records-muted { color: #727b7d; font-size: 12px; }
 .records-body { padding: 0 16px 16px; }
 .records-body h3, .records-legacy h3 { margin: 20px 0 10px; font-size: 14px; }

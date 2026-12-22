@@ -2,7 +2,7 @@
   import { onMount, tick, untrack } from 'svelte';
   import { planner } from './planner.svelte';
   import { categories, type EditorState, type Draft, type Details } from './model';
-  import { cardLabels, validBudget, validNickname } from './budget';
+  import { cardLabels, categoryLabel, customCategory, validBudget, validNickname } from './budget';
   import Hold from './Hold.svelte';
   import Showcase from './Showcase.svelte';
 
@@ -24,6 +24,12 @@
   let message = $state('');
   let saving = $state(false);
   let busy = $derived(saving || p.busy);
+  let selectedCategory = $state(
+    d.category && Object.hasOwn(categories, d.category) ? d.category : 'other'
+  );
+  let customName = $state(
+    d.category && !Object.hasOwn(categories, d.category) ? categoryLabel(d.category) : ''
+  );
 
   onMount(() => dialog.showModal());
   function close() {
@@ -80,7 +86,8 @@
         : {
             budget_type: 'transaction',
             amount: get('amount'),
-            category: get('category') as Details['category'],
+            category:
+              get('category') === 'other' ? customCategory(get('custom_category')) : get('category'),
             direction: get('direction') as Details['direction']
           };
     const payload: Draft = {
@@ -93,7 +100,7 @@
       details
     };
     if (!validBudget(payload)) {
-      message = 'Enter valid amounts with at most two decimal places.';
+      message = 'Enter valid amounts and a category of at most 200 bytes without control characters.';
       return;
     }
     saving = true;
@@ -241,12 +248,23 @@
               />
             </label>
             {#if !worth}<label>
-                Category<select name="category" value={d.category ?? 'other'}>
+                Category<select name="category" aria-label="Category" bind:value={selectedCategory}>
                   {#each Object.entries(categories) as [key, label]}<option value={key}>
                       {label}
                     </option>{/each}
                 </select>
-              </label>{/if}
+              </label>
+              {#if selectedCategory === 'other'}
+                <label>
+                  Custom category (optional)<input
+                    name="custom_category"
+                    type="text"
+                    maxlength="200"
+                    bind:value={customName}
+                  />
+                </label>
+              {/if}
+            {/if}
             <label>
               {worth ? 'Starting date' : 'Date'}<input
                 name="date"

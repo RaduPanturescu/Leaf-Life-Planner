@@ -147,25 +147,27 @@
     <p class="loan-error" role="alert">{message}</p>
     <div class="loan-dialog-actions">
       <button type="button" class="loan-button" onclick={close} disabled={busy}>Cancel</button>
-      {#if index > 0}<button
-          type="button"
-          class="loan-button"
-          onclick={() => show(index - 1)}
-          disabled={busy}
-        >
-          Back
-        </button>{/if}
-      {#if step.optional}<button
-          type="button"
-          class="loan-button"
-          disabled={busy}
-          onclick={() => advance(true)}
-        >
-          Skip
-        </button>{/if}
-      <button class="loan-button loan-primary" disabled={busy}>
-        {index === steps.length - 1 ? 'Save analysis' : 'Next'}
-      </button>
+      <div class="loan-wizard-navigation">
+        {#if index > 0}<button
+            type="button"
+            class="loan-button"
+            onclick={() => show(index - 1)}
+            disabled={busy}
+          >
+            Back
+          </button>{/if}
+        {#if step.optional}<button
+            type="button"
+            class="loan-button"
+            disabled={busy}
+            onclick={() => advance(true)}
+          >
+            Skip
+          </button>{/if}
+        <button class="loan-button loan-primary" disabled={busy}>
+          {index === steps.length - 1 ? 'Save analysis' : 'Next'}
+        </button>
+      </div>
     </div>
   </form>
 </dialog>

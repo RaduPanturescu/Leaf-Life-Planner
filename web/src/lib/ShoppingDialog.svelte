@@ -6,7 +6,7 @@
   const p = planner();
   let dialog: HTMLDialogElement;
   let name = $state('');
-  let rows = $state([{ title: '', quantity: '' }]);
+  let rows = $state([{ title: '', quantity: '', category: '' }]);
   let busy = $state(false);
   let uncertain = $state(false);
   let message = $state('');
@@ -22,7 +22,7 @@
     p.shoppingOpen = false;
   }
   async function add() {
-    rows.push({ title: '', quantity: '' });
+    rows.push({ title: '', quantity: '', category: '' });
     await tick();
     dialog.querySelector<HTMLInputElement>('.shopping-list-row:last-child input')?.focus();
   }
@@ -35,9 +35,10 @@
       return;
     }
     const list = name.trim();
-    const trimmed = rows.map(({ title, quantity }) => ({
+    const trimmed = rows.map(({ title, quantity, category }) => ({
       title: title.trim(),
-      quantity: quantity.trim()
+      quantity: quantity.trim(),
+      category: category.trim()
     }));
     if (!list || !valid(list, 500)) {
       message = 'Enter a shopping list name of at most 500 bytes.';
@@ -49,11 +50,13 @@
     }
     if (
       trimmed.some(
-        ({ title, quantity }) => (!title && quantity) || !valid(title, 200) || !valid(quantity, 500)
+        ({ title, quantity, category }) =>
+          (!title && (quantity || category)) ||
+          !valid(title, 200) || !valid(quantity, 500) || !valid(category, 200)
       )
     ) {
       message =
-        'Enter an item name of at most 200 bytes for each row and a quantity of at most 500 bytes.';
+        'Enter an item name of at most 200 bytes for each row, a quantity of at most 500 bytes, and a category of at most 200 bytes.';
       return;
     }
     message = '';
@@ -96,6 +99,9 @@
             <label>Item<input maxlength="200" bind:value={row.title} readonly={uncertain} /></label>
             <label>
               Quantity<input maxlength="500" bind:value={row.quantity} readonly={uncertain} />
+            </label>
+            <label>
+              Category (optional)<input maxlength="200" bind:value={row.category} readonly={uncertain} />
             </label>
             <button
               type="button"

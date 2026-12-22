@@ -2,6 +2,7 @@
   import Odometer from '$lib/Odometer.svelte';
   import { setContext, onMount, untrack } from 'svelte';
   import { glide, magnetic, feed, backdrop } from '$lib/motion';
+  import { mobileKeyboard } from '$lib/mobile-keyboard';
   import { listName } from '$lib/shopping';
   import TodayTicker from '$lib/TodayTicker.svelte';
   import OverviewStats from '$lib/OverviewStats.svelte';
@@ -65,6 +66,7 @@
     else if (view !== 'profile' && view !== 'admin') p.create(view);
   }
   const recordList = $derived(p.view === 'document' || p.view === 'pet' || p.view === 'vehicle');
+  const showListCount = $derived(!['calendar', 'profile', 'admin', 'budget', 'loan'].includes(p.view));
   let count = $derived.by(() => {
     const items = p.data.items.filter((i) => i.kind === p.view);
     if (recordList) return items.filter((item) => item.details.entity_type === 'record').length;
@@ -88,6 +90,7 @@
   onMount(() => {
     p.today = p.month = p.selected = dayKey();
     const cleanup = backdrop();
+    const cleanupKeyboard = mobileKeyboard();
     let timer: ReturnType<typeof setTimeout>;
     function midnight() {
       clearTimeout(timer);
@@ -103,6 +106,7 @@
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', midnight);
       cleanup();
+      cleanupKeyboard();
       p.dispose();
     };
   });
@@ -244,9 +248,19 @@
       </div>
     </header>
     <div class="content">
-      <div class="heading">
+      <div class={['heading', { 'has-list-count': showListCount }]}>
         <div class="heading-copy">
-          <h1 id="heading-title">{names[p.view]}</h1>
+          <div class={['heading-title-row', { 'has-list-count': showListCount }]}>
+            <h1 id="heading-title">{names[p.view]}</h1>
+            {#if showListCount}
+              <span id="list-count" class="count-pill">
+                <Odometer value={count} />
+                {recordList ? 'record' : p.view === 'shopping' ? 'list' : 'item'}{count === 1
+                  ? ''
+                  : 's'}
+              </span>
+            {/if}
+          </div>
           {#if p.view !== 'loan'}<p id="heading-subtitle" class="muted">
               {p.view === 'calendar'
                 ? 'Your plans, all in one place.'
@@ -338,18 +352,7 @@
               <Admin admin={p.data.admin} />
             </section>{/if}
         {:else}
-          <section id="list-view" class="list-view" {@attach feed}>
-            {#if !['budget', 'loan', 'vehicle'].includes(p.view)}
-              <div class="list-header">
-                <h2 id="list-title">{names[p.view]}</h2>
-                <span id="list-count" class="count-pill">
-                  <Odometer value={count} />
-                  {recordList ? 'record' : p.view === 'shopping' ? 'list' : 'item'}{count === 1
-                    ? ''
-                    : 's'}
-                </span>
-              </div>
-            {/if}
+          <section id="list-view" class={['list-view', { 'has-list-count': showListCount }]} {@attach feed}>
             <div id="list-items">
               {#if recordList}<Records />
               {:else if p.view === 'budget'}<Budget />

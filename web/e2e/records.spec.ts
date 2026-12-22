@@ -49,13 +49,54 @@ test('named shopping lists keep empty markers and toggle through the details pan
   const emptyBoard = page.locator('.shopping-board').filter({ hasText: empty });
   await expect(emptyBoard).toContainText('0 left to pick up');
   await emptyBoard.getByRole('button', { name: '+ Add item' }).click();
-  await dialog.getByLabel('Item name').fill('Tea');
-  await button('Save Item').click();
+  await emptyBoard.getByLabel('Item', { exact: true }).fill('Tea');
+  await emptyBoard.getByRole('button', { name: 'Add item', exact: true }).click();
+  await emptyBoard.getByRole('button', { name: 'Done' }).click();
   await emptyBoard.getByRole('button', { name: 'View Tea' }).click();
   await dialog.locator('.showcase-delete').click({ delay: 1400 });
   await expect(emptyBoard).toContainText('0 left to pick up');
   await expect(page.locator('.sync-status')).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('shopping categories and inline rows persist with legacy uncategorized items', async ({ page }) => {
+  const list = 'Market ' + Date.now();
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const board = page.locator('.shopping-board').filter({ hasText: list });
+  const dialog = page.getByRole('dialog');
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+  await button('Shopping').click();
+  await button('Add shopping list').click();
+  await dialog.getByLabel('Shopping list name').fill(list);
+  await dialog.getByLabel('Item', { exact: true }).fill('Bread');
+  await dialog.getByRole('button', { name: '+ Add item' }).click();
+  await dialog.getByLabel('Item', { exact: true }).last().fill('Apples');
+  await dialog.getByLabel('Category (optional)').last().fill('Produce');
+  await button('Save list').click();
+  await expect(board.locator('.shopping-category h4')).toHaveText(['Produce']);
+  await board.getByRole('button', { name: '+ Add category' }).click();
+  await board.getByLabel('Category name').fill('Dairy');
+  await board.getByRole('button', { name: 'Add category', exact: true }).click();
+  await board.getByLabel('Item', { exact: true }).fill('Milk');
+  await board.getByLabel('Quantity').fill('2');
+  await board.getByRole('button', { name: 'Add item', exact: true }).click();
+  await board.getByLabel('Item', { exact: true }).fill('Cheese');
+  await board.getByRole('button', { name: 'Add item', exact: true }).click();
+  await board.getByRole('button', { name: 'Done' }).click();
+  await expect(board).toContainText('4 left to pick up');
+  await expect(page.locator('.sync-status')).toHaveCount(0);
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await button('Shopping').click();
+  await expect(board.locator('.shopping-category h4')).toHaveText(['Dairy', 'Produce']);
+  const dairy = board.locator('.shopping-category').filter({ hasText: 'Dairy' }).locator('+ ul');
+  await expect(dairy).toContainText('Milk');
+  await expect(dairy).toContainText('Cheese');
+  await expect(board.locator('.shopping-category').filter({ hasText: 'Produce' }).locator('+ ul')).toContainText('Apples');
+  await expect(board.locator('.shopping-items').first()).toContainText('Bread');
+  await board.getByRole('button', { name: 'Cross off Milk' }).click();
+  await expect(board).toContainText('3 left to pick up');
 });
 
 test('pet status and daily medication reminders survive a reload', async ({ page }) => {

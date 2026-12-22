@@ -9,6 +9,7 @@ import { mutate } from '../src/lib/server/write';
 import { blank, type Draft } from '../src/lib/model';
 import { storageRate, GB } from '../src/lib/domain';
 import { cleanup } from '../src/lib/server/storage';
+import { checkPetPhotos } from './pet-bindings';
 test('D1 and R2 with separate owners and a protected admin', async (t) => {
   const proxy = await getPlatformProxy<App.Platform['env']>({ persist: false });
   t.after(() => proxy.dispose());
@@ -99,12 +100,13 @@ test('D1 and R2 with separate owners and a protected admin', async (t) => {
   await cleanup(env);
   assert.equal(await env.FILES.get(record.files[0].id), null);
   await checkLoanVersions(env, a, b);
+  await checkPetPhotos(env, a, b);
   const list = {
     op: 'shopping' as const,
     list: 'Trip',
     rows: [
       { title: 'Apples', quantity: '2' },
-      { title: 'Tea', quantity: '3 packs' }
+      { title: 'Tea', quantity: '3 packs', category: 'Drinks' }
     ]
   };
   await mutate(env, b, list);
@@ -112,11 +114,24 @@ test('D1 and R2 with separate owners and a protected admin', async (t) => {
   await mutate(env, a, { ...list, rows: [] });
   for (const owner of [a, b]) {
     const rows = (await planner(db, owner.id)).filter((i) => i.kind === 'shopping');
-    assert.equal(rows.length, owner === a ? 1 : 3);
+    assert.equal(rows.length, owner === a ? 1 : 4);
     assert.equal(rows.filter((i) => i.details.entity_type === 'list').length, 1);
-    if (owner === b) assert.equal(rows.find((i) => i.title === 'Tea')?.details.quantity, '3 packs');
+    if (owner === b) {
+      assert.equal(rows.find((i) => i.title === 'Tea')?.details.quantity, '3 packs');
+      assert.equal(rows.find((i) => i.title === 'Tea')?.details.category, 'Drinks');
+      assert.equal(rows.find((i) => i.title === 'Drinks')?.details.entity_type, 'category');
+    }
     await mutate(env, owner, { op: 'clear', list: list.list, ids: rows.map((i) => i.id) });
   }
+  await mutate(env, b, {
+    op: 'save',
+    item: { ...blank('shopping'), title: 'Frozen', details: { entity_type: 'category', list: 'Trip' } },
+    keep: []
+  });
+  const category = (await planner(db, b.id)).find((i) => i.title === 'Frozen')!;
+  assert.equal(category.details.entity_type, 'category');
+  assert.equal((await planner(db, a.id)).some((i) => i.id === category.id), false);
+  await mutate(env, b, { op: 'clear', list: 'Trip', ids: [category.id] });
   const old = crypto.randomUUID(),
     emptyListId = crypto.randomUUID();
   await mutate(env, a, {

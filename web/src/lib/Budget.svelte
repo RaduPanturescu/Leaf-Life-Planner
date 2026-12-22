@@ -1,15 +1,15 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { planner } from './planner.svelte';
-  import { categories } from './model';
   import { cents, euro, formatDate, isTransaction, monthAt, totals } from './domain';
-  import { worthSeries } from './budget';
+  import { categoryLabel, worthSeries } from './budget';
   import BudgetFlow from './BudgetFlow.svelte';
   import BudgetCards from './BudgetCards.svelte';
   import BudgetWorth from './BudgetWorth.svelte';
   import BudgetAmount from './BudgetAmount.svelte';
   const p = planner();
   const ui = $derived(p.budgetUi);
+  let recentExpanded = $state(false);
   const month = $derived(monthAt(p.budgetMonth));
   const monthLabel = $derived(formatDate(month, { month: 'long', year: 'numeric' }));
   const items = $derived(p.data.items.filter((i) => i.kind === 'budget'));
@@ -133,7 +133,6 @@
       <div class={'budget-summary budget-' + style}>
         <span>{label}</span>
         {#key month}<BudgetAmount value={summary[key]} net={summary.net} />{/key}
-        <small>Selected month</small>
       </div>
     {/each}
   </div>
@@ -141,7 +140,7 @@
     <section class="budget-panel budget-flow-panel">
       <div class="budget-panel-head">
         <div class="budget-chart-switch" role="group" aria-label="Budget chart view">
-          {#each [false, true] as worth}
+          {#each [true, false] as worth}
             <button
               class={['budget-chart-switch-button', { 'is-active': ui.worth === worth }]}
               aria-pressed={ui.worth === worth}
@@ -190,42 +189,42 @@
           <h3>Recent transactions</h3>
           <p class="budget-muted">{monthLabel}</p>
         </div>
-        <button
-          class="budget-button"
-          aria-controls="budget-recent-content"
-          aria-expanded={ui.recent}
-          aria-label={(ui.recent ? 'Hide' : 'Show') + ' recent transactions'}
-          onclick={() => (ui.recent = !ui.recent)}
-        >
-          {ui.recent ? 'Hide' : 'Show'}
-        </button>
       </div>
-      <div id="budget-recent-content" class="budget-recent-content" hidden={!ui.recent}>
-        {#if ui.recent}
-          {#each recent as i (i.id)}
-            <div class="budget-transaction">
-              <div>
-                <strong>{i.title}</strong><small class="budget-muted">
-                  {i.date} · {categories[i.details.category ?? 'other']}
-                </small>
-              </div>
-              <strong class={{ 'budget-positive': i.details.direction === 'income' }}>
-                {i.details.direction === 'income' ? '+' : '−'}{euro(
-                  cents(i.details.amount, !i.details.budget_type)!
-                )}
-              </strong>
-              <button class="budget-link" onclick={() => p.edit(i)}>Edit</button>
+      <div id="budget-recent-content" class="budget-recent-content">
+        {#each recent.slice(0, recentExpanded ? undefined : 3) as i (i.id)}
+          <div class="budget-transaction">
+            <div>
+              <strong>{i.title}</strong><small class="budget-muted">
+                {i.date} · {categoryLabel(i.details.category)}
+              </small>
             </div>
-          {:else}<p class="budget-empty">No transactions for this month.</p>{/each}
-        {/if}
+            <strong class={{ 'budget-positive': i.details.direction === 'income' }}>
+              {i.details.direction === 'income' ? '+' : '−'}{euro(
+                cents(i.details.amount, !i.details.budget_type)!
+              )}
+            </strong>
+            <button class="budget-link" onclick={() => p.edit(i)}>Edit</button>
+          </div>
+        {:else}<p class="budget-empty">No transactions for this month.</p>{/each}
       </div>
+      {#if recent.length > 3}
+        <button
+          class="budget-button budget-category-toggle"
+          aria-controls="budget-recent-content"
+          aria-expanded={recentExpanded}
+          aria-label={(recentExpanded ? 'Show less' : 'Show all') + ' recent transactions'}
+          onclick={() => (recentExpanded = !recentExpanded)}
+        >
+          {recentExpanded ? 'Show less' : 'Show all'}
+        </button>
+      {/if}
     </section>
     <section class="budget-panel">
       <div class="budget-panel-head"><div><h3>Spending categories</h3></div></div>
       {#each breakdown.slice(0, ui.expanded ? undefined : 3) as [key, amount] (key)}
         <div class="budget-category">
           <div class="budget-category-line">
-            <strong>{categories[key as keyof typeof categories]}</strong><span>{euro(amount)}</span>
+            <strong>{categoryLabel(key)}</strong><span>{euro(amount)}</span>
           </div>
           <div class="budget-progress">
             <div

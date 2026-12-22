@@ -45,9 +45,29 @@
 .loan-empty p { max-width: 500px; margin: 0 auto 18px; color: var(--loan-muted); line-height: 1.55; }
 .loan-property { display: grid; gap: 16px; padding: 16px 0; }
 .loan-property + .loan-property { border-top: 1px solid var(--loan-line); }
-.loan-property-head { padding-bottom: 0; }
+.loan-property-head { flex-wrap: wrap; padding-bottom: 0; }
+.loan-property-identity { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0; }
+.loan-property-name { min-width: 0; overflow-wrap: anywhere; }
 .loan-property-head h3 { margin: 4px 0 0; font-size: 1.35rem; letter-spacing: -.03em; }
-.loan-property-actions { flex: none; }
+.loan-property-actions { flex: none; flex-wrap: wrap; }
+.loan-due {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-color: transparent;
+  background: var(--loan-surface);
+  box-shadow: 0 0 14px #25866f50, 0 5px 16px #193d3026;
+}
+.loan-due::before {
+  position: absolute;
+  z-index: -2;
+  inset: -150%;
+  background: conic-gradient(from 0deg, #25866f 0deg, #8af0c5 45deg, #25866f 95deg, #25866f55 180deg, #25866f 360deg);
+  animation: loan-due-orbit 3s linear infinite;
+  content: "";
+}
+.loan-due::after { position: absolute; z-index: -1; inset: 2px; border-radius: 4px; background: var(--loan-surface); content: ""; }
+@keyframes loan-due-orbit { to { transform: rotate(360deg); } }
 .loan-delete { color: #a64e4e; }
 .loan-primary-layout { display: grid; grid-template-columns: minmax(240px, .9fr) minmax(0, 1.1fr); gap: 32px; align-items: center; }
 .loan-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
@@ -62,9 +82,12 @@
 .loan-cost-row strong, .loan-rent-result strong { flex: none; }
 .loan-rent-result { margin-top: 8px; color: var(--loan-green); font-weight: 700; }
 .loan-chart-panel { padding: 0; }
-.loan-chart-switch { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
-.loan-chart-option { border: 1px solid var(--loan-line); border-radius: 999px; padding: 5px 10px; background: var(--loan-surface); color: var(--loan-muted); cursor: pointer; font: inherit; font-size: .75rem; }
-.loan-chart-option[aria-pressed="true"] { border-color: var(--loan-green); color: var(--loan-green); font-weight: 700; }
+.loan-chart-switch { position: relative; isolation: isolate; display: flex; flex: none; width: max-content; max-width: 100%; gap: 3px; padding: 3px; border: 1px solid var(--loan-line); border-radius: 999px; }
+.loan-chart-option { position: relative; z-index: 1; border: 0; border-radius: 999px; padding: 5px 10px; background: transparent; color: var(--loan-muted); cursor: pointer; font: inherit; font-size: .75rem; }
+.loan-chart-option[aria-pressed="true"] { background: var(--loan-soft); color: var(--loan-green); font-weight: 700; }
+.loan-chart-option:focus-visible { outline: 2px solid var(--loan-green); outline-offset: 2px; }
+.loan-chart-marker { position: absolute; z-index: 0; border-radius: 999px; background: var(--loan-soft); pointer-events: none; }
+.loan-chart-switch.is-pill-moving .loan-chart-option[aria-pressed="true"] { background: transparent; }
 .loan-chart-caption { color: var(--loan-muted); font-size: .75rem; margin: 0 0 8px; }
 .loan-donut { position: relative; display: grid; place-items: center; width: 180px; height: 180px; margin: 0 auto 8px; }
 .loan-donut svg { width: 100%; height: 100%; overflow: visible; }
@@ -129,6 +152,8 @@
   width: min(660px, calc(100% - 24px));
 }
 .loan-wizard-progress, .loan-wizard-bar, .loan-wizard-content { grid-column: 1 / -1; }
+.loan-wizard .loan-dialog-actions { flex-wrap: nowrap; justify-content: space-between; }
+.loan-wizard-navigation { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .loan-wizard-progress { margin: 0; color: var(--loan-muted); font-size: .8rem; }
 .loan-wizard-bar { width: 100%; height: 8px; accent-color: var(--loan-green); }
 .loan-wizard-title { margin: 8px 0 16px; font-size: 1.15rem; }
@@ -169,4 +194,5 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .loan-donut-segment { transition: none; }
+  .loan-due::before { animation: none; }
 }

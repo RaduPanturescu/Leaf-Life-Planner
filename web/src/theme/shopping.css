@@ -19,7 +19,15 @@
 .shopping-list-fields { display: grid; gap: 16px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .shopping-list-hint { margin: 0; color: #788183; font-size: 12px; }
 .shopping-list-rows { display: grid; gap: 12px; }
-.shopping-list-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+.shopping-list-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+.shopping-category { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+.shopping-category h4 { display: flex; align-items: center; flex: 1; gap: 10px; min-width: 0; margin: 0; color: #77715e; font-size: 12px; text-align: center; overflow-wrap: anywhere; }
+.shopping-category h4::before, .shopping-category h4::after { flex: 1; min-width: 12px; height: 1px; background: #d7ceb5; content: ""; }
+.shopping-inline { display: grid; gap: 8px; margin-top: 16px; }
+.shopping-inline-fields { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 8px; }
+.shopping-inline label { display: grid; gap: 4px; min-width: 0; font-size: 12px; }
+.shopping-inline input, .shopping-inline select { width: 100%; min-width: 0; }
+.shopping-inline-actions { display: flex; gap: 10px; }
 .shopping-row-add, .shopping-row-remove { border: 0; background: transparent; font-size: 12px; font-weight: 650; }
 .shopping-row-add { justify-self: start; padding: 4px 0; color: #596c91; }
 .shopping-row-remove { min-height: 41px; padding: 0 3px; color: #a43832; }
@@ -33,3 +41,5 @@
 [data-theme="dark"] .shopping-clear { color: #ffaaa0; }
 [data-theme="dark"] .shopping-row-add { color: #a7c4ff; }
 [data-theme="dark"] .shopping-row-remove { color: #ffaaa0; }
+[data-theme="dark"] .shopping-category h4 { color: #c9c1a8; }
+[data-theme="dark"] .shopping-category h4::before, [data-theme="dark"] .shopping-category h4::after { background: #665f4d; }

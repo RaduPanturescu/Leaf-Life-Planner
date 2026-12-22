@@ -298,7 +298,7 @@
         </div>
       {/each}
     </div>
-    <div class="calendar-footer">
+    <div class={['calendar-footer', { 'is-clear-open': clearOpen }]}>
       <div class="calendar-legend" role="group" aria-label="Calendar filters">
         {#each palette as [key, label]}
           <button

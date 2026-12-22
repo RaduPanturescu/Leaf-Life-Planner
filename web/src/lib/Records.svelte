@@ -26,7 +26,7 @@
       const past = children
         .filter((item) => item.completed || (item.date && item.date < p.today))
         .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-      const gallery = [parent, ...children].flatMap((item) =>
+      const gallery = (parent.kind === 'pet' ? children : [parent, ...children]).flatMap((item) =>
         item.files.map((file, index) => ({
           file,
           label:

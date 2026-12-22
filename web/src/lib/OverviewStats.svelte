@@ -1,7 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { planner } from './planner.svelte';
-  import { monthAt, day, shift } from './domain';
+  import { monthAt, day, euro, isTransaction, shift } from './domain';
+  import { worthSeries } from './budget';
   import Odometer from './Odometer.svelte';
   const p = planner();
   let { openTasks }: { openTasks: () => void } = $props();
@@ -13,8 +14,12 @@
     return ids.size;
   });
   const open = $derived(p.data.items.filter((i) => i.kind === 'todo' && !i.completed));
-  const upcoming = $derived(
-    open.filter((i) => i.date && i.date >= p.today && i.date <= shift(p.today, 6)).length
+  const baseline = $derived(
+    p.data.items.find((i) => i.kind === 'budget' && i.details.budget_type === 'net_worth')
+  );
+  const currentWorth = $derived(
+    worthSeries(p.data.items.filter(isTransaction), baseline, baseline?.date ?? p.today, p.today).at(-1)
+      ?.value
   );
   async function jump() {
     const only = open.length === 1 ? open[0].id : null;
@@ -45,9 +50,8 @@
     </strong><span>Open</span>
   </button>
   <div class="stat">
-    <strong id="stat-upcoming">
-      <Odometer value={upcoming} />
-      {upcoming === 1 ? 'Task' : 'Tasks'}
-    </strong><span>Coming up in 7 days</span>
+    <strong id="stat-worth">
+      {currentWorth === undefined ? (baseline ? 'Not available yet' : 'Not set') : euro(currentWorth)}
+    </strong><span>Total net worth</span>
   </div>
 </div>

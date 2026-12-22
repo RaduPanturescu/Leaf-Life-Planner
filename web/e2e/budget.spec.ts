@@ -7,8 +7,13 @@ test('budget history, expandable feeds, card navigation and edit showcases', asy
   await page.goto('/?preview=1');
   await page.waitForLoadState('networkidle');
   await button('Budget').click();
-  await expect(page.locator('.budget-chart-column')).toHaveCount(12);
-  await button('Net worth').click();
+  const chartSwitch = page.getByRole('group', { name: 'Budget chart view' });
+  await expect(chartSwitch.getByRole('button')).toHaveText(['Net worth', 'Monthly flow']);
+  await expect(button('Net worth')).toHaveAttribute('aria-pressed', 'true');
+  await expect(button('Set starting value')).toBeVisible();
+  for (const tile of ['.budget-income', '.budget-spend']) {
+    await expect(page.locator(tile)).not.toContainText('Selected month');
+  }
   await button('Set starting value').click();
   await dialog.getByLabel('Starting net worth').fill('-150.99');
   await dialog.getByLabel('Starting date').fill('2025-12-01');
@@ -22,20 +27,50 @@ test('budget history, expandable feeds, card navigation and edit showcases', asy
   await slider.press('End');
   await expect(slider).toHaveAttribute('aria-valuenow', (await slider.getAttribute('aria-valuemax'))!);
   const flip = page.locator('.budget-net-flip');
+  await expect(flip).toHaveAttribute('aria-pressed', 'true');
+  await expect(flip).toHaveAccessibleName(/Total net worth/);
+  await flip.click();
+  await expect(flip).toHaveAttribute('aria-pressed', 'false');
+  await expect(flip).toHaveAccessibleName(/Monthly net/);
   await flip.click();
   await expect(flip).toHaveAttribute('aria-pressed', 'true');
   await button('Monthly flow').click();
+  await expect(button('Monthly flow')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.budget-chart-column:visible')).toHaveCount(12);
   await expect(slider).toBeHidden();
-  await button('Hide recent transactions').click();
-  await expect(page.locator('.budget-recent-content')).toBeHidden();
-  await button('Show recent transactions').click();
   for (const category of ['food', 'shopping', 'bills', 'leisure']) {
     await button('Add transaction').click();
     await dialog.getByLabel('Transaction name').fill('New ' + category);
     await dialog.getByLabel('Amount').fill('12.10');
-    await dialog.getByLabel('Category').selectOption(category);
+    await dialog.getByLabel('Category', { exact: true }).selectOption(category);
     await button('Save').click();
   }
+  const recentToggle = page.getByRole('button', { name: /recent transactions$/, exact: false });
+  const categoryToggle = page
+    .locator('.budget-panel')
+    .filter({ hasText: 'Spending categories' })
+    .locator('.budget-category-toggle');
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 812 });
+    for (const toggle of [recentToggle, categoryToggle]) {
+      for (let state = 0; state < 2; state++) {
+        await expect(toggle).toBeVisible();
+        const alignment = await toggle.evaluate((element) => {
+          const panel = element.parentElement!;
+          const style = getComputedStyle(panel);
+          return (
+            panel.getBoundingClientRect().right -
+            parseFloat(style.borderRightWidth) -
+            parseFloat(style.paddingRight) -
+            element.getBoundingClientRect().right
+          );
+        });
+        expect(Math.abs(alignment)).toBeLessThan(1);
+        await toggle.click();
+      }
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 812 });
   await expect(page.locator('.budget-category:visible')).toHaveCount(3);
   await button('Show all').click();
   expect(await page.locator('.budget-category:visible').count()).toBeGreaterThanOrEqual(4);
@@ -84,4 +119,80 @@ test('budget history, expandable feeds, card navigation and edit showcases', asy
   await expect(page.locator('.budget-cards-slide.is-active')).toContainText('Shopping');
   await page.screenshot({ path: '.wrangler/budget-mobile-card.png' });
   expect(errors).toEqual([]);
+});
+
+test('custom categories persist and recent transactions expand only when needed', async ({ page }) => {
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const dialog = page.getByRole('dialog');
+  const recent = page.locator('.budget-recent-panel');
+  const spending = page.locator('.budget-panel').filter({ hasText: 'Spending categories' });
+  const month = `${3000 + Math.floor(Math.random() * 6000)}-04`;
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+  await button('Budget').click();
+  for (let i = 1; i <= 4; i++) {
+    await button('Add transaction').click();
+    await dialog.getByLabel('Transaction name').fill('Category test ' + i);
+    await dialog.getByLabel('Amount').fill('12.10');
+    await dialog.getByLabel('Date', { exact: true }).fill(`${month}-0${i}`);
+    if (i === 1) {
+      await dialog.getByLabel('Category', { exact: true }).selectOption('other');
+      await dialog.getByLabel('Custom category').fill('Books');
+    } else {
+      await dialog.getByLabel('Category', { exact: true }).selectOption('food');
+    }
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(recent.locator('.budget-transaction')).toHaveCount(Math.min(i, 3));
+    await expect(button('Show all recent transactions')).toHaveCount(i > 3 ? 1 : 0);
+  }
+  await button('Show all recent transactions').click();
+  await expect(recent.locator('.budget-transaction')).toHaveCount(4);
+  await expect(recent).toContainText('Books');
+  await expect(spending).toContainText('Books');
+  await recent
+    .locator('.budget-transaction')
+    .filter({ hasText: 'Category test 1' })
+    .getByRole('button', { name: 'Edit' })
+    .click();
+  await dialog.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(dialog.getByLabel('Category', { exact: true })).toHaveValue('other');
+  await expect(dialog.getByLabel('Custom category')).toHaveValue('Books');
+  await expect(
+    dialog.getByLabel('Category', { exact: true }).locator('option', { hasText: 'Books' })
+  ).toHaveCount(0);
+  await dialog.getByLabel('Custom category').fill('Hobbies');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(spending).toContainText('Hobbies');
+  await expect(spending).not.toContainText('Books');
+  await button('Show less recent transactions').click();
+  await expect(recent.locator('.budget-transaction')).toHaveCount(3);
+  await expect(page.locator('.sync-status')).toHaveCount(0);
+  await expect(page.locator('.save-errors')).toHaveCount(0);
+  await expect(spending).toContainText('Hobbies');
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await button('Budget').click();
+  // The selected month is not persisted; the dashboard defaults to today after reload.
+  await button('Add transaction').click();
+  await dialog.getByLabel('Transaction name').fill('Month selector');
+  await dialog.getByLabel('Amount').fill('1');
+  await dialog.getByLabel('Date', { exact: true }).fill(`${month}-05`);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(spending).toContainText('Hobbies');
+  await button('Show all recent transactions').click();
+  await expect(recent).toContainText('Hobbies');
+  for (const name of ['Month selector', ...[1, 2, 3, 4].map((i) => 'Category test ' + i)]) {
+    await recent
+      .locator('.budget-transaction')
+      .filter({ hasText: name })
+      .getByRole('button', { name: 'Edit' })
+      .click();
+    page.once('dialog', (confirmation) => confirmation.accept());
+    await dialog.locator('.showcase-delete').dispatchEvent('click');
+    await expect(dialog).toBeHidden();
+  }
+  await expect(recent.locator('.budget-transaction')).toHaveCount(0);
+  await expect(button('Show all recent transactions')).toHaveCount(0);
+  await expect(page.locator('.sync-status')).toHaveCount(0);
+  await expect(page.locator('.save-errors')).toHaveCount(0);
 });

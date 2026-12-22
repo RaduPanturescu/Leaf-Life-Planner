@@ -66,6 +66,7 @@
   let working = $state(false);
   let saving = $state(false);
   let message = $state('');
+  let photoChanged = false;
   const locked = $derived(saving || p.busy || working);
 
   untrack(() => {
@@ -83,6 +84,11 @@
   });
   async function showEditor(next: boolean) {
     if (locked) return;
+    if (next && photoChanged && snapshot) {
+      version = snapshot.updated_at;
+      keep = snapshot.files.map((file) => file.id);
+      photoChanged = false;
+    }
     editing = next;
     await tick();
     dialog.scrollTop = 0;
@@ -96,6 +102,13 @@
   }
   // An open editor must follow its own completion save, but keep the original version for stale edits.
   let version = source?.updated_at;
+  async function changePhoto(file: File) {
+    if (!snapshot) return;
+    const { id, updated_at, created_at, files: previous, ...item } = snapshot;
+    await p.send({ op: 'save', id, version: updated_at, item, keep: [] }, [file], true);
+    photoChanged = true;
+    version = p.data.items.find((i) => i.id === id)?.updated_at;
+  }
   async function complete() {
     if (!snapshot || locked) return;
     if (!(await p.update(snapshot, { completed: !snapshot.completed }))) throw new Error(p.notice);
@@ -221,6 +234,8 @@
         {remove}
         edit={() => showEditor(true)}
         complete={canComplete ? complete : undefined}
+        bind:photoWorking={working}
+        {changePhoto}
       />{/if}
     <form
       id={generic ? 'item-form' : undefined}
@@ -257,9 +272,9 @@
       {/if}
       <fieldset class="records-fieldset" disabled={saving || p.busy}>
         <ItemFields bind:draft existing={!!source} />
-        {#if activity || birthday || kind === 'document' || (kind === 'vehicle' && !record)}
+        {#if activity || birthday || kind === 'document' || (kind === 'vehicle' && !record) || (kind === 'pet' && record && editor.uploads !== undefined)}
           <Attachments
-            photo={birthday}
+            photo={birthday || (kind === 'pet' && record)}
             existing={source?.files || []}
             bind:files
             bind:working

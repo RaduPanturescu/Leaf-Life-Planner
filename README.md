@@ -172,7 +172,7 @@ The SvelteKit implementation on `dev` follows the planner in `main` at `7397582`
 
 The port uses existing D1 tables and private R2 objects. There is no additional schema migration for these features. Extra details live in the existing item JSON. Older three-colour accounts inherit the default anniversary colour. Opening the planner can persist starting progress for older loans. Test a copy of existing data before rolling out. See [the navigation guide](.github/skills/leaf-navigation/SKILL.md) for entry points and tests.
 
-**Installed icons** come from [the website mark](web/static/icon.svg). After changing the SVG, run `node scripts/icons.mjs` from `web/` with Playwright Chromium installed or `LEAF_BROWSER` set. Update the asset versions in the manifest and HTML, then run the calendar browser tests. Existing installations may retain a cached icon until the browser refreshes the manifest or the user reinstalls the shortcut.
+**Installed icons** come from [the website mark](web/static/icon.svg). After changing the SVG, run `node scripts/icons.mjs` from `web/` with Playwright Chromium installed or `LEAF_BROWSER` set. Update the asset versions in the manifest and HTML, then run the calendar browser tests. See [installed icon guidance](docs/installed-icons.md) for retrieval checks and Access considerations. Existing installations may retain a cached icon until the browser refreshes the manifest or the user reinstalls the shortcut.
 
 ## Administration and billing
 
@@ -184,7 +184,7 @@ The administrator can set 1–1,000 GB. Increasing into paid storage requires ac
 
 **This is not a guaranteed billing cap.** [R2 Standard pricing](https://developers.cloudflare.com/r2/pricing/) includes 10 GB-month, 1 million Class A and 10 million Class B operations per month. Billing averages daily storage peaks and rounds to billing units. The estimator uses $0.015 per additional GB-month until the subscription's announced transition to $0.0185 on January 1 or March 15, 2027. It excludes operations, taxes, backups and other buckets. Check the rate in [domain.ts](web/src/lib/domain.ts) when pricing changes. [Workers spending limits](https://developers.cloudflare.com/billing/manage/spend-management/) exclude R2. Budget alerts send email and do not stop usage.
 
-The browser optimizes images and eligible PDFs locally. Review legibility before saving or select the original. Signed, encrypted and form PDFs detected by the optimizer are preserved. Keep independent originals for important records. Limits include 1 MiB per anniversary image, up to 20 files per entry, 3 MiB of encoded receipt images, 5 MB per PDF and 12 MB per save including form overhead. The server validates file headers and sizes. It does not scan for malware.
+The browser optimizes images and eligible PDFs locally. Review legibility before saving or select the original. Signed, encrypted and form PDFs detected by the optimizer are preserved. Keep independent originals for important records. Limits include 1 MiB per anniversary or pet profile image, up to 20 files per entry, 3 MiB of encoded receipt images, 5 MB per PDF and 12 MB per save including form overhead. The server validates file headers and sizes. It does not scan for malware.
 
 ## Tests and editor setup
 

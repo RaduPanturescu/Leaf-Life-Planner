@@ -158,6 +158,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   margin-bottom: 27px;
 }
 .heading-copy { flex: 1; min-width: 0; }
+.heading-title-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.heading-title-row.has-list-count { flex-wrap: nowrap; }
+.heading-title-row.has-list-count h1 { min-width: 0; overflow-wrap: anywhere; }
 .heading h1, .auth h1 {
   margin: 0;
   color: #171b1c;
@@ -220,7 +223,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   gap: 15px;
   padding: 0 0 19px;
 }
-.calendar-head h2, .list-header h2 {
+.calendar-head h2 {
   margin: 0;
   font-size: 21px;
   font-weight: 700;
@@ -400,8 +403,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .add-day span { margin-left: 3px; font-size: 12px; font-weight: 650; }
 
 .list-view { border-top: 1px solid #e9eced; }
-.list-header { display: flex; align-items: center; justify-content: space-between; padding: 22px 0; }
-.count-pill { color: #949d9f; font-size: 12px; }
+.list-view.has-list-count { padding-top: 22px; }
+.count-pill { color: #949d9f; font-size: 12px; white-space: nowrap; }
 .list-entry { align-items: center; padding: 18px 0; }
 .list-entry .item-content { flex: 1; }
 .list-entry .item-content strong { font-size: 13px; }
@@ -504,6 +507,7 @@ textarea { resize: vertical; }
   .content { padding: 28px 16px 45px; }
   .heading { flex-wrap: wrap; gap: 14px; margin-bottom: 22px; }
   .heading-copy { flex-basis: calc(100% - 120px); }
+  .heading.has-list-count .heading-copy { flex-basis: 100%; }
   .heading .stats { order: 3; width: 100%; margin: 0; align-items: flex-start; }
   .heading .stat { flex: 1; padding: 0 10px; }
   .heading .stat:first-child { padding-left: 0; }
@@ -520,7 +524,12 @@ textarea { resize: vertical; }
   .date-number { width: 20px; height: 20px; font-size: 10px; }
   .calendar-entry { padding: 3px; font-size: 9px; }
   .more-items { font-size: 9px; }
-  .calendar-footer { gap: 12px; font-size: 9px; }
+  .calendar-layout { gap: 16px; }
+  .right-column { border-top: 0; }
+  .side-card { padding-top: 0; }
+  .calendar-footer { gap: 12px; padding-bottom: 0; font-size: 9px; }
+  .calendar-footer.is-clear-open { padding-bottom: 52px; }
+  .calendar-legend { width: 100%; justify-content: space-between; gap: 8px; }
   .auth { grid-template-columns: 1fr; }
   .auth-aside { display: none; }
   .auth-card .brand { margin-bottom: 58px; }

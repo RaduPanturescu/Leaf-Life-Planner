@@ -10,7 +10,7 @@ const date = z.iso.date();
 const fields: Record<string, string[]> = {
   event: ['time', 'location'],
   todo: ['list'],
-  shopping: ['list', 'quantity'],
+  shopping: ['list', 'quantity', 'category'],
   anniversary: ['person', 'gift_ideas'],
   medication: ['dosage', 'doses_per_day', 'recurrence', 'end_date'],
   loan: loanFields,
@@ -40,6 +40,19 @@ export function validDetails(i: Draft) {
       Object.keys(d).length === 2
     );
   }
+  if (kind === 'shopping' && d.entity_type === 'category') {
+    return (
+      !i.date &&
+      !i.completed &&
+      !i.notes &&
+      !!d.list?.trim() &&
+      text(500).safeParse(d.list).success &&
+      Object.keys(d).length === 2
+    );
+  }
+  if (kind === 'shopping' && d.category !== undefined &&
+      (!d.category.trim() || d.category !== d.category.trim() || !text(200).safeParse(d.category).success))
+    return false;
   if (kind === 'medication' && (d.recurrence !== undefined || d.end_date !== undefined)) {
     if (!i.date || i.date.startsWith('0000') || (d.recurrence !== undefined && d.recurrence !== 'daily'))
       return false;
@@ -129,7 +142,8 @@ export const command: z.ZodType<Command> = z.discriminatedUnion('op', [
       .array(
         z.strictObject({
           title: z.string().trim().min(1).pipe(text(200)),
-          quantity: z.string().trim().pipe(text(500))
+          quantity: z.string().trim().pipe(text(500)),
+          category: z.string().trim().pipe(text(200)).optional()
         })
       )
       .max(1000)

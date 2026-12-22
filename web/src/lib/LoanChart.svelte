@@ -1,25 +1,8 @@
-<script module lang="ts">
-  import type { Planner } from './planner.svelte';
-  type Mode = 'next' | 'full';
-  // Remember each loan's chart period until the current planner session ends.
-  const chartModes = new WeakMap<Planner, Map<string, Mode>>();
-</script>
-
 <script lang="ts">
-  import { untrack } from 'svelte';
-  import { planner } from './planner.svelte';
   import { loanChartBreakdown, type LoanAnalysis } from './loans';
   import { formatDate, euro } from './domain';
   import Odometer from './Odometer.svelte';
-  let { id, analysis }: { id: string; analysis: LoanAnalysis } = $props();
-  const p = planner();
-  const prefs = chartModes.get(p) ?? new Map<string, Mode>();
-  chartModes.set(p, prefs);
-  const modes = [
-    ['next', 'Next payment'],
-    ['full', 'Full loan']
-  ] as const;
-  let mode = $state<Mode>(untrack(() => prefs.get(id) ?? 'next'));
+  let { analysis, mode }: { analysis: LoanAnalysis; mode: 'next' | 'full' } = $props();
   let hovered = $state<number | null>(null),
     focused = $state<number | null>(null);
   const breakdown = $derived(loanChartBreakdown(analysis, mode));
@@ -42,33 +25,20 @@
   });
   const active = $derived(breakdown ? (hovered ?? focused) : null);
   const displayed = $derived(segments[active ?? 0]);
+  $effect(() => {
+    mode;
+    hovered = focused = null;
+  });
 </script>
 
 <section class="loan-analysis-panel loan-chart-panel">
-  <h4>Principal vs. interest</h4>
-  <div class="loan-chart-switch" role="group" aria-label="Chart period">
-    {#each modes as [key, label]}
-      <button
-        type="button"
-        class="loan-chart-option"
-        aria-pressed={mode === key}
-        onclick={() => {
-          mode = key;
-          prefs.set(id, key);
-          hovered = focused = null;
-        }}
-      >
-        {label}
-      </button>
-    {/each}
-  </div>
-  <p class="loan-chart-caption" aria-live="polite">
-    {mode === 'full'
-      ? 'Estimated full loan'
-      : breakdown?.payment
+  {#if mode === 'next'}
+    <p class="loan-chart-caption" aria-live="polite">
+      {breakdown?.payment
         ? 'Next: installment ' + breakdown.payment.number + ' · ' + formatDate(breakdown.payment.dateKey)
         : 'All installments paid'}
-  </p>
+    </p>
+  {/if}
   <div class="loan-donut">
     <svg
       viewBox="0 0 200 200"

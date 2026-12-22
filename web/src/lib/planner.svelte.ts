@@ -50,8 +50,8 @@ export class Planner {
   private previewUrls = new Set<string>();
   budgetRange = $state(12);
   budgetUi = $state({
-    worth: false,
-    flipped: false,
+    worth: true,
+    flipped: true,
     recent: true,
     expanded: false,
     card: 0,

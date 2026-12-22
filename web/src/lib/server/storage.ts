@@ -28,10 +28,11 @@ export async function validateFile(file: File) {
 }
 export function checkAttachments(item: Draft, files: Attachment[]) {
   if (!files.length) return;
-  const photo = item.kind === 'anniversary';
+  const pet = item.kind === 'pet' && item.details.entity_type === 'record';
+  const photo = item.kind === 'anniversary' || pet;
   if (photo) {
     if (files.length !== 1 || files[0].bytes > 1048576 || !files[0].mime.startsWith('image/'))
-      error(400, 'Choose one birthday image up to 1 MiB.');
+      error(400, `Choose one ${pet ? 'pet' : 'birthday'} image up to 1 MiB.`);
     return;
   }
   if (!(

@@ -5,6 +5,8 @@ import { calendarEntries, totals } from '../src/lib/domain';
 import { draft } from '../src/lib/server/validation';
 import {
   cardExpiry,
+  categoryLabel,
+  customCategory,
   sampleNumber,
   signedCents,
   smoothPath,
@@ -28,6 +30,42 @@ function entry(date: string | null, details: Details): Item {
 function valid(date: string | null, details: Details, title = 'Travel') {
   return draft.safeParse({ ...blank('budget', date), details, title }).success;
 }
+
+test('custom transaction categories are bounded, distinct from presets and included in totals', () => {
+  const tx = (category: string): Details => ({
+    budget_type: 'transaction',
+    amount: '12.50',
+    direction: 'expense',
+    category
+  });
+  assert.equal(customCategory('  Books  '), 'custom:Books');
+  assert.equal(customCategory('  '), 'other');
+  assert.equal(categoryLabel(customCategory('Books')), 'Books');
+  assert.equal(categoryLabel('food'), 'Food & dining');
+  for (const name of ['Books', 'food', '__proto__', 'constructor', 'é'.repeat(100)])
+    assert.ok(valid('2026-03-01', tx(customCategory(name))));
+  for (const category of [
+    'custom:',
+    'custom: padded ',
+    'custom:bad\0name',
+    'custom:' + 'é'.repeat(101),
+    'unknown'
+  ])
+    assert.ok(!valid('2026-03-01', tx(category)), category);
+  const items = [
+    'food',
+    customCategory('food'),
+    customCategory('__proto__'),
+    customCategory('Books'),
+    customCategory('Books')
+  ].map((category) => entry('2026-03-01', tx(category)));
+  assert.deepEqual(totals(items, '2026-03').breakdown, {
+    food: 1250,
+    'custom:food': 1250,
+    'custom:__proto__': 1250,
+    'custom:Books': 2500
+  });
+});
 
 test('net worth accepts exact signed cents and rejects malformed or unrelated fields', () => {
   for (const amount of ['0', '+12.02', '-1000000000.00'])

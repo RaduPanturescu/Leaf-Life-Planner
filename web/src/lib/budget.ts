@@ -16,6 +16,28 @@ const compact = new Intl.NumberFormat('en-US', {
 });
 export const axisMoney = (value: number) => compact.format(value / 100);
 
+const customCategoryPrefix = 'custom:';
+export function customCategory(value: string) {
+  const name = value.trim();
+  return name ? customCategoryPrefix + name : 'other';
+}
+export function categoryLabel(value = 'other') {
+  if (value.startsWith(customCategoryPrefix)) return value.slice(customCategoryPrefix.length);
+  return Object.hasOwn(categories, value) ? categories[value as keyof typeof categories] : value;
+}
+function validCategory(value?: string) {
+  if (!value) return false;
+  if (Object.hasOwn(categories, value)) return true;
+  if (!value.startsWith(customCategoryPrefix)) return false;
+  const name = value.slice(customCategoryPrefix.length);
+  return (
+    !!name &&
+    name === name.trim() &&
+    !/[\x00-\x1f\x7f-\x9f]/.test(name) &&
+    new TextEncoder().encode(name).length <= 200
+  );
+}
+
 /** A negative opening balance represents debt. Reject fractions smaller than one cent. */
 export function signedCents(value?: string) {
   if (typeof value !== 'string') return null;
@@ -46,8 +68,7 @@ export function validBudget(item: Draft) {
         !!item.date &&
         !!cents(d.amount) &&
         (d.direction === 'income' || d.direction === 'expense') &&
-        !!d.category &&
-        Object.hasOwn(categories, d.category)
+        validCategory(d.category)
       );
     case 'net_worth':
       return only('amount') && !!item.date && signedCents(d.amount) !== null;

@@ -9,10 +9,15 @@ export function shoppingItems(c: Extract<Command, { op: 'shopping' }>): Item[] {
   const time = new Date().toISOString();
   const drafts = [
     listMarker(c.list),
-    ...c.rows.map(({ title, quantity }) => ({
+    ...[...new Set(c.rows.flatMap((row) => row.category ? [row.category] : []))].map((title) => ({
       ...blank('shopping'),
       title,
-      details: { list: c.list, quantity }
+      details: { entity_type: 'category' as const, list: c.list }
+    })),
+    ...c.rows.map(({ title, quantity, category }) => ({
+      ...blank('shopping'),
+      title,
+      details: { list: c.list, quantity, ...(category ? { category } : {}) }
     }))
   ];
   return drafts.map((draft) => ({

@@ -186,6 +186,30 @@ hr {
   width: 100%;
 }
 @media (max-width: 700px) {
+  .mobile-menu {
+    color: #687274;
+  }
+  .mobile-menu:hover {
+    color: #202425;
+  }
+  :root[data-theme='dark'] .mobile-menu {
+    color: #b6c0c1;
+  }
+  :root[data-theme='dark'] .mobile-menu:hover {
+    color: #fff;
+  }
+  /* iOS does not zoom focused form controls at 16px; manual pinch zoom remains enabled. */
+  html body :is(input, select, textarea):not([type='hidden']) {
+    font-size: max(16px, 1em);
+  }
+  dialog.keyboard-visible {
+    position: fixed;
+    top: var(--keyboard-top);
+    bottom: auto;
+    max-height: var(--keyboard-height);
+    margin-block: 0;
+    overflow-y: auto;
+  }
   .scrim {
     display: block;
     position: fixed;

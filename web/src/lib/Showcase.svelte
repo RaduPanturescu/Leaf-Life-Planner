@@ -4,6 +4,7 @@
   import { labels, type Item } from './model';
   import { showcaseFacts, displayName } from './fields';
   import Hold from './Hold.svelte';
+  import Attachments from './Attachments.svelte';
   /** Read-only side of the shared sliding details/editor shell. */
   let {
     item,
@@ -13,7 +14,9 @@
     remove,
     edit,
     complete,
-    parent
+    parent,
+    photoWorking = $bindable(false),
+    changePhoto
   }: {
     item: Item;
     editing: boolean;
@@ -23,15 +26,20 @@
     remove: () => void | Promise<unknown>;
     complete?: () => Promise<void>;
     parent?: Item;
+    photoWorking?: boolean;
+    changePhoto?: (file: File) => Promise<void>;
   } = $props();
   const p = planner();
   const title = $derived(displayName(item));
   const portrait = $derived(item.kind === 'anniversary' && item.files[0]);
+  const pet = $derived(item.kind === 'pet' && item.details.entity_type === 'record');
+  let photoFiles = $state<File[]>([]);
+  let photoKeep = $state<string[]>([]);
   const facts = $derived(showcaseFacts(item, !!complete));
   let message = $state('');
   let pending = $state(false);
   let editButton: HTMLButtonElement;
-  let locked = $derived(busy || pending);
+  let locked = $derived(busy || pending || photoWorking);
   async function act(action: () => void | Promise<unknown>) {
     if (locked) return;
     message = '';
@@ -58,7 +66,22 @@
       <p class="showcase-kicker">
         {item.kind === 'event' ? 'Event' : labels[item.kind]}{parent ? ' · ' + parent.title : ''}
       </p>
-      <h2 class="showcase-title" id="showcase-title">{title}</h2>
+      <div class="showcase-name">
+        <h2 class="showcase-title" id="showcase-title">{title}</h2>
+        {#if pet && changePhoto}
+          <Attachments
+            photo
+            compact
+            name={title}
+            existing={item.files}
+            bind:files={photoFiles}
+            bind:keep={photoKeep}
+            bind:working={photoWorking}
+            onphoto={changePhoto}
+            disabled={busy || pending}
+          />
+        {/if}
+      </div>
     </div>
     <button
       class="showcase-close"
@@ -80,7 +103,7 @@
       {/each}
     </dl>
   {/if}
-  {#if !portrait && item.files.length}
+  {#if !portrait && !pet && item.files.length}
     <h3 class="showcase-gallery-title">Photos and receipts</h3>
     <div class="showcase-gallery">
       {#each item.files as file, index (file.id)}

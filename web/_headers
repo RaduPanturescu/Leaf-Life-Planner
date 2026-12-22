@@ -1,0 +1,7 @@
+/apple-touch-icon-v5.png
+  Cache-Control: public, max-age=0, must-revalidate
+  X-Content-Type-Options: nosniff
+
+/apple-touch-icon.png
+  Cache-Control: public, max-age=0, must-revalidate
+  X-Content-Type-Options: nosniff

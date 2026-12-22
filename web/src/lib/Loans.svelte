@@ -1,3 +1,9 @@
+<script module lang="ts">
+  import type { Planner } from './planner.svelte';
+  type ChartMode = 'next' | 'full';
+  const chartModes = new WeakMap<Planner, Map<string, ChartMode>>();
+</script>
+
 <script lang="ts">
   import { planner } from './planner.svelte';
   import { loanSummary, loanBaseline } from './loans';
@@ -5,9 +11,20 @@
   import Hold from './Hold.svelte';
   import Odometer from './Odometer.svelte';
   import LoanChart from './LoanChart.svelte';
+  import LoanChartSwitch from './LoanChartSwitch.svelte';
   const p = planner();
+  const prefs = chartModes.get(p) ?? new Map<string, ChartMode>();
+  chartModes.set(p, prefs);
+  let selected = $state<Record<string, ChartMode>>({});
   let expanded = $state<Record<string, boolean>>({});
   const items = $derived(p.data.items.filter((i) => i.kind === 'loan'));
+  const dueToday = $derived(
+    new Map(
+      p.entries(p.today)
+        .filter((entry) => entry.installment && !entry.completed)
+        .map((entry) => [entry.item.id, entry])
+    )
+  );
   const money = (n: number) => euro(n * 100);
   // Reuse a single formatter across up to 1,211 monthly installments.
   const scheduleDate = new Intl.DateTimeFormat('en-GB', {
@@ -32,22 +49,58 @@
     ['HOA fees', 'hoaMonthly'],
     ['Maintenance reserve', 'maintenanceMonthly']
   ] as const;
+
+  function changeChart(id: string, mode: ChartMode) {
+    selected[id] = mode;
+    prefs.set(id, mode);
+  }
+
+  function info(details: HTMLDetailsElement) {
+    function enter(event: PointerEvent) {
+      if (event.pointerType === 'mouse') details.open = true;
+    }
+    function leave(event: PointerEvent) {
+      if (event.pointerType === 'mouse') details.open = false;
+    }
+    function outside(event: PointerEvent) {
+      if (!details.querySelector('summary')?.contains(event.target as Node)) details.open = false;
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === 'Escape' && details.open) {
+        details.open = false;
+        details.querySelector('summary')?.focus();
+      }
+    }
+    details.addEventListener('pointerenter', enter);
+    details.addEventListener('pointerleave', leave);
+    details.addEventListener('keydown', escape);
+    document.addEventListener('pointerdown', outside);
+    return () => {
+      details.removeEventListener('pointerenter', enter);
+      details.removeEventListener('pointerleave', leave);
+      details.removeEventListener('keydown', escape);
+      document.removeEventListener('pointerdown', outside);
+    };
+  }
 </script>
 
-{#snippet metric(label: string, value: string, explanation: string, detail = '')}
+{#snippet metric(label: string, value: string, explanation = '', detail = '')}
   <div class="loan-metric">
     <span>{label}</span><strong><Odometer {value} /></strong>
     {#if detail}<small>{detail}</small>{/if}
-    <details class="loan-info">
-      <summary aria-label={'About ' + label}>i</summary>
-      <p>{explanation}</p>
-    </details>
+    {#if explanation}
+      <details class="loan-info" {@attach info}>
+        <summary aria-label={'About ' + label}>i</summary>
+        <p>{explanation}</p>
+      </details>
+    {/if}
   </div>
 {/snippet}
 <div class="loan-dashboard">
   {#each items as item (item.id)}
     {const c = $derived(loanSummary(item))}
     {const baseline = $derived(loanBaseline(item, p.today))}
+    {const due = $derived(dueToday.get(item.id))}
     <article class="loan-property" aria-label={item.title}>
       {#if baseline}
         <h3>{item.title}</h3>
@@ -60,13 +113,31 @@
         </button>
       {:else}
         <header class="loan-property-head">
-          <div>
-            <p class="loan-kicker">
-              {(item.details.loan_type || 'mortgage').replace(/^./, (c) => c.toUpperCase())}
-            </p>
-            <h3>{item.title}</h3>
+          <div class="loan-property-identity">
+            <div class="loan-property-name">
+              <p class="loan-kicker">
+                {(item.details.loan_type || 'mortgage').replace(/^./, (c) => c.toUpperCase())}
+              </p>
+              <h3>{item.title}</h3>
+            </div>
+            {#if c}
+              <LoanChartSwitch
+                mode={selected[item.id] ?? prefs.get(item.id) ?? 'full'}
+                change={(mode) => changeChart(item.id, mode)}
+              />
+            {/if}
           </div>
           <div class="loan-property-actions">
+            {#if due}
+              <button
+                type="button"
+                class="loan-button loan-due"
+                aria-label={'Review payment due today: ' + item.title}
+                onclick={() => (p.loanPayment = due)}
+              >
+                Payment due today
+              </button>
+            {/if}
             <button class="loan-button" onclick={() => p.edit(item)}>Edit</button>
             <Hold
               label="delete"
@@ -81,18 +152,10 @@
           <p class="loan-error">Incomplete details. Edit to fix.</p>
         {:else}
           <div class="loan-primary-layout">
-            <LoanChart id={item.id} analysis={c} />
+            <LoanChart analysis={c} mode={selected[item.id] ?? prefs.get(item.id) ?? 'full'} />
             <div class="loan-summary">
-              {@render metric(
-                'Monthly payment',
-                money(c.monthlyPayment),
-                'The amount you pay toward the loan and its interest each month, including any extra payment.'
-              )}
-              {@render metric(
-                'Monthly total',
-                money(c.monthlyAllIn),
-                'Your loan payment plus the monthly property costs you entered.'
-              )}
+              {@render metric('Monthly payment', money(c.monthlyPayment))}
+              {@render metric('Monthly total', money(c.monthlyAllIn))}
               {@render metric(
                 'Cash to close',
                 money(c.cashToClose),
@@ -117,32 +180,19 @@
               {@render metric(
                 'Principal paid',
                 money(c.principalPaid),
-                'The part of the original amount you have paid back. Interest is not included.',
+                '',
                 c.progressPercent.toFixed(1) + '%'
               )}
-              {@render metric(
-                'Balance',
-                money(c.currentBalance),
-                'The amount of the original loan you still need to pay back, not including future interest.'
-              )}
+              {@render metric('Balance', money(c.currentBalance))}
             </div>
             <details class="loan-collapsible loan-interest-details">
               <summary>Interest details</summary>
               <div class="loan-progress-metrics">
-                {@render metric(
-                  'Interest paid',
-                  money(c.interestPaid),
-                  'The cost of borrowing that has been paid so far.'
-                )}
-                {@render metric(
-                  'Total interest',
-                  money(c.totalInterest),
-                  'The estimated cost of borrowing over the whole loan, based on the payment schedule.'
-                )}
+                {@render metric('Interest paid', money(c.interestPaid))}
+                {@render metric('Total interest', money(c.totalInterest))}
                 {@render metric(
                   'Remaining interest',
-                  money(Math.max(0, c.totalInterest - c.interestPaid)),
-                  'The estimated borrowing cost still to be paid if the schedule stays the same.'
+                  money(Math.max(0, c.totalInterest - c.interestPaid))
                 )}
               </div>
             </details>
@@ -150,48 +200,34 @@
               Complete installments in calendar order, or edit the paid count to correct progress.
             </p>
           </section>
-          <details class="loan-collapsible loan-cost-details">
-            <summary>Monthly cost breakdown</summary>
-            <section class="loan-costs">
-              {#each costs as [label, key]}
-                <div class="loan-cost-row">
-                  <span>{label}</span><strong><Odometer value={money(c[key])} /></strong>
-                </div>
-              {/each}
-              {#if c.monthlyRent > 0}
-                <div class="loan-rent-result">
-                  <span>Estimated rent minus monthly costs</span><strong>
-                    <Odometer value={money(c.monthlyCashFlow)} />
-                  </strong>
-                </div>
-              {/if}
-            </section>
-          </details>
+          {#if (item.details.loan_type || 'mortgage') === 'mortgage'}
+            <details class="loan-collapsible loan-cost-details">
+              <summary>Monthly cost breakdown</summary>
+              <section class="loan-costs">
+                {#each costs as [label, key]}
+                  <div class="loan-cost-row">
+                    <span>{label}</span><strong><Odometer value={money(c[key])} /></strong>
+                  </div>
+                {/each}
+                {#if c.monthlyRent > 0}
+                  <div class="loan-rent-result">
+                    <span>Estimated rent minus monthly costs</span><strong>
+                      <Odometer value={money(c.monthlyCashFlow)} />
+                    </strong>
+                  </div>
+                {/if}
+              </section>
+            </details>
+          {/if}
           {#if c.monthlyRent > 0}
             <details class="loan-collapsible">
               <summary>Rental analysis</summary>
               <section class="loan-investment">
                 <div class="loan-investment-metrics">
-                  {@render metric(
-                    'Gross yield',
-                    c.grossYield.toFixed(2) + '%',
-                    "A year's rent compared with the purchase price, before costs."
-                  )}
-                  {@render metric(
-                    'Operating yield',
-                    c.capRate.toFixed(2) + '%',
-                    "A year's rent after property costs, compared with the purchase price. Loan payments are not included."
-                  )}
-                  {@render metric(
-                    'Annual cash flow',
-                    money(c.annualCashFlow),
-                    "A year's rent minus the loan payments and property costs you entered."
-                  )}
-                  {@render metric(
-                    'Cash-on-cash',
-                    c.cashOnCash.toFixed(2) + '%',
-                    'Annual cash flow compared with the upfront money you paid.'
-                  )}
+                  {@render metric('Gross yield', c.grossYield.toFixed(2) + '%')}
+                  {@render metric('Operating yield', c.capRate.toFixed(2) + '%')}
+                  {@render metric('Annual cash flow', money(c.annualCashFlow))}
+                  {@render metric('Cash-on-cash', c.cashOnCash.toFixed(2) + '%')}
                 </div>
               </section>
             </details>

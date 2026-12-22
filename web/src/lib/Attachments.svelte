@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
+  import { ImagePlus } from '@lucide/svelte';
   import { planner } from './planner.svelte';
   import { size } from './domain';
   import type { Attachment } from './model';
@@ -8,19 +9,41 @@
     existing,
     keep = $bindable(),
     files = $bindable(),
-    working = $bindable()
+    working = $bindable(),
+    compact = false,
+    name = '',
+    onphoto,
+    disabled = false
   }: {
     photo: boolean;
     existing: Attachment[];
     keep: string[];
     files: File[];
     working: boolean;
+    compact?: boolean;
+    name?: string;
+    onphoto?: (file: File) => Promise<void>;
+    disabled?: boolean;
   } = $props();
   const p = planner();
   let originals = $state.raw<File[]>(untrack(() => files.slice())),
     message = $state(''),
     worker: Worker | undefined;
   onDestroy(() => worker?.terminate());
+  function optimize(file: File) {
+    return new Promise<Blob>((resolve, reject) => {
+      const w = (worker ??= new Worker(new URL('./optimize.worker.ts', import.meta.url), {
+        type: 'module'
+      }));
+      w.onmessage = (e) => resolve(e.data);
+      w.onerror = () => {
+        worker = undefined;
+        w.terminate();
+        reject(new Error('Cannot process this file.'));
+      };
+      w.postMessage(file);
+    });
+  }
   async function prepare(list: File[]) {
     working = true;
     message = '';
@@ -37,6 +60,14 @@
         )
           throw new Error('Unsupported file type.');
       }
+      if (compact) {
+        const file = list[0];
+        const output = await optimize(file);
+        const prepared = output.size < file.size ? new File([output], file.name, { type: output.type }) : file;
+        if (prepared.size > 1048576) throw new Error('Choose an image up to 1 MiB after optimisation.');
+        await onphoto?.(prepared);
+        return;
+      }
       if (photo) {
         keep = [];
         originals = [];
@@ -46,18 +77,7 @@
       originals = [...originals, ...list];
       files = [...files, ...list];
       for (const [index, file] of list.entries()) {
-        const output = await new Promise<Blob>((resolve, reject) => {
-          const w = (worker ??= new Worker(new URL('./optimize.worker.ts', import.meta.url), {
-            type: 'module'
-          }));
-          w.onmessage = (e) => resolve(e.data);
-          w.onerror = () => {
-            worker = undefined;
-            w.terminate();
-            reject(new Error('Cannot process this file.'));
-          };
-          w.postMessage(file);
-        });
+        const output = await optimize(file);
         if (output.size < file.size)
           files[offset + index] = new File([output], file.name, { type: output.type });
       }
@@ -69,6 +89,27 @@
   }
 </script>
 
+{#if compact}
+  <label class={['pet-photo-control', { 'pet-photo-empty': !existing.length }]} title={existing.length ? 'Change photo' : 'Upload picture'}>
+    {#if existing[0]}
+      <img src={p.src(existing[0].id)} alt={'Photo of ' + name} />
+    {:else}
+      <ImagePlus size={19} aria-hidden="true" />
+    {/if}
+    <input
+      type="file"
+      accept="image/png,image/jpeg,image/webp"
+      aria-label={(existing.length ? 'Change photo of ' : 'Upload picture of ') + name}
+      disabled={working || disabled}
+      onchange={(e) => {
+        prepare(Array.from(e.currentTarget.files || []));
+        e.currentTarget.value = '';
+      }}
+    />
+  </label>
+  {#if working}<span class="records-muted" role="status">Preparing photo…</span>{/if}
+  {#if message}<span class="error" role="alert">{message}</span>{/if}
+{:else}
 <label class={photo ? 'birthday-upload' : 'records-upload'}>
   {photo
     ? 'Profile photo (PNG, JPEG or WebP, up to 1 MiB)'
@@ -163,3 +204,4 @@
     </figure>
   {/each}
 </div>
+{/if}

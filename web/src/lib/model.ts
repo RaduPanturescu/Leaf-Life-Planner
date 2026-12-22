@@ -55,7 +55,7 @@ export interface Details {
   person?: string;
   gift_ideas?: string;
   /** Absent on pre-profile legacy records. A record owns zero or more activities. */
-  entity_type?: 'record' | 'activity' | 'list';
+  entity_type?: 'record' | 'activity' | 'list' | 'category';
   /** Only a same-owner, same-kind record UUID is valid here. */
   parent_id?: string;
   activity_type?: string;
@@ -91,7 +91,7 @@ export interface Details {
   expiry_month?: string;
   amount?: string;
   direction?: 'expense' | 'income';
-  category?: keyof typeof categories;
+  category?: string;
   limit?: string;
   debt?: string;
   /** Original financed amount in euros. Older loans only have this, interest and years. */
@@ -198,7 +198,7 @@ export type Command =
       keep: string[];
     }
   | { op: 'delete'; id: string; version?: string; emptyListId?: string }
-  | { op: 'shopping'; list: string; rows: { title: string; quantity: string }[] }
+  | { op: 'shopping'; list: string; rows: { title: string; quantity: string; category?: string }[] }
   | { op: 'clear'; ids: string[]; list: string }
   | { op: 'profile'; name: string }
   | { op: 'colors'; colors: Colors }

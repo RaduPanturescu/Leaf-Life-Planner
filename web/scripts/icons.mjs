@@ -10,7 +10,7 @@ try {
   for (const [name, size, padded] of [
     ['icon-192', 192, false],
     ['icon-512', 512, false],
-    ['apple-touch-icon', 180, true],
+    ['apple-touch-icon-v5', 180, true],
     ['icon-maskable', 512, true]
   ]) {
     const encoded = await page.evaluate(
@@ -34,7 +34,9 @@ try {
       },
       { svg, size, padded }
     );
-    await writeFile(new URL(name + '.png', assets), Buffer.from(encoded, 'base64'));
+    const png = Buffer.from(encoded, 'base64');
+    await writeFile(new URL(name + '.png', assets), png);
+    if (name === 'apple-touch-icon-v5') await writeFile(new URL('apple-touch-icon.png', assets), png);
   }
 } finally {
   await browser.close();
