@@ -38,7 +38,7 @@ test('page waves remain subtle, non-interactive and still under reduced motion',
 test('five distinct background waves drift independently and respect reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/page-waves.svg');
-  const paths = page.locator('svg > g > path');
+  const paths = page.locator('svg > g.waves > path');
   await expect(paths).toHaveCount(5);
   const attributes = await paths.evaluateAll((elements) => elements.map((element) => {
     const style = getComputedStyle(element);
@@ -53,8 +53,28 @@ test('five distinct background waves drift independently and respect reduced mot
   expect(new Set(attributes.map(({ duration }) => duration)).size).toBe(5);
   expect(new Set(attributes.map(({ delay }) => delay)).size).toBeGreaterThan(1);
   expect(attributes.every(({ animation }) => animation === 'drift')).toBe(true);
+  const glints = page.locator('svg > g.glints > path');
+  await expect(glints).toHaveCount(2);
+  expect(await paths.nth(1).getAttribute('stroke')).toBe('#70e1bf');
+  expect(await paths.nth(3).getAttribute('stroke')).toBe('#a0ebd5');
+  for (const glint of await glints.all()) {
+    await expect(glint).toHaveCSS('animation-name', 'drift');
+    await expect(glint).toHaveCSS('filter', /blur\(1px\)/);
+  }
+  const masks = page.locator('.glow-mask circle');
+  await expect(masks).toHaveCount(2);
+  for (const mask of await masks.all()) {
+    await expect(mask).toHaveAttribute('r', '180');
+    await expect(mask).toHaveCSS('animation-name', 'travel, fade');
+  }
+  await expect(page.locator('#glow-fade stop').last()).toHaveAttribute('stop-opacity', '0');
+  const offsets = await masks.evaluateAll((elements) => elements.map((el) => getComputedStyle(el).offsetDistance));
+  await page.waitForTimeout(500);
+  expect(await masks.evaluateAll((elements) => elements.map((el) => getComputedStyle(el).offsetDistance))).not.toEqual(offsets);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const path of await paths.all()) await expect(path).toHaveCSS('animation-name', 'none');
+  for (const mask of await masks.all()) await expect(mask).toHaveCSS('animation-name', 'none');
+  await expect(page.locator('svg > g.glints')).toHaveCSS('display', 'none');
 });
 
 test('vehicle and loan navigation icons stay visible across themes and screen sizes', async ({ page }) => {

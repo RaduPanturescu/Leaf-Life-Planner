@@ -276,7 +276,7 @@
             >
               {#if priority}<span class="priority-mark">
                   {r.item.priority === 'high' ? '!!' : r.item.priority === 'medium' ? '!' : '·'}
-                </span>{/if}{r.title}
+                </span>{/if}<span class="calendar-entry-title">{r.title}</span>{#if r.item.kind === 'anniversary'}<span class="birthday-cake" aria-hidden="true">🎂</span>{/if}
             </button>
           {/each}
           {#if cell.rows.length > 3}<button class="more-items" onclick={() => select(cell.date)}>
