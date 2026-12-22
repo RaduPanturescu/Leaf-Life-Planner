@@ -39,6 +39,7 @@ export interface Member {
   name: string;
   admin: boolean;
   colors: Colors;
+  picture?: Attachment | null;
 }
 /** R2 metadata only. The server checks ownership on each download. */
 export interface Attachment {
@@ -186,7 +187,7 @@ export interface EditorState {
   keep?: string[];
 }
 
-/** Mutation contract. New uploads use multipart alongside the save command. */
+/** Mutation contract. New uploads use multipart alongside save or profile_picture. */
 export type Command =
   | {
       op: 'save';
@@ -201,6 +202,7 @@ export type Command =
   | { op: 'shopping'; list: string; rows: { title: string; quantity: string; category?: string }[] }
   | { op: 'clear'; ids: string[]; list: string }
   | { op: 'profile'; name: string }
+  | { op: 'profile_picture'; action: 'upload' | 'remove' }
   | { op: 'colors'; colors: Colors }
   | { op: 'registration'; open: boolean }
   | { op: 'allow'; email: string }

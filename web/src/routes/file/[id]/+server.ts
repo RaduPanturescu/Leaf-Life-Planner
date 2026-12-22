@@ -4,7 +4,8 @@ import type { RequestHandler } from './$types';
 export const GET: RequestHandler = async ({ locals, platform, params }) => {
   const { DB, FILES } = platform!.env;
   const file = await DB.prepare(
-    "SELECT mime FROM files WHERE id=? AND owner=? AND item IS NOT NULL AND state='ready'"
+    `SELECT f.mime FROM files f WHERE f.id=? AND f.owner=? AND f.state='ready'
+     AND (f.item IS NOT NULL OR EXISTS (SELECT 1 FROM users u WHERE u.id=f.owner AND u.picture=f.id))`
   )
     .bind(params.id, locals.user.id)
     .first<{ mime: string }>();

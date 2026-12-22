@@ -10,6 +10,7 @@ import { blank, type Draft } from '../src/lib/model';
 import { storageRate, GB } from '../src/lib/domain';
 import { cleanup } from '../src/lib/server/storage';
 import { checkPetPhotos } from './pet-bindings';
+import { checkProfilePictures } from './profile-picture-bindings';
 test('D1 and R2 with separate owners and a protected admin', async (t) => {
   const proxy = await getPlatformProxy<App.Platform['env']>({ persist: false });
   t.after(() => proxy.dispose());
@@ -101,6 +102,7 @@ test('D1 and R2 with separate owners and a protected admin', async (t) => {
   assert.equal(await env.FILES.get(record.files[0].id), null);
   await checkLoanVersions(env, a, b);
   await checkPetPhotos(env, a, b);
+  await checkProfilePictures(env, a, b, issuedAt + 120);
   const list = {
     op: 'shopping' as const,
     list: 'Trip',
@@ -175,4 +177,31 @@ test('D1 and R2 with separate owners and a protected admin', async (t) => {
   const results = await Promise.allSettled([mutate(env, a, save, [f]), mutate(env, b, save, [f])]);
   assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
   assert.equal((await administration(env, a))!.usage.used, 25 * GB);
+});
+
+test('profile migration preserves existing item files and reservations', async (t) => {
+  const proxy = await getPlatformProxy<App.Platform['env']>({ persist: false });
+  t.after(() => proxy.dispose());
+  const { env } = proxy;
+  for (const file of ['migrations/0001_leaf.sql', 'migrations/0002_guards.sql', 'migrations/0003_session_cutoff.sql', 'scripts/dev.sql']) {
+    const sql = readFileSync(file, 'utf8').replace(/^--.*$/gm, '');
+    for (const stmt of sql.match(/\s*CREATE TRIGGER[\s\S]*?END;|[^;]+;/g) ?? []) {
+      await env.DB.prepare(stmt).run();
+    }
+  }
+  const owner = '00000000-0000-4000-8000-000000000002';
+  const id = crypto.randomUUID(), file = crypto.randomUUID(), pending = crypto.randomUUID();
+  await env.DB.prepare(`INSERT INTO items(id,owner,kind,title,date,priority,notes,completed,details,created_at,updated_at)
+    VALUES(?,?,'document','Existing',NULL,'medium','',0,'{}','2026','2026')`).bind(id, owner).run();
+  await env.DB.prepare(`INSERT INTO files(id,owner,item,mime,bytes,created,position,state)
+    VALUES(?,?,?,'application/pdf',5,unixepoch(),3,'ready')`).bind(file, owner, id).run();
+  await env.DB.prepare(`INSERT INTO files(id,owner,mime,bytes,created,position,state)
+    VALUES(?,?,'image/png',7,unixepoch(),0,'pending')`).bind(pending, owner).run();
+  await env.FILES.put(file, '%PDF-');
+  await env.DB.prepare(readFileSync('migrations/0004_profile_picture.sql', 'utf8')).run();
+  const user = await authenticate(env.DB, 'member@example.test', 'two', Math.floor(Date.now() / 1000));
+  assert.equal(user.picture, null);
+  assert.deepEqual((await planner(env.DB, owner))[0].files, [{ id: file, mime: 'application/pdf', bytes: 5 }]);
+  assert.equal(await (await env.FILES.get(file))!.text(), '%PDF-');
+  assert.equal((await env.DB.prepare('SELECT state FROM files WHERE id=?').bind(pending).first<{ state: string }>())?.state, 'pending');
 });

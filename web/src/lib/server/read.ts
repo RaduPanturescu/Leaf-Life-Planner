@@ -41,7 +41,8 @@ export async function administration(
     writes: number;
     reads: number;
   }>(sql`SELECT registration,cap,
- (SELECT coalesce(sum(bytes),0) FROM files WHERE state!='ready' OR item IS NULL) reserved,
+ (SELECT coalesce(sum(f.bytes),0) FROM files f WHERE f.state!='ready' OR
+  (f.item IS NULL AND NOT EXISTS (SELECT 1 FROM users u WHERE u.picture=f.id AND u.id=f.owner))) reserved,
  coalesce(writes,0) writes, coalesce(reads,0) reads FROM settings LEFT JOIN operations ON month=strftime('%Y-%m','now') WHERE id=1`);
   const { registration, ...usage } = s;
   return {

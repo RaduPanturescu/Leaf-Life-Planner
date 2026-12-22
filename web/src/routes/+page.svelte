@@ -209,7 +209,9 @@
           aria-label="Open account profile"
           onclick={() => navigate('profile')}
         >
-          <span id="avatar" class="avatar">{name[0]?.toUpperCase()}</span><span>
+          <span id="avatar" class="avatar">
+            {#if user.picture}<img src={p.src(user.picture.id)} alt="" />{:else}{name[0]?.toUpperCase()}{/if}
+          </span><span>
             <strong id="account-name">{name}</strong><small>Account</small>
           </span>
         </button>
@@ -273,7 +275,7 @@
           </span>
         </button>
         <button class="top-avatar" id="top-avatar" aria-label="Open profile" onclick={() => navigate('profile')}>
-          {name[0]?.toUpperCase()}
+          {#if user.picture}<img src={p.src(user.picture.id)} alt="" />{:else}{name[0]?.toUpperCase()}{/if}
         </button>
       </div>
     </header>

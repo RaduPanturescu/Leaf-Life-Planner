@@ -372,6 +372,26 @@ export class Planner {
       case 'profile':
         s.user.name = c.name;
         break;
+      case 'profile_picture': {
+        const previous = s.user.picture?.id;
+        if (c.action === 'upload') {
+          const file = files[0];
+          if (files.length !== 1 || !file) throw new Error('Choose one profile picture.');
+          const id = URL.createObjectURL(file);
+          this.previewUrls.add(id);
+          s.user.picture = { id, mime: file.type, bytes: file.size };
+        } else {
+          if (files.length) throw new Error('Remove the picture without uploading files.');
+          s.user.picture = null;
+        }
+        if (previous?.startsWith('blob:')) {
+          void tick().then(() => {
+            URL.revokeObjectURL(previous);
+            this.previewUrls.delete(previous);
+          });
+        }
+        break;
+      }
       case 'colors':
         s.user.colors = c.colors;
         break;

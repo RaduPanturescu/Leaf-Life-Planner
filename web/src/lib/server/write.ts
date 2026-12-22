@@ -4,7 +4,7 @@ import type { Draft } from '../model';
 import { error, isHttpError } from '@sveltejs/kit';
 import type { Attachment, Command, Member } from '../model';
 import { GB, storageRate } from '../domain';
-import { checkAttachments, cleanup, stage, validateFile } from './storage';
+import { checkAttachments, cleanup, cleanupAfterMutation, stage, validateFile } from './storage';
 type Env = App.Platform['env'];
 /** Store a complete draft, retaining only this owner's explicitly selected attachments. */
 async function save(env: Env, user: Member, c: Extract<Command, { op: 'save' }>, uploads: File[]) {
@@ -118,17 +118,84 @@ async function save(env: Env, user: Member, c: Extract<Command, { op: 'save' }>,
         .run();
     throw e;
   }
-  if (prior.length !== retained.length) await cleanup(env).catch(() => {}); // retained quota, retried by admin
+  if (prior.length !== retained.length) await cleanupAfterMutation(env);
   return { id, updated_at: stamp, added };
+}
+async function profilePicture(
+  env: Env,
+  user: Member,
+  c: Extract<Command, { op: 'profile_picture' }>,
+  uploads: File[]
+) {
+  if (uploads.length !== (c.action === 'upload' ? 1 : 0))
+    error(400, 'Choose exactly one image to upload.');
+  const file = uploads[0];
+  if (file) {
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 1048576)
+      error(400, 'Choose a PNG, JPEG or WebP image up to 1 MiB.');
+    await validateFile(file);
+  }
+  const db = env.DB;
+  const previous = await db
+    .prepare('SELECT picture FROM users WHERE id=?')
+    .bind(user.id)
+    .first<{ picture: string | null }>();
+  if (!previous) error(409, 'Account unavailable. Reload and retry.');
+  const added = file ? [{ id: crypto.randomUUID(), mime: file.type, bytes: file.size }] : [];
+  await stage(env, user.id, uploads, added);
+  const next = added[0]?.id ?? null;
+  const batch: D1PreparedStatement[] = [];
+  if (next) {
+    batch.push(
+      db
+        .prepare(
+          "UPDATE files SET state='ready' WHERE id=? AND owner=? AND item IS NULL AND state='pending'"
+        )
+        .bind(next, user.id),
+      db.prepare("INSERT INTO write_guard SELECT 'expired' WHERE changes()=0")
+    );
+  }
+  batch.push(
+    db
+      .prepare('UPDATE users SET picture=? WHERE id=? AND picture IS ?')
+      .bind(next, user.id, previous.picture),
+    db.prepare("INSERT INTO write_guard SELECT 'conflict' WHERE changes()=0")
+  );
+  if (previous.picture) {
+    batch.push(
+      db
+        .prepare(
+          "UPDATE files SET state='trash' WHERE id=? AND owner=? AND item IS NULL AND state='ready'"
+        )
+        .bind(previous.picture, user.id),
+      db.prepare("INSERT INTO write_guard SELECT 'conflict' WHERE changes()=0")
+    );
+  }
+  try {
+    await db.batch(batch);
+  } catch (e) {
+    if (next) {
+      await db
+        .prepare("UPDATE files SET state='trash' WHERE id=? AND owner=? AND state='pending'")
+        .bind(next, user.id)
+        .run();
+      await cleanupAfterMutation(env);
+    }
+    throw e;
+  }
+  if (previous.picture) await cleanupAfterMutation(env);
+  user.picture = added[0] ?? null;
 }
 /** Every command runs after the Access hook. The account ID is never accepted as an owner. */
 export async function mutate(env: Env, user: Member, c: Command, uploads: File[] = []) {
   const db = env.DB;
   try {
-    if (uploads.length && c.op !== 'save') error(400, 'Unexpected files.');
+    if (uploads.length && c.op !== 'save' && c.op !== 'profile_picture') error(400, 'Unexpected files.');
     switch (c.op) {
       case 'save':
         return await save(env, user, c, uploads);
+      case 'profile_picture':
+        return await profilePicture(env, user, c, uploads);
       case 'shopping': {
         // Guard and insert the marker and all quantity rows in one atomic D1 batch.
         const items = shoppingItems(c);
@@ -174,7 +241,7 @@ export async function mutate(env: Env, user: Member, c: Command, uploads: File[]
           db.prepare("INSERT INTO write_guard SELECT 'conflict' WHERE changes()=0")
         );
         await db.batch(statements);
-        await cleanup(env).catch(() => {});
+        await cleanupAfterMutation(env);
         return;
       }
       case 'clear': {

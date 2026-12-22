@@ -150,6 +150,7 @@ export const command: z.ZodType<Command> = z.discriminatedUnion('op', [
   }),
   z.strictObject({ op: z.literal('clear'), ids: z.array(id).min(1).max(10000), list: text(500) }),
   z.strictObject({ op: z.literal('colors'), colors }),
+  z.strictObject({ op: z.literal('profile_picture'), action: z.enum(['upload', 'remove']) }),
   z.strictObject({
     op: z.literal('profile'),
     name: z

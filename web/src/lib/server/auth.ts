@@ -42,7 +42,10 @@ export async function authenticate(
   const lookup = () =>
     db
       .prepare(
-        'SELECT id,email,name,admin,colors,subject FROM users WHERE email=? AND active=1 AND allowed=1 AND revoked_at<?'
+        `SELECT u.id,u.email,u.name,u.admin,u.colors,u.subject,
+         f.id picture_id,f.mime picture_mime,f.bytes picture_bytes
+         FROM users u LEFT JOIN files f ON f.id=u.picture AND f.owner=u.id AND f.item IS NULL AND f.state='ready'
+         WHERE u.email=? AND u.active=1 AND u.allowed=1 AND u.revoked_at<?`
       )
       .bind(email, issuedAt)
       .first<{
@@ -52,6 +55,9 @@ export async function authenticate(
         admin: number;
         colors: string | null;
         subject: string | null;
+        picture_id: string | null;
+        picture_mime: string | null;
+        picture_bytes: number | null;
       }>();
   let row = await lookup();
   if (row && row.subject === null) {
@@ -70,6 +76,9 @@ export async function authenticate(
     email: row.email,
     name: row.name,
     admin: !!row.admin,
-    colors: { ...defaultColors, ...(row.colors ? JSON.parse(row.colors) : {}) }
+    colors: { ...defaultColors, ...(row.colors ? JSON.parse(row.colors) : {}) },
+    picture: row.picture_id
+      ? { id: row.picture_id, mime: row.picture_mime!, bytes: row.picture_bytes! }
+      : null
   };
 }
