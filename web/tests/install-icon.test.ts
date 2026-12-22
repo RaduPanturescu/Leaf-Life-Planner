@@ -7,6 +7,29 @@ import { fileURLToPath } from 'node:url';
 import { createServer as createViteServer } from 'vite';
 
 const staticFile = (name: string) => new URL(`../static/${name}`, import.meta.url);
+const publicIcons = 'https://raw.githubusercontent.com/RaduPanturescu/Leaf-Life-Planner/04f01fdb8fe221b66f3748786b4d134546567b68/web/static/';
+
+test('Android manifest uses authenticated retrieval and pinned public icons', async () => {
+  const html = await readFile(new URL('../src/app.html', import.meta.url), 'utf8');
+  assert.match(html, /<link rel="manifest" href="\/manifest\.webmanifest\?v=5" crossorigin="use-credentials"\s*\/>/);
+  const manifest = JSON.parse(await readFile(staticFile('manifest.webmanifest'), 'utf8')) as {
+    start_url: string;
+    icons: { src: string; sizes: string; type: string; purpose: string }[];
+  };
+  assert.equal(manifest.start_url, '/');
+  assert.deepEqual(manifest.icons, [
+    { src: publicIcons + 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+    { src: publicIcons + 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+    { src: publicIcons + 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+    { src: publicIcons + 'icon-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+  ]);
+  for (const [name, size] of [['icon-192.png', 192], ['icon-512.png', 512], ['icon-maskable.png', 512]] as const) {
+    const png = await readFile(staticFile(name));
+    assert.deepEqual(png.subarray(0, 8), Buffer.from('89504e470d0a1a0a', 'hex'));
+    assert.equal(png.readUInt32BE(16), size);
+    assert.equal(png.readUInt32BE(20), size);
+  }
+});
 
 test('iOS link points to the pinned public logo and fallback contains the 180px Leaf logo', async () => {
   const html = await readFile(new URL('../src/app.html', import.meta.url), 'utf8');

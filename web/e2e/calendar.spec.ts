@@ -1,6 +1,36 @@
 import { test, expect } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
+test('overview Add new defaults to today or the selected calendar date', async ({ page }) => {
+  await page.goto('/?preview=1');
+  await page.waitForLoadState('networkidle');
+  const dialog = page.getByRole('dialog');
+  const date = dialog.getByLabel('Date', { exact: true });
+  const add = page.getByRole('button', { name: 'Add new', exact: true });
+  const today = await page.evaluate(() => {
+    const now = new Date();
+    return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+  });
+  await add.click();
+  await expect(date).toHaveValue(today);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+
+  const target = page.locator('.calendar-day:not(.outside):not(.selected)').first();
+  const selected = (await target.getAttribute('data-day'))!;
+  await target.locator('.date-number').click();
+  await add.click();
+  await expect(date).toHaveValue(selected);
+  await dialog.getByLabel('Event name').fill('Selected day event');
+  await dialog.getByRole('button', { name: 'Save Item' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.locator(`[data-day="${selected}"]`)).toContainText('Selected day event');
+
+  await page.getByRole('button', { name: 'Today', exact: true }).click();
+  await add.click();
+  await expect(date).toHaveValue(today);
+});
+
 test('overview shows the current total net worth from the budget', async ({ page }) => {
   await page.goto('/?preview=1');
   await page.waitForLoadState('networkidle');
@@ -121,15 +151,37 @@ test('preview profile and admin controls work independently of hosted credential
   await expect(page.getByRole('heading', { name: 'Storage and costs' })).toBeVisible();
 });
 
+test('browser fetches the protected manifest with its session cookie', async ({ page, context }) => {
+  await context.addCookies([{ name: 'test_manifest_session', value: 'signed-in', url: 'http://127.0.0.1:5196' }]);
+  const cookies: string[] = [];
+  await page.route('**/manifest.webmanifest?v=5', async (route) => {
+    const cookie = (await route.request().allHeaders()).cookie ?? '';
+    cookies.push(cookie);
+    if (!cookie.includes('test_manifest_session=signed-in')) {
+      await route.fulfill({ status: 403, body: 'Session required' });
+    } else {
+      await route.continue();
+    }
+  });
+  await page.goto('/?preview=1');
+  await page.waitForLoadState('networkidle');
+  const session = await context.newCDPSession(page);
+  const result = await session.send('Page.getAppManifest');
+  expect(result.errors).toEqual([]);
+  expect(result.data).toContain('"name": "Leaf"');
+  expect(cookies.length).toBeGreaterThan(0);
+  expect(cookies.every((cookie) => cookie.includes('test_manifest_session=signed-in'))).toBe(true);
+});
+
 test('install icons are full-size Leaf renders on desktop and mobile', async ({ page }) => {
-  const touchIcon = 'https://raw.githubusercontent.com/RaduPanturescu/Leaf-Life-Planner/04f01fdb8fe221b66f3748786b4d134546567b68/web/static/apple-touch-icon-v5.png';
-  await page.route(touchIcon, (route) =>
-    route.fulfill({
-      path: fileURLToPath(new URL('../static/apple-touch-icon-v5.png', import.meta.url)),
+  const publicIcons = 'https://raw.githubusercontent.com/RaduPanturescu/Leaf-Life-Planner/04f01fdb8fe221b66f3748786b4d134546567b68/web/static/';
+  for (const file of ['apple-touch-icon-v5.png', 'icon-192.png', 'icon-512.png', 'icon-maskable.png']) {
+    await page.route(publicIcons + file, (route) => route.fulfill({
+      path: fileURLToPath(new URL('../static/' + file, import.meta.url)),
       contentType: 'image/png',
       headers: { 'Access-Control-Allow-Origin': '*' }
-    })
-  );
+    }));
+  }
   await page.goto('/?preview=1');
   await page.waitForLoadState('networkidle');
   const icons = await page.evaluate(async () => {

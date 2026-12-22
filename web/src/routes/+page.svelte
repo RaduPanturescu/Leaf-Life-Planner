@@ -62,7 +62,7 @@
   function add() {
     const view = p.view;
     if (view === 'shopping') p.shoppingOpen = true;
-    else if (view === 'calendar') p.create('event');
+    else if (view === 'calendar') p.create('event', p.selected || p.today);
     else if (view !== 'profile' && view !== 'admin') p.create(view);
   }
   const recordList = $derived(p.view === 'document' || p.view === 'pet' || p.view === 'vehicle');
