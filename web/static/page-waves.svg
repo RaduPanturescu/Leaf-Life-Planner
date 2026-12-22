@@ -1,21 +1,57 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 800" preserveAspectRatio="none">
   <style>
-    path { transform-box: fill-box; transform-origin: center; animation: drift 32s ease-in-out infinite alternate; }
-    path:nth-child(2) { animation-duration: 39s; animation-delay: -11s; }
-    path:nth-child(3) { animation-duration: 28s; animation-delay: -7s; animation-direction: alternate-reverse; }
-    path:nth-child(4) { animation-duration: 36s; animation-delay: -18s; }
-    path:nth-child(5) { animation-duration: 42s; animation-delay: -9s; animation-direction: alternate-reverse; }
+    .waves path, .glints path { transform-box: fill-box; transform-origin: center; }
+    .waves path { animation: drift 32s ease-in-out infinite alternate; }
+    .waves path:nth-child(2) { animation-duration: 39s; animation-delay: -11s; }
+    .waves path:nth-child(3) { animation-duration: 28s; animation-delay: -7s; animation-direction: alternate-reverse; }
+    .waves path:nth-child(4) { animation-duration: 36s; animation-delay: -18s; }
+    .waves path:nth-child(5) { animation-duration: 42s; animation-delay: -9s; animation-direction: alternate-reverse; }
+    .glints path { filter: blur(1px) drop-shadow(0 0 3px #70e1bf); }
+    .glints path:first-child { animation: drift 39s ease-in-out -11s infinite alternate; }
+    .glints path:last-child { animation: drift 36s ease-in-out -18s infinite alternate; }
+    #glow-one circle {
+      offset-path: path("M-120 680 C55 640 190 535 335 535 S590 425 755 360 1000 240 1120 225");
+      animation: travel 73s linear -19s infinite, fade 73s linear -19s infinite;
+    }
+    #glow-two circle {
+      offset-path: path("M-120 960 C20 875 205 910 350 820 S570 720 735 650 1005 540 1120 500");
+      animation: travel 97s linear -54s infinite, fade 97s linear -54s infinite;
+    }
     @keyframes drift {
       from { transform: translate(-4px, -5px) scaleY(.95); }
       to { transform: translate(4px, 5px) scaleY(1.05); }
     }
-    @media (prefers-reduced-motion: reduce) { path { animation: none; } }
+    @keyframes travel { from { offset-distance: 0%; } to { offset-distance: 100%; } }
+    @keyframes fade { 0%, 100% { opacity: 0; } 10%, 90% { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) {
+      .waves path { animation: none; }
+      #glow-one circle, #glow-two circle { animation: none; }
+      .glints { display: none; }
+    }
   </style>
-  <g fill="none" stroke="#779bad" stroke-width="1" vector-effect="non-scaling-stroke">
+  <defs>
+    <radialGradient id="glow-fade">
+      <stop offset="0" stop-color="white"/>
+      <stop offset=".25" stop-color="white" stop-opacity=".85"/>
+      <stop offset=".65" stop-color="white" stop-opacity=".25"/>
+      <stop offset="1" stop-color="white" stop-opacity="0"/>
+    </radialGradient>
+    <mask id="glow-one" class="glow-mask" maskUnits="userSpaceOnUse" x="-320" y="-200" width="1640" height="1500">
+      <circle r="180" fill="url(#glow-fade)"/>
+    </mask>
+    <mask id="glow-two" class="glow-mask" maskUnits="userSpaceOnUse" x="-320" y="-200" width="1640" height="1500">
+      <circle r="180" fill="url(#glow-fade)"/>
+    </mask>
+  </defs>
+  <g class="waves" fill="none" stroke="#779bad" stroke-width="1" vector-effect="non-scaling-stroke">
     <path d="M-120 520 C60 425 170 480 315 370 S610 320 780 200 1010 135 1120 55"/>
-    <path d="M-120 680 C55 640 190 535 335 535 S590 425 755 360 1000 240 1120 225"/>
+    <path stroke="#70e1bf" d="M-120 680 C55 640 190 535 335 535 S590 425 755 360 1000 240 1120 225"/>
     <path d="M-120 785 C75 690 210 755 365 620 S630 580 810 450 1030 370 1120 330"/>
-    <path d="M-120 960 C20 875 205 910 350 820 S570 720 735 650 1005 540 1120 500"/>
+    <path stroke="#a0ebd5" d="M-120 960 C20 875 205 910 350 820 S570 720 735 650 1005 540 1120 500"/>
     <path d="M-120 1090 C90 995 195 1030 330 955 S620 820 800 775 1000 650 1120 635"/>
+  </g>
+  <g class="glints" fill="none" stroke="#70e1bf" stroke-width="3" vector-effect="non-scaling-stroke">
+    <path mask="url(#glow-one)" d="M-120 680 C55 640 190 535 335 535 S590 425 755 360 1000 240 1120 225"/>
+    <path mask="url(#glow-two)" d="M-120 960 C20 875 205 910 350 820 S570 720 735 650 1005 540 1120 500"/>
   </g>
 </svg>

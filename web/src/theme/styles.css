@@ -319,7 +319,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   --entry-color: var(--calendar-admin);
 }
 .calendar-entry.anniversary { --entry-color: var(--calendar-anniversary); }
+.calendar-entry.anniversary { display: flex; align-items: center; }
+.anniversary .calendar-entry-title { overflow: hidden; min-width: 0; text-overflow: ellipsis; }
+.birthday-cake { flex: none; margin-left: auto; padding-left: 3px; }
 .priority-mark { display: inline-block; min-width: 13px; margin-right: 2px; color: #26804b; font-weight: 800; }
+.calendar-entry.anniversary .priority-mark { flex: none; }
 .calendar-entry.priority-medium .priority-mark { color: #a45b08; }
 .calendar-entry.priority-medium:not(.done) { background: #fff3df; box-shadow: 0 0 5px #ef9b3b55; }
 .calendar-entry.priority-high .priority-mark { color: #b51e2d; }

@@ -1,6 +1,33 @@
 import { test, expect } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
+test('birthday calendar entries show a cake on the right, even for long names', async ({ page }) => {
+  await page.goto('/?preview=1');
+  await page.waitForLoadState('networkidle');
+  const today = await page.evaluate(() => {
+    const now = new Date();
+    return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+  });
+  await page.getByRole('navigation').getByRole('button', { name: 'Anniversaries' }).click();
+  await page.getByRole('button', { name: 'Add birthday' }).click();
+  const editor = page.getByRole('dialog');
+  await editor.getByLabel("Person's name").fill('A birthday name long enough to overflow the calendar');
+  await editor.getByLabel('Birthday', { exact: true }).fill(today);
+  await editor.getByRole('button', { name: 'Save birthday' }).click();
+  await page.getByRole('navigation').getByRole('button', { name: 'Overview' }).click();
+  const birthday = page.locator(`[data-day="${today}"] .calendar-entry.anniversary`);
+  const cake = birthday.locator('.birthday-cake');
+  await expect(cake).toHaveText('🎂');
+  await expect(page.locator('.calendar-entry:not(.anniversary) .birthday-cake')).toHaveCount(0);
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 850 });
+    const box = (await birthday.boundingBox())!;
+    const icon = (await cake.boundingBox())!;
+    expect(icon.x).toBeGreaterThan(box.x);
+    expect(icon.x + icon.width).toBeLessThanOrEqual(box.x + box.width);
+  }
+});
+
 test('overview Add new defaults to today or the selected calendar date', async ({ page }) => {
   await page.goto('/?preview=1');
   await page.waitForLoadState('networkidle');
