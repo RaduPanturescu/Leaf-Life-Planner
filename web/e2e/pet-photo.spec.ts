@@ -10,6 +10,8 @@ test('pet portrait uploads, replaces and survives edits and reload', async ({ pa
   await dialog.getByLabel('Pet name').fill(name);
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   const card = page.locator('.records-card').filter({ hasText: name });
+  const portrait = card.locator('summary .records-pet-avatar');
+  await expect(portrait).toHaveCount(0);
   await card.getByRole('button', { name: 'View pet info' }).click();
   const upload = dialog.getByLabel('Upload picture of ' + name);
   await expect(upload).toBeVisible();
@@ -26,12 +28,15 @@ test('pet portrait uploads, replaces and survives edits and reload', async ({ pa
   await expect(page.locator('.sync-status')).toHaveCount(0);
   await expect(dialog.getByRole('alert')).toHaveCount(0);
   const first = await dialog.getByAltText('Photo of ' + name).getAttribute('src');
+  await expect(portrait).toHaveAttribute('src', first!);
   await change.setInputFiles({ name: 'new.png', mimeType: 'image/png', buffer: image });
   await expect.poll(async () => {
     const src = await dialog.getByAltText('Photo of ' + name).getAttribute('src');
     return !!src && src.startsWith('/file/') && src !== first;
   }).toBe(true);
   await expect(page.locator('.sync-status')).toHaveCount(0);
+  const replacement = await dialog.getByAltText('Photo of ' + name).getAttribute('src');
+  await expect(portrait).toHaveAttribute('src', replacement!);
   await dialog.getByRole('button', { name: 'Edit', exact: true }).click();
   await dialog.getByLabel('Color').fill('Black');
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
@@ -39,6 +44,10 @@ test('pet portrait uploads, replaces and survives edits and reload', async ({ pa
   await page.reload();
   await page.waitForLoadState('networkidle');
   await page.getByRole('button', { name: 'Pets', exact: true }).click();
+  await expect(card).not.toHaveAttribute('open', '');
+  await expect(portrait).toBeVisible();
+  await expect(portrait).toHaveAttribute('src', replacement!);
+  await expect.poll(() => portrait.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
   await card.locator('summary').first().click();
   await card.getByRole('button', { name: 'View pet info' }).click();
   await expect(dialog.getByAltText('Photo of ' + name)).toBeVisible();
@@ -72,6 +81,7 @@ test('a failed pet photo save preserves the old photo and can be reviewed', asyn
   });
   await expect(page.getByRole('alert')).toContainText('No space');
   await expect(dialog.getByAltText('Photo of ' + name)).toHaveAttribute('src', old!);
+  await expect(card.locator('summary .records-pet-avatar')).toHaveAttribute('src', old!);
   await dialog.getByRole('button', { name: 'Close details' }).click();
   await page.getByRole('button', { name: 'Review edit' }).click();
   await expect(dialog.getByAltText('Preview attachment')).toBeVisible();

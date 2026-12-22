@@ -198,19 +198,6 @@
         <p class="eyebrow">CALENDAR</p>
       </div>
       <div class="calendar-actions">
-        <button
-          id="colors-button"
-          aria-label="Calendar colours"
-          title="Calendar colours"
-          onclick={() => {
-            colors = { ...p.data.user.colors };
-            preview = true;
-            p.notice = '';
-            colorDialog.showModal();
-          }}
-        >
-          ◉
-        </button>
         <button id="today-button" onclick={() => (p.month = p.selected = p.today)}>Today</button>
         <button class="icon" aria-label="Previous month" onclick={() => (p.month = monthAt(first, -1))}>
           ‹
@@ -312,6 +299,20 @@
             {key === 'todo' ? 'Tasks' : label}
           </button>
         {/each}
+        <button
+          id="colors-button"
+          type="button"
+          aria-label="Calendar colours"
+          title="Calendar colours"
+          onclick={() => {
+            colors = { ...p.data.user.colors };
+            preview = true;
+            p.notice = '';
+            colorDialog.showModal();
+          }}
+        >
+          <span class="calendar-color-icon" aria-hidden="true"></span>
+        </button>
       </div>
       <div
         id="calendar-clear-controls"

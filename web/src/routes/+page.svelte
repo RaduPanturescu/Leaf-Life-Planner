@@ -1,7 +1,7 @@
 <script lang="ts">
   import Odometer from '$lib/Odometer.svelte';
   import { setContext, onMount, untrack } from 'svelte';
-  import { glide, magnetic, feed, backdrop } from '$lib/motion';
+  import { animateLogo, glide, magnetic, feed, backdrop } from '$lib/motion';
   import { mobileKeyboard } from '$lib/mobile-keyboard';
   import { listName } from '$lib/shopping';
   import TodayTicker from '$lib/TodayTicker.svelte';
@@ -35,11 +35,11 @@
     shopping: '◫',
     anniversary: '♡',
     document: '▤',
-    vehicle: '◇',
+    vehicle: '',
     medication: '✚',
     pet: '♧',
     budget: '€',
-    loan: '⌂',
+    loan: '',
     admin: '⚙'
   };
   const names = { ...labels, calendar: 'Overview', profile: 'Profile', admin: 'Admin' };
@@ -130,9 +130,12 @@
   ></button>{/if}
 <div class="app" id="app">
   <aside class={['sidebar', { open: menu }]} id="sidebar">
-    <div class="brand">
-      <img class="brand-icon" src="/icon.svg?v=3" alt="" /><span class="brand-wordmark">leaf</span>
-    </div>
+    <button class="brand brand-button" aria-label="Animate Leaf logo" onclick={(e) => animateLogo(e.currentTarget)}>
+      <svg class="brand-icon" viewBox="0 0 48 48" aria-hidden="true">
+        <path class="brand-leaf-left" d="M22.8 45C7.2 43.4 1.8 32.7 3.2 17.4 15.8 18.6 22.6 28 22.8 45Z" fill="#a0ebd5"></path>
+        <path d="M22.8 45C22.5 22.1 28.1 5.3 44.1 2.2 46.7 23.1 39.9 42.6 22.8 45Z" fill="#70e1bf"></path>
+      </svg><span class="brand-wordmark">leaf</span>
+    </button>
     <p class="nav-label">WORKSPACE</p>
     <nav id="nav" aria-label="Main navigation">
       {#each keys as key}
@@ -150,7 +153,31 @@
               navigate(key);
             }}
           >
-            {#if key === 'pet'}<svg
+            {#if key === 'vehicle'}<svg
+                class="nav-icon graphic-nav-icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                aria-hidden="true"
+              >
+                <circle cx="12" cy="12" r="9"></circle>
+                <circle cx="12" cy="12" r="6"></circle>
+                <circle cx="12" cy="12" r="1.5"></circle>
+                <path d="M12 6v4.5M12 13.5V18M6 12h4.5M13.5 12H18"></path>
+              </svg>{:else if key === 'loan'}<svg
+                class="nav-icon graphic-nav-icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M3 11 12 3l9 8M5.5 9v11h13V9"></path>
+              </svg>{:else if key === 'pet'}<svg
                 class="nav-icon pet-nav-icon"
                 viewBox="0 0 24 24"
                 fill="currentColor"
@@ -205,6 +232,7 @@
     style:--calendar-admin={user.colors.admin}
     style:--calendar-anniversary={user.colors.anniversary}
   >
+    <div class="page-waves" aria-hidden="true"></div>
     <header class="topbar">
       <button
         class="mobile-menu"
@@ -244,7 +272,9 @@
             </svg>
           </span>
         </button>
-        <span class="top-avatar" id="top-avatar">{name[0]?.toUpperCase()}</span>
+        <button class="top-avatar" id="top-avatar" aria-label="Open profile" onclick={() => navigate('profile')}>
+          {name[0]?.toUpperCase()}
+        </button>
       </div>
     </header>
     <div class="content">

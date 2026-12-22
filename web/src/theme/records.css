@@ -4,6 +4,7 @@
 .records-summary::before { content: "▸"; }
 .records-card[open] > .records-summary::before { content: "▾"; }
 .records-summary strong { flex: 1; overflow-wrap: anywhere; }
+.records-pet-avatar { display: block; flex: none; width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: #e0eae4; }
 .showcase-name { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .showcase-identity:has(.pet-photo-control) { flex: 1; }
 .pet-photo-control { position: relative; display: inline-grid; place-items: center; width: 36px; height: 36px; border: 1px solid currentColor; border-radius: 50%; overflow: hidden; cursor: pointer; }
@@ -51,10 +52,12 @@
 [data-theme="dark"] .records-card, [data-theme="dark"] .records-activity { border-color: #303638; }
 [data-theme="dark"] .records-muted, [data-theme="dark"] .records-facts dt { color: #aab5b7; }
 [data-theme="dark"] .records-photo img { background: #252b2d; }
+[data-theme="dark"] .records-pet-avatar { background: #30453b; }
 [data-theme="dark"] .records-delete { color: #ffaaa1; }
 @media (max-width: 600px) {
   .records-form-grid { grid-template-columns: 1fr; }
   .medication-end-date { grid-column: auto; }
   .records-activity { align-items: flex-start; flex-direction: column; }
   .records-summary { align-items: flex-start; }
+  .records-summary-portrait { align-items: center; }
 }

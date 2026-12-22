@@ -28,6 +28,8 @@ test('mobile calendar legend spans the grid and the day panel stays close', asyn
   await page.waitForLoadState('networkidle');
   const grid = page.locator('#calendar-grid');
   const legend = page.getByRole('group', { name: 'Calendar filters' });
+  const anniversary = legend.locator('[data-calendar-filter="anniversary"]');
+  const colors = legend.getByRole('button', { name: 'Calendar colours' });
   const clear = page.locator('#clear-day');
   const day = page.locator('.day-card');
   const gridBox = (await grid.boundingBox())!;
@@ -36,6 +38,18 @@ test('mobile calendar legend spans the grid and the day panel stays close', asyn
   const dayBox = (await day.boundingBox())!;
   expect(Math.abs(legendBox.x - gridBox.x)).toBeLessThan(1);
   expect(Math.abs(legendBox.width - gridBox.width)).toBeLessThan(1);
+  const anniversaryBox = (await anniversary.boundingBox())!;
+  const colorsBox = (await colors.boundingBox())!;
+  expect(colorsBox.x).toBeGreaterThanOrEqual(anniversaryBox.x + anniversaryBox.width);
+  expect(colorsBox.y).toBeLessThan(anniversaryBox.y + anniversaryBox.height);
+  expect(colorsBox.width).toBe(44);
+  const dot = colors.locator('.calendar-color-icon');
+  const dotStyle = await dot.evaluate((el) => {
+    const style = getComputedStyle(el, '::before');
+    return { animation: style.animationName, background: style.backgroundImage };
+  });
+  expect(dotStyle.animation).toBe('none');
+  expect(dotStyle.background).toContain('conic-gradient');
   expect(dayBox.y - (clearBox.y + clearBox.height)).toBeGreaterThanOrEqual(12);
   expect(dayBox.y - (clearBox.y + clearBox.height)).toBeLessThanOrEqual(20);
   await expect(page.locator('.right-column')).toHaveCSS('border-top-width', '0px');
@@ -43,6 +57,29 @@ test('mobile calendar legend spans the grid and the day panel stays close', asyn
   const monthBox = (await page.locator('#clear-month').boundingBox())!;
   const expandedDayBox = (await day.boundingBox())!;
   expect(expandedDayBox.y).toBeGreaterThanOrEqual(monthBox.y + monthBox.height);
+});
+
+test('calendar colours button follows the legend on narrow and desktop screens', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'light' });
+  await page.goto('/?preview=1');
+  await page.waitForLoadState('networkidle');
+  const legend = page.getByRole('group', { name: 'Calendar filters' });
+  const anniversary = legend.locator('[data-calendar-filter="anniversary"]');
+  const colors = legend.getByRole('button', { name: 'Calendar colours' });
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 850 });
+    const last = (await anniversary.boundingBox())!;
+    const button = (await colors.boundingBox())!;
+    expect(button.x).toBeGreaterThanOrEqual(last.x + last.width);
+    expect(button.y).toBeLessThan(last.y + last.height);
+    expect(button.x + button.width).toBeLessThanOrEqual(width);
+    const animation = await colors.locator('.calendar-color-icon').evaluate(
+      (el) => getComputedStyle(el, '::before').animationName
+    );
+    expect(animation).toBe('calendar-colors');
+  }
+  await colors.click();
+  await expect(page.getByRole('dialog')).toBeVisible();
 });
 
 test('calendar filters keep day details and clearing completes the selected date', async ({ page }) => {

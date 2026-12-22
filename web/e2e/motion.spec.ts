@@ -1,5 +1,42 @@
 import { test, expect } from '@playwright/test';
 
+test('profile button opens the account page on desktop and mobile', async ({ page }) => {
+  await page.goto('/?preview=1');
+  await page.waitForLoadState('networkidle');
+  for (const viewport of [{ width: 1280, height: 850 }, { width: 375, height: 812 }]) {
+    await page.setViewportSize(viewport);
+    const profile = page.getByRole('button', { name: 'Open profile', exact: true });
+    await profile.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Profile');
+    if (viewport.width < 600) await page.getByRole('button', { name: 'Menu' }).click();
+    await page.getByRole('navigation').getByRole('button', { name: 'Overview' }).click();
+  }
+});
+
+test('the logo animation can be replayed and respects reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/?preview=1');
+  await page.waitForLoadState('networkidle');
+  const logo = page.getByRole('button', { name: 'Animate Leaf logo' });
+  const leaf = logo.locator('.brand-leaf-left');
+  await logo.focus();
+  await page.keyboard.press('Enter');
+  await expect.poll(() => leaf.evaluate((el) => el.getAnimations().length)).toBe(1);
+  await logo.click();
+  await expect.poll(() => leaf.evaluate((el) => el.getAnimations().length)).toBe(1);
+  await expect.poll(() => leaf.evaluate((el) => el.getAnimations().length), { timeout: 5000 }).toBe(0);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await logo.click();
+  expect(await leaf.evaluate((el) => el.getAnimations().length)).toBe(0);
+  expect(await logo.locator('.brand-icon').evaluate((el) => el.getAnimations().length)).toBe(0);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await logo.click();
+  await expect.poll(() => leaf.evaluate((el) => el.getAnimations().length)).toBe(1);
+});
+
 test.describe('touch calendar', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
   test('dragging a chip moves it and a tap still edits', async ({ page }) => {

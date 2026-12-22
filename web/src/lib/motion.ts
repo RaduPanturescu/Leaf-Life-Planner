@@ -2,6 +2,37 @@
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const easing = 'cubic-bezier(.2,.8,.2,1)';
 
+export function animateLogo(button: HTMLButtonElement) {
+  const logo = button.querySelector<SVGElement>('.brand-icon')!;
+  const leaf = button.querySelector<SVGElement>('.brand-leaf-left')!;
+  for (const element of [logo, leaf]) {
+    for (const animation of element.getAnimations()) animation.cancel();
+  }
+  if (reduced()) return;
+  logo.animate(
+    [
+      { transform: 'scale(1)' },
+      { transform: 'scale(1.13, .78)', offset: 0.28 },
+      { transform: 'scale(.94, 1.1)', offset: 0.6 },
+      { transform: 'scale(1)' }
+    ],
+    { duration: 450, easing: 'ease-out' }
+  );
+  leaf.animate(
+    [
+      { transform: 'translate(0, 0) rotate(0deg)', opacity: 1, offset: 0 },
+      { transform: 'translate(0, 0) rotate(0deg)', opacity: 1, offset: 0.15 },
+      { transform: 'translate(-8px, -12px) rotate(-22deg)', opacity: 1, offset: 0.34 },
+      { transform: 'translate(-22px, 4px) rotate(18deg)', opacity: 1, offset: 0.54 },
+      { transform: 'translate(-32px, 30px) rotate(-32deg)', opacity: 1, offset: 0.72 },
+      { transform: 'translate(-40px, 48px) rotate(20deg)', opacity: 0, offset: 0.85 },
+      { transform: 'translate(0, 0) rotate(0deg)', opacity: 0, offset: 0.86 },
+      { transform: 'translate(0, 0) rotate(0deg)', opacity: 1, offset: 1 }
+    ],
+    { duration: 1900, easing: 'ease-in-out' }
+  );
+}
+
 export function animateFromOrigin(dialog: HTMLDialogElement, origin: Element | null) {
   if (!origin || reduced()) return;
   const from = origin.getBoundingClientRect(),

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 800" preserveAspectRatio="none">
+  <style>
+    path { transform-box: fill-box; transform-origin: center; animation: drift 32s ease-in-out infinite alternate; }
+    path:nth-child(2) { animation-duration: 39s; animation-delay: -11s; }
+    path:nth-child(3) { animation-duration: 28s; animation-delay: -7s; animation-direction: alternate-reverse; }
+    path:nth-child(4) { animation-duration: 36s; animation-delay: -18s; }
+    path:nth-child(5) { animation-duration: 42s; animation-delay: -9s; animation-direction: alternate-reverse; }
+    @keyframes drift {
+      from { transform: translate(-4px, -5px) scaleY(.95); }
+      to { transform: translate(4px, 5px) scaleY(1.05); }
+    }
+    @media (prefers-reduced-motion: reduce) { path { animation: none; } }
+  </style>
+  <g fill="none" stroke="#779bad" stroke-width="1" vector-effect="non-scaling-stroke">
+    <path d="M-120 520 C60 425 170 480 315 370 S610 320 780 200 1010 135 1120 55"/>
+    <path d="M-120 680 C55 640 190 535 335 535 S590 425 755 360 1000 240 1120 225"/>
+    <path d="M-120 785 C75 690 210 755 365 620 S630 580 810 450 1030 370 1120 330"/>
+    <path d="M-120 960 C20 875 205 910 350 820 S570 720 735 650 1005 540 1120 500"/>
+    <path d="M-120 1090 C90 995 195 1030 330 955 S620 820 800 775 1000 650 1120 635"/>
+  </g>
+</svg>

@@ -68,7 +68,10 @@
     open={p.expanded.includes(parent.id)}
     ontoggle={(e) => expand('expanded', parent.id, e.currentTarget.open)}
   >
-    <summary class="records-summary">
+    <summary class={['records-summary', { 'records-summary-portrait': parent.kind === 'pet' && parent.files[0] }]}>
+      {#if parent.kind === 'pet' && parent.files[0]}
+        <img class="records-pet-avatar" src={p.src(parent.files[0].id)} alt="" loading="lazy" />
+      {/if}
       <strong>{parent.title}</strong>
       <span class="records-muted">
         <Odometer value={count} />
