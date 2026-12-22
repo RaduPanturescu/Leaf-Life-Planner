@@ -21,7 +21,7 @@ Leaf brings your calendar, tasks, shopping lists, birthdays, documents, vehicles
 | Life admin | Document expiry and advance reminders, vehicle brands, pet colours and health status, upcoming and past activities, galleries and daily medication reminders with an optional end date |
 | Finances | Manual euro transactions, expandable spending categories, interactive monthly cash flow, net worth history with a starting balance and credit cards with balances, limits and expiry reminders |
 | Loans & mortgage | Guided setup, monthly costs, amortization, rental estimates, interactive principal and interest charts, calendar installments and payment tracking |
-| Account | Display name, Google sign-in through Access, sign-out, device theme, attachment management, mobile navigation and installable manifest |
+| Account | Display name and profile picture, Google sign-in through Access, sign-out, device theme, attachment management, mobile navigation and installable manifest |
 | Administration | Exact email allowlist, enrollment switch, account suspension, shared upload cap, per-user storage totals, cost preview and file cleanup |
 
 Dated activities appear in the calendar. A February 29 anniversary appears on February 28 in ordinary years. Reminders are calendar entries only. There are no scheduled notifications, offline synchronization, shared household data, or bank connections. Never enter payment credentials.
@@ -170,7 +170,7 @@ The [server hook](web/src/hooks.server.ts) checks the Access assertion with [Clo
 
 The SvelteKit implementation on `dev` follows the planner in `main` at `7397582`. Keep using the local setup and tests above while developing. When the release branch contains the reviewed Svelte app, run the manual build and Wrangler deploy commands in step 5 from that checkout. This checkout has no GitHub deployment workflow.
 
-The port uses existing D1 tables and private R2 objects. There is no additional schema migration for these features. Extra details live in the existing item JSON. Older three-colour accounts inherit the default anniversary colour. Opening the planner can persist starting progress for older loans. Test a copy of existing data before rolling out. See [the navigation guide](.github/skills/leaf-navigation/SKILL.md) for entry points and tests.
+The port uses existing D1 tables and private R2 objects. Profile pictures require migration `0004_profile_picture.sql`, which adds a nullable reference to users without changing existing items or files and protects pictures from older cleanup code. Apply pending D1 migrations before deploying the updated app. During a rollback, older versions cannot display pictures and may report them as reserved storage or delay cleanup. Extra details live in the existing item JSON. Older three-colour accounts inherit the default anniversary colour. Opening the planner can persist starting progress for older loans. Test a copy of existing data before rolling out. See [the navigation guide](.github/skills/leaf-navigation/SKILL.md) for entry points and tests.
 
 **Installed icons** come from [the website mark](web/static/icon.svg). After changing the SVG, run `node scripts/icons.mjs` from `web/` with Playwright Chromium installed or `LEAF_BROWSER` set. Update the asset versions in the manifest and HTML, then run the calendar browser tests. See [installed icon guidance](docs/installed-icons.md) for retrieval checks and Access considerations. Existing installations may retain a cached icon until the browser refreshes the manifest or the user reinstalls the shortcut.
 
@@ -184,7 +184,7 @@ The administrator can set 1–1,000 GB. Increasing into paid storage requires ac
 
 **This is not a guaranteed billing cap.** [R2 Standard pricing](https://developers.cloudflare.com/r2/pricing/) includes 10 GB-month, 1 million Class A and 10 million Class B operations per month. Billing averages daily storage peaks and rounds to billing units. The estimator uses $0.015 per additional GB-month until the subscription's announced transition to $0.0185 on January 1 or March 15, 2027. It excludes operations, taxes, backups and other buckets. Check the rate in [domain.ts](web/src/lib/domain.ts) when pricing changes. [Workers spending limits](https://developers.cloudflare.com/billing/manage/spend-management/) exclude R2. Budget alerts send email and do not stop usage.
 
-The browser optimizes images and eligible PDFs locally. Review legibility before saving or select the original. Signed, encrypted and form PDFs detected by the optimizer are preserved. Keep independent originals for important records. Limits include 1 MiB per anniversary or pet profile image, up to 20 files per entry, 3 MiB of encoded receipt images, 5 MB per PDF and 12 MB per save including form overhead. The server validates file headers and sizes. It does not scan for malware.
+The browser optimizes images and eligible PDFs locally. Review legibility before saving or select the original. Signed, encrypted and form PDFs detected by the optimizer are preserved. Keep independent originals for important records. Limits include 1 MiB per account, anniversary or pet profile image, up to 20 files per entry, 3 MiB of encoded receipt images, 5 MB per PDF and 12 MB per save including form overhead. The server validates file headers and sizes. It does not scan for malware.
 
 ## Tests and editor setup
 

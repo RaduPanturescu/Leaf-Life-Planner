@@ -1,6 +1,7 @@
 <script lang="ts">
   import { planner } from './planner.svelte';
   import { size } from './domain';
+  import Attachments from './Attachments.svelte';
   const p = planner();
   let attachments = $derived(
     p.data.items
@@ -10,11 +11,57 @@
   );
   let name = $state(p.data.user.name),
     saved = $state(false);
+  let photoFiles = $state<File[]>([]),
+    photoKeep = $state<string[]>([]),
+    photoWorking = $state(false),
+    photoMessage = $state(''),
+    photoError = $state('');
+  const picture = $derived(p.data.user.picture ? [p.data.user.picture] : []);
+  async function changePhoto(file: File) {
+    photoMessage = '';
+    photoError = '';
+    await p.send({ op: 'profile_picture', action: 'upload' }, [file]);
+    photoMessage = 'Profile picture saved.';
+  }
+  async function removePhoto() {
+    photoMessage = '';
+    photoError = '';
+    try {
+      await p.send({ op: 'profile_picture', action: 'remove' });
+      photoMessage = 'Profile picture removed.';
+    } catch (e) {
+      photoError = (e as Error).message;
+    }
+  }
 </script>
 
 <section id="profile-view" class="profile-view">
   <section class="profile-card">
     <h2>Account details</h2>
+    <div class="profile-picture">
+      <Attachments
+        photo
+        compact
+        name="your profile"
+        existing={picture}
+        bind:files={photoFiles}
+        bind:keep={photoKeep}
+        bind:working={photoWorking}
+        onphoto={changePhoto}
+        disabled={p.busy}
+      />
+      <div>
+        <strong>Profile picture</strong>
+        <p class="muted">Choose a PNG, JPEG or WebP image up to 1 MiB.</p>
+        {#if picture.length}
+          <button type="button" class="secondary" disabled={p.busy || photoWorking} onclick={removePhoto}>
+            Remove picture
+          </button>
+        {/if}
+      </div>
+    </div>
+    <p class="profile-message" role="status" aria-live="polite">{photoMessage}</p>
+    {#if photoError}<p class="error" role="alert">{photoError}</p>{/if}
     <p class="muted">Your email is used to sign in and cannot be changed here.</p>
     <p class="profile-email-label">Email</p>
     <p id="profile-email" class="profile-email">{p.data.user.email}</p>

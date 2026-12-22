@@ -72,20 +72,23 @@ export async function stage(env: Env, owner: string, files: File[], metadata: At
       const stored = await env.FILES.put(metadata[index].id, await file.arrayBuffer());
       if (!stored || stored.size !== file.size) error(503, 'File storage failed. Try again.');
     }
-  } catch {
+  } catch (e) {
     await env.DB.prepare(
       "UPDATE files SET state='trash' WHERE owner=? AND state='pending' AND id IN (SELECT value FROM json_each(?))"
     )
       .bind(owner, JSON.stringify(metadata.map((f) => f.id)))
       .run();
-    await cleanup(env).catch(() => {});
+    await cleanupAfterMutation(env);
+    console.error('File staging failed:', e);
     error(503, 'File storage failed. Try again.');
   }
 }
 /** Claim stale reservations before cleanup. Never release quota until R2 confirms deletion. */
 export async function cleanup(env: Env) {
   const { results } = await env.DB.prepare(
-    `UPDATE files SET state='trash' WHERE id IN (SELECT id FROM files WHERE item IS NULL AND (state!='pending' OR created<unixepoch()-86400) LIMIT 100) RETURNING id`
+    `UPDATE files SET state='trash' WHERE id IN (SELECT f.id FROM files f WHERE f.item IS NULL
+     AND NOT EXISTS (SELECT 1 FROM users u WHERE u.picture=f.id)
+     AND (f.state!='pending' OR f.created<unixepoch()-86400) LIMIT 100) RETURNING id`
   ).all<{ id: string }>();
   if (!results.length) return;
   const ids = results.map((f) => f.id);
@@ -95,4 +98,12 @@ export async function cleanup(env: Env) {
   )
     .bind(JSON.stringify(ids))
     .run();
+}
+/** Cleanup is retryable; report failures without making a committed mutation look rolled back. */
+export async function cleanupAfterMutation(env: Env) {
+  try {
+    await cleanup(env);
+  } catch (e) {
+    console.error('File cleanup failed; reserved storage will be retried:', e);
+  }
 }
