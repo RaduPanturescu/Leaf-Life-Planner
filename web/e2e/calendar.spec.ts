@@ -164,6 +164,68 @@ test('calendar filters keep day details and clearing completes the selected date
   await expect(grid.locator('.done')).toHaveCount(2);
 });
 
+test.describe('mobile clear controls', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test('close after five idle seconds, restarting the timer after a touch or hold', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/?preview=1');
+    await page.waitForLoadState('networkidle');
+    await page.clock.install();
+    const day = page.locator('#clear-day');
+    const month = page.locator('#clear-month');
+    await day.scrollIntoViewIfNeeded();
+    await day.tap();
+    await expect(day).toHaveAttribute('aria-expanded', 'true');
+    await expect(month).not.toHaveAttribute('inert', '');
+    await page.clock.runFor(4000);
+    await day.tap();
+    await page.clock.runFor(4000);
+    await expect(day).toHaveAttribute('aria-expanded', 'true');
+
+    await month.scrollIntoViewIfNeeded();
+    const box = (await month.boundingBox())!;
+    const session = await page.context().newCDPSession(page);
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }]
+    });
+    await page.clock.runFor(2000);
+    await expect(day).toHaveAttribute('aria-expanded', 'true');
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.clock.runFor(4999);
+    await expect(day).toHaveAttribute('aria-expanded', 'true');
+    await page.clock.runFor(1);
+    await expect(day).toHaveAttribute('aria-expanded', 'false');
+    await expect(month).toHaveAttribute('inert', '');
+    expect(await month.evaluate((element) => getComputedStyle(element).transitionProperty)).toContain('transform');
+  });
+
+  test('restores focus on timeout and keeps keyboard interaction accessible', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/?preview=1');
+    await page.waitForLoadState('networkidle');
+    await page.clock.install();
+    const day = page.locator('#clear-day');
+    const month = page.locator('#clear-month');
+    await day.tap();
+    await expect(month).toHaveCSS('transition-duration', '0s');
+    await month.focus();
+    await page.clock.runFor(5000);
+    await expect(day).toHaveAttribute('aria-expanded', 'false');
+    await expect(day).toBeFocused();
+    await day.blur();
+    await day.focus();
+    await page.keyboard.press('Tab');
+    await expect(month).toBeFocused();
+    await page.clock.runFor(6000);
+    await expect(day).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Escape');
+    await expect(day).toHaveAttribute('aria-expanded', 'false');
+    await expect(day).toBeFocused();
+  });
+});
+
 test('preview profile and admin controls work independently of hosted credentials', async ({ page }) => {
   await page.goto('/?preview=1');
   await page.waitForLoadState('networkidle');

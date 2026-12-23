@@ -52,6 +52,7 @@
       {:else}
         <input
           type={type || 'text'}
+          inputmode={type === 'number' ? (kind === 'budget' ? 'decimal' : 'numeric') : undefined}
           name={key}
           {min}
           {max}
@@ -140,6 +141,7 @@
     <label>
       Doses per day<input
         type="number"
+        inputmode="numeric"
         min="1"
         max="100"
         step="1"

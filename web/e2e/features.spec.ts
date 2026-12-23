@@ -40,6 +40,7 @@ test('saved finances, birthday image and linked profile activities', async ({ pa
   await btn('Vehicles').click();
   await btn('Add vehicle').click();
   await editor.getByLabel('Vehicle name', { exact: true }).fill('Car ' + id);
+  await expect(editor.getByLabel('Mileage')).toHaveAttribute('inputmode', 'numeric');
   await editor.getByLabel('Mileage').fill('2400');
   await save();
   await page

@@ -29,6 +29,19 @@
     ...(anniversaries.length ? [{ title: '🎂 Anniversaries', entries: anniversaries }] : [])
   ]);
   let clearOpen = $state(false);
+  let clearTimer: ReturnType<typeof setTimeout> | undefined;
+  const clearPointers = new Set<number>();
+  function closeClear() {
+    clearTimeout(clearTimer);
+    if (document.activeElement?.id === 'clear-month') document.getElementById('clear-day')?.focus();
+    clearOpen = false;
+  }
+  function clearTouchEnd(e: PointerEvent) {
+    if (!clearPointers.delete(e.pointerId) || clearPointers.size) return;
+    clearTimeout(clearTimer);
+    clearTimer = setTimeout(closeClear, 5000);
+  }
+  onDestroy(() => clearTimeout(clearTimer));
   function complete(month: boolean) {
     const from = month ? first : p.selected;
     const items = completable(p.data.items, from, month ? shift(monthAt(first, 1), -1) : from);
@@ -163,11 +176,13 @@
   }}
   onblur={cancel}
   onkeydown={(e) => {
+    if (e.target instanceof Element && e.target.closest('.calendar-clear-controls'))
+      clearTimeout(clearTimer);
     if (e.key === 'Escape') {
       cancel();
       if (clearOpen && e.target instanceof Element && e.target.closest('.calendar-clear-controls')) {
         document.getElementById('clear-day')?.focus();
-        clearOpen = false;
+        closeClear();
       }
     }
   }}
@@ -323,8 +338,15 @@
           if (e.pointerType === 'mouse') clearOpen = true;
         }}
         onpointerdown={(e) => {
-          if (e.pointerType !== 'mouse') clearOpen = true;
+          if (e.pointerType !== 'mouse') {
+            clearTimeout(clearTimer);
+            clearPointers.add(e.pointerId);
+            clearOpen = true;
+          }
         }}
+        onpointerup={clearTouchEnd}
+        onpointercancel={clearTouchEnd}
+        onlostpointercapture={clearTouchEnd}
         onpointerleave={(e) => {
           if (e.pointerType === 'mouse' && !e.currentTarget.contains(document.activeElement))
             clearOpen = false;

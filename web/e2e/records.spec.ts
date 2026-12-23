@@ -131,6 +131,7 @@ test('pet status and daily medication reminders survive a reload', async ({ page
   await button('Save medication').click();
   await expect(dialog.getByRole('alert')).toContainText('end date');
   await dialog.getByLabel('End date').fill(days[2]);
+  await expect(dialog.getByLabel('Doses per day')).toHaveAttribute('inputmode', 'numeric');
   await dialog.getByLabel('Doses per day').fill('2');
   await button('Save medication').click();
   await expect(page.locator('.sync-status')).toHaveCount(0);

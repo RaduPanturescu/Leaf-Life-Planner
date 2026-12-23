@@ -113,6 +113,7 @@
           <input
             name={key}
             type={f.type || 'number'}
+            inputmode={f.type ? undefined : key === 'years' && short ? 'decimal' : f.step === 1 ? 'numeric' : 'decimal'}
             required={f.required || key === 'payments_made'}
             min={f.type ? undefined : key === 'years' && short ? 0.01 : (f.min ?? 0)}
             max={f.type ? undefined : (f.max ?? 1e12)}

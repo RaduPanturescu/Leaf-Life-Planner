@@ -212,6 +212,7 @@
               Outstanding debt (€)<input
                 name="debt"
                 type="number"
+                inputmode="decimal"
                 step="0.01"
                 min="0"
                 max="1000000000"
@@ -223,6 +224,7 @@
               Credit limit (€)<input
                 name="limit"
                 type="number"
+                inputmode="decimal"
                 step="0.01"
                 min="0.01"
                 max="1000000000"
@@ -240,6 +242,7 @@
               {worth ? 'Starting net worth (€)' : 'Amount (€)'}<input
                 name="amount"
                 type="number"
+                inputmode={worth ? undefined : 'decimal'}
                 step="0.01"
                 min={worth ? -1000000000 : 0.01}
                 max="1000000000"

@@ -61,6 +61,7 @@ test('account, calendar, task, files and admin work with local bindings', async 
   expect(download.headers()['content-disposition']).toContain('attachment');
   await button('Administration').click();
   await expect(page.getByText('Storage and costs')).toBeVisible();
+  await expect(page.getByLabel('New maximum')).toHaveAttribute('inputmode', 'numeric');
   await page.getByLabel('New maximum').fill('25');
   await expect(button('Save limit')).toBeDisabled();
   await expect(

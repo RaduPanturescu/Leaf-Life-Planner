@@ -59,8 +59,10 @@
     loan: 'Add property or loan'
   };
   let addLabel = $derived(addLabels[p.view] ?? 'Add new');
-  function add() {
+  function add(e: MouseEvent & { currentTarget: EventTarget & HTMLButtonElement }) {
     const view = p.view;
+    if (view === 'document' || view === 'vehicle' || view === 'medication' || view === 'pet')
+      e.currentTarget.focus({ preventScroll: true });
     if (view === 'shopping') p.shoppingOpen = true;
     else if (view === 'calendar') p.create('event', p.selected || p.today);
     else if (view !== 'profile' && view !== 'admin') p.create(view);

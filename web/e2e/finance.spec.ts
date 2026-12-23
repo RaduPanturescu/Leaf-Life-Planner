@@ -34,7 +34,9 @@ test('monthly flow and saved loan analysis on desktop and phone', async ({ page 
   await editor.getByLabel('Down payment').fill('50000');
   await next();
   await editor.getByLabel('Annual interest rate').fill('4.5');
+  await expect(editor.getByLabel('Annual interest rate')).toHaveAttribute('inputmode', 'decimal');
   await next();
+  await expect(editor.getByLabel('Term (years)')).toHaveAttribute('inputmode', 'numeric');
   await next();
   await next();
   await editor.getByLabel('First payment date').fill('2026-01-31');
@@ -72,6 +74,8 @@ test('monthly flow and saved loan analysis on desktop and phone', async ({ page 
   await page.screenshot({ path: '.wrangler/loan-mobile.png' });
   await loan.getByRole('button', { name: 'Edit' }).click();
   await editor.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(editor.getByLabel('Monthly extra principal')).toHaveAttribute('inputmode', 'decimal');
+  await expect(editor.getByLabel('Payments already made')).toHaveAttribute('inputmode', 'numeric');
   await editor.getByLabel('Monthly extra principal').fill('200');
   await button('Save analysis').click();
   await expect(editor.getByRole('alert')).toContainText('Loan terms cannot be changed');

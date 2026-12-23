@@ -14,6 +14,53 @@ test('profile button opens the account page on desktop and mobile', async ({ pag
   }
 });
 
+test('life admin add dialogs animate from their buttons, except with reduced motion', async ({ page }) => {
+  await page.addInitScript(() => {
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (keyframes, options) {
+      if (this instanceof HTMLDialogElement && typeof options === 'object' && options?.duration === 230)
+        this.dataset.originAnimation = 'true';
+      return animate.call(this, keyframes, options);
+    };
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/?preview=1');
+  await page.waitForLoadState('networkidle');
+  const nav = page.getByRole('navigation', { name: 'Main navigation' });
+  const dialog = page.getByRole('dialog');
+  for (const [view, add] of [
+    ['Documents', 'Add document'],
+    ['Vehicles', 'Add vehicle'],
+    ['Medication', 'Add new'],
+    ['Pets', 'Add pet']
+  ]) {
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await nav.getByRole('button', { name: view, exact: true }).click();
+    await page.getByRole('button', { name: add, exact: true }).evaluate((button: HTMLButtonElement) => {
+      button.blur();
+      button.click();
+    });
+    await expect(dialog).toHaveAttribute('data-origin-animation', 'true');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.getByRole('button', { name: 'Add pet', exact: true }).click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog).not.toHaveAttribute('data-origin-animation');
+  await page.keyboard.press('Escape');
+  for (const [view, add] of [['Budget', 'Add transaction'], ['Loans & mortgage', 'Add property or loan']]) {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await nav.getByRole('button', { name: view, exact: true }).click();
+    await page.getByRole('button', { name: add, exact: true }).click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog).not.toHaveAttribute('data-origin-animation');
+    await page.keyboard.press('Escape');
+  }
+});
+
 test('the logo animation can be replayed and respects reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/?preview=1');

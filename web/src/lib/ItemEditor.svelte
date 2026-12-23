@@ -80,7 +80,7 @@
   onMount(() => {
     const origin = document.activeElement;
     dialog.showModal();
-    if (generic) animateFromOrigin(dialog, origin);
+    if (generic || (!source && (record || medication))) animateFromOrigin(dialog, origin);
   });
   async function showEditor(next: boolean) {
     if (locked) return;

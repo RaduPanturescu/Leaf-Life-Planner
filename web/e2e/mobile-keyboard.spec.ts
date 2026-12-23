@@ -77,6 +77,10 @@ test('budget editor fields stay visible when the mobile keyboard opens', async (
   await page.getByRole('button', { name: 'Add card', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByLabel('Card brand')).toHaveCSS('font-size', '16px');
+  await expect(dialog.getByLabel('Expiry month')).toHaveAttribute('inputmode', 'numeric');
+  await expect(dialog.getByLabel('Expiry year')).toHaveAttribute('inputmode', 'numeric');
+  await expect(dialog.getByLabel('Outstanding debt')).toHaveAttribute('inputmode', 'decimal');
+  await expect(dialog.getByLabel('Credit limit')).toHaveAttribute('inputmode', 'decimal');
   await checkKeyboard(page, dialog.getByLabel('Credit limit'));
 });
 
@@ -92,5 +96,22 @@ test('loan wizard keeps fields visible across steps when the keyboard opens', as
   await checkKeyboard(page, name);
   await name.fill('Mobile loan');
   await dialog.getByRole('button', { name: 'Next', exact: true }).click();
+  await expect(dialog.getByLabel('Loan principal (€)')).toHaveAttribute('inputmode', 'decimal');
   await checkKeyboard(page, dialog.getByLabel('Loan principal (€)'));
+});
+
+test('mobile transaction amounts request a decimal keypad', async ({ page }) => {
+  await page.goto('/?preview=1');
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('navigation').getByRole('button', { name: 'Budget', exact: true }).click();
+  await page.getByRole('button', { name: 'Add transaction', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  const amount = dialog.getByLabel('Amount');
+  await expect(amount).toHaveAttribute('inputmode', 'decimal');
+  await dialog.getByLabel('Transaction name').fill('Mobile purchase');
+  await amount.fill('12.34');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText('Mobile purchase')).toBeVisible();
 });
