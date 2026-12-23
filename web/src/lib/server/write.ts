@@ -3,7 +3,8 @@ import { shoppingItems } from '../shopping';
 import type { Draft } from '../model';
 import { error, isHttpError } from '@sveltejs/kit';
 import type { Attachment, Command, Member } from '../model';
-import { GB, storageRate } from '../domain';
+import { GB, storageRate, cents } from '../domain';
+import { cardBalance, cardEntry, openingCard } from '../credit';
 import { checkAttachments, cleanup, cleanupAfterMutation, stage, validateFile } from './storage';
 type Env = App.Platform['env'];
 /** Store a complete draft, retaining only this owner's explicitly selected attachments. */
@@ -33,6 +34,22 @@ async function save(env: Env, user: Member, c: Extract<Command, { op: 'save' }>,
     : null;
   if (c.id && (!current || current.kind !== i.kind))
     error(409, 'This entry changed. Reload before editing.');
+  const previousDetails = current ? (JSON.parse(current.details) as Draft['details']) : undefined;
+  if (i.kind === 'budget') {
+    if (i.details.budget_type === 'card_entry' || previousDetails?.budget_type === 'card_entry')
+      error(400, 'Card ledger entries cannot be edited.');
+    if (!current && i.details.budget_type === 'card')
+      error(400, 'Create cards using the credit card action.');
+    if ((i.details.budget_type === 'card') !== (previousDetails?.budget_type === 'card'))
+      error(400, 'A card cannot be converted to another entry type.');
+    if (i.details.budget_type === 'card' && previousDetails) {
+      if (cents(i.details.debt) !== cents(previousDetails.debt))
+        error(400, 'Change debt using card actions.');
+      const limit = cents(i.details.limit)!;
+      if (limit < cents(previousDetails.debt)! && limit < cents(previousDetails.limit)!)
+        error(400, 'The credit limit cannot be lowered below the outstanding debt.');
+    }
+  }
   if (i.kind === 'loan') {
     try {
       i = loanPrepareUpdate(
@@ -121,6 +138,86 @@ async function save(env: Env, user: Member, c: Extract<Command, { op: 'save' }>,
   if (prior.length !== retained.length) await cleanupAfterMutation(env);
   return { id, updated_at: stamp, added };
 }
+async function cardMutation(
+  env: Env,
+  user: Member,
+  c: Extract<Command, { op: 'card_create' | 'card_action' }>
+) {
+  const db = env.DB;
+  const now = new Date().toISOString();
+  const insert = (id: string, item: Draft, stamp: string) =>
+    db
+      .prepare(
+        'INSERT INTO items(id,owner,kind,title,date,priority,notes,completed,details,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)'
+      )
+      .bind(
+        id,
+        user.id,
+        item.kind,
+        item.title,
+        item.date,
+        item.priority,
+        item.notes,
+        +item.completed,
+        JSON.stringify(item.details),
+        stamp,
+        stamp
+      );
+  if (c.op === 'card_create') {
+    try {
+      openingCard(c.item);
+    } catch (e) {
+      error(400, (e as Error).message);
+    }
+    const id = c.createId;
+    const batch = [
+      db
+        .prepare("INSERT INTO write_guard SELECT 'conflict' WHERE EXISTS (SELECT 1 FROM items WHERE id=?)")
+        .bind(id),
+      insert(id, c.item, now)
+    ];
+    if (cents(c.item.details.debt))
+      batch.push(
+        insert(
+          crypto.randomUUID(),
+          cardEntry({ id, title: c.item.title }, 'charge', c.item.details.debt!, c.date),
+          now
+        )
+      );
+    await db.batch(batch);
+    return;
+  }
+  const current = await db
+    .prepare(
+      "SELECT kind,title,date,priority,notes,completed,details FROM items WHERE owner=? AND id=? AND updated_at=? AND kind='budget' AND json_extract(details,'$.budget_type')='card'"
+    )
+    .bind(user.id, c.id, c.version)
+    .first<Omit<Draft, 'completed' | 'details'> & { completed: number; details: string }>();
+  if (!current) error(409, 'This card changed. Reload before continuing.');
+  const card: Draft = {
+    ...current,
+    completed: !!current.completed,
+    details: JSON.parse(current.details)
+  };
+  let debt: string;
+  try {
+    debt = cardBalance(card, c.action, c.amount);
+  } catch (e) {
+    error(400, (e as Error).message);
+  }
+  const stamp = new Date(Math.max(Date.now(), (Date.parse(c.version) || 0) + 1)).toISOString();
+  await db.batch([
+    db
+      .prepare('UPDATE items SET details=?,updated_at=? WHERE owner=? AND id=? AND updated_at=?')
+      .bind(JSON.stringify({ ...card.details, debt }), stamp, user.id, c.id, c.version),
+    db.prepare("INSERT INTO write_guard SELECT 'conflict' WHERE changes()=0"),
+    insert(
+      crypto.randomUUID(),
+      cardEntry({ id: c.id, title: card.title }, c.action, c.amount, c.date),
+      stamp
+    )
+  ]);
+}
 async function profilePicture(
   env: Env,
   user: Member,
@@ -194,6 +291,9 @@ export async function mutate(env: Env, user: Member, c: Command, uploads: File[]
     switch (c.op) {
       case 'save':
         return await save(env, user, c, uploads);
+      case 'card_create':
+      case 'card_action':
+        return await cardMutation(env, user, c);
       case 'profile_picture':
         return await profilePicture(env, user, c, uploads);
       case 'shopping': {
@@ -218,6 +318,16 @@ export async function mutate(env: Env, user: Member, c: Command, uploads: File[]
         return;
       }
       case 'delete': {
+        const target = await db
+          .prepare('SELECT kind,details FROM items WHERE owner=? AND id=?')
+          .bind(user.id, c.id)
+          .first<{ kind: string; details: string }>();
+        if (target?.kind === 'budget') {
+          const details = JSON.parse(target.details) as Draft['details'];
+          if (details.budget_type === 'card_entry') error(400, 'Card ledger entries cannot be deleted.');
+          if (details.budget_type === 'card' && cents(details.debt) !== 0)
+            error(400, 'Repay the outstanding debt before deleting this card.');
+        }
         const statements: D1PreparedStatement[] = [];
         if (c.emptyListId) {
           // A legacy list may consist entirely of groceries without a separate marker.
@@ -236,8 +346,13 @@ export async function mutate(env: Env, user: Member, c: Command, uploads: File[]
         }
         statements.push(
           db
-            .prepare("DELETE FROM items WHERE owner=? AND id=? AND (kind!='loan' OR updated_at=?)")
-            .bind(user.id, c.id, c.version ?? ''),
+            .prepare(
+              `DELETE FROM items WHERE owner=? AND id=? AND (kind!='loan' OR updated_at=?)
+              AND (kind!='budget' OR coalesce(json_extract(details,'$.budget_type'),'')!='card_entry')
+              AND (kind!='budget' OR coalesce(json_extract(details,'$.budget_type'),'')!='card'
+                OR (updated_at=? AND CAST(json_extract(details,'$.debt') AS REAL)=0))`
+            )
+            .bind(user.id, c.id, c.version ?? '', c.version ?? ''),
           db.prepare("INSERT INTO write_guard SELECT 'conflict' WHERE changes()=0")
         );
         await db.batch(statements);

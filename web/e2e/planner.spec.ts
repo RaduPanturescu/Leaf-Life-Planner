@@ -33,11 +33,19 @@ test('account, calendar, task, files and admin work with local bindings', async 
   await edit.getByLabel('Due date').fill(today!);
   await button('Save Item').click();
   await button('Mark complete ' + t).click();
-  await expect(page.locator('.todo-completed')).toHaveAttribute('open', '');
+  await expect(page.locator('.todo-completed')).not.toHaveAttribute('open');
+  await expect(button('Mark incomplete ' + t)).toBeHidden();
+  await page.locator('.todo-completed summary').click();
   await expect(button('Mark incomplete ' + t)).toBeVisible();
+  await button('Overview').click();
+  await button('To-do lists').click();
+  await expect(page.locator('.todo-completed')).not.toHaveAttribute('open');
   await expect(page.locator('.sync-status')).toHaveCount(0);
   await page.reload();
   await page.waitForLoadState('networkidle');
+  await button('To-do lists').click();
+  await expect(page.locator('.todo-completed')).not.toHaveAttribute('open');
+  await page.locator('.todo-completed summary').click();
   await expect(button('Mark incomplete ' + t)).toBeVisible();
   await button('Documents').click();
   await button('Add document').click();
@@ -94,6 +102,7 @@ test('mobile demo navigates each planner view without horizontal overflow', asyn
     'Medication',
     'Budget',
     'Loans & mortgage',
+    'Investments',
     'Administration',
     'Overview'
   ]) {

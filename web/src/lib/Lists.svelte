@@ -1,14 +1,17 @@
 <script lang="ts">
   import Odometer from './Odometer.svelte';
   import { planner } from './planner.svelte';
-  import { todoGroups, formatDate } from './domain';
+  import { todoGroups, formatDate, birthdayDate, birthdayOrder } from './domain';
   import { displayName } from './fields';
   import Entry from './Entry.svelte';
   import Shopping from './Shopping.svelte';
+  import BirthdayLink from './BirthdayLink.svelte';
   const p = planner();
   const items = $derived(p.data.items.filter((i) => i.kind === p.view));
   const groups = $derived(todoGroups(items, p.today));
   const completed = $derived(items.filter((i) => i.completed));
+  const birthdays = $derived(birthdayOrder(p.view === 'anniversary' ? items : [], p.today));
+  let birthdayGrid = $state<HTMLDivElement>();
 </script>
 
 {#if p.view === 'todo'}
@@ -33,17 +36,27 @@
   <Shopping {items} />
 {:else if p.view === 'anniversary'}
   {#if items.length}
-    <div class="birthday-grid">
-      {#each items as item (item.id)}
+    <div class="birthday-grid" bind:this={birthdayGrid}>
+      {#if birthdayGrid && birthdays.previous && birthdays.next}
+        {#key birthdays.previous.id + ':' + birthdays.next.id + ':' + birthdays.markerIndex}
+          <BirthdayLink grid={birthdayGrid} from={birthdays.previous.id} to={birthdays.next.id} />
+        {/key}
+      {/if}
+      {#each birthdays.items as item (item.id)}
         {const name = $derived(displayName(item))}
         {const date = $derived(
-          item.date ? formatDate(item.date, { day: 'numeric', month: 'long' }) : 'Birthday not set'
+          item.date && /^\d{4}-\d{2}-\d{2}$/.test(item.date) && birthdayDate(item.date.slice(5, 7), item.date.slice(8))
+            ? formatDate(item.date, { day: 'numeric', month: 'long' })
+            : 'Birthday not set'
         )}
         <button
           type="button"
-          class="birthday-person"
+          class={['birthday-person', { 'is-next': item.id === birthdays.next?.id }]}
           data-item-id={item.id}
-          aria-label={name + ', ' + date + '. View birthday details'}
+          data-next-birthday={item.id === birthdays.next?.id ? 'true' : undefined}
+          aria-label={(item.id === birthdays.next?.id
+            ? (birthdays.nextDate === p.today ? 'Today: ' : 'Next birthday: ')
+            : '') + name + ', ' + date + (birthdays.wraps && item.id === birthdays.next?.id ? ' (next year)' : '') + '. View birthday details'}
           onclick={() => p.edit(item)}
         >
           <span class="birthday-avatar">

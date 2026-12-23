@@ -24,7 +24,8 @@
     current === undefined ? (baseline ? 'Not available yet' : 'Not set') : euro(current)
   );
   const recent = $derived(
-    transactions
+    items
+      .filter((i) => isTransaction(i) || i.details.budget_type === 'card_entry')
       .filter((i) => i.date?.startsWith(month.slice(0, 7)))
       .sort((a, b) => b.date!.localeCompare(a.date!) || b.created_at.localeCompare(a.created_at))
   );
@@ -195,15 +196,25 @@
           <div class="budget-transaction">
             <div>
               <strong>{i.title}</strong><small class="budget-muted">
-                {i.date} · {categoryLabel(i.details.category)}
+                {i.date} · {i.details.budget_type === 'card_entry'
+                  ? i.details.card_name +
+                    (i.details.direction === 'transfer' ? ' · Transfer' : ' · Expense')
+                  : categoryLabel(i.details.category)}
               </small>
             </div>
             <strong class={{ 'budget-positive': i.details.direction === 'income' }}>
-              {i.details.direction === 'income' ? '+' : '−'}{euro(
-                cents(i.details.amount, !i.details.budget_type)!
-              )}
+              {i.details.direction === 'income'
+                ? '+'
+                : i.details.direction === 'expense'
+                  ? '−'
+                  : ''}{euro(cents(i.details.amount, !i.details.budget_type)!)}
             </strong>
-            <button class="budget-link" onclick={() => p.edit(i)}>Edit</button>
+            {#if i.details.budget_type !== 'card_entry'}<button
+                class="budget-link"
+                onclick={() => p.edit(i)}
+              >
+                Edit
+              </button>{/if}
           </div>
         {:else}<p class="budget-empty">No transactions for this month.</p>{/each}
       </div>

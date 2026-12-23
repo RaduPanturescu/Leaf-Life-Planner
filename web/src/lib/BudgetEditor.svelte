@@ -12,6 +12,7 @@
   const { draft, item } = untrack(() => editor);
   const d = draft.details;
   const card = d.budget_type === 'card';
+  const cardCreateId = card && !item ? crypto.randomUUID() : '';
   const worth = d.budget_type === 'net_worth';
   const title = worth
     ? (item ? 'Edit' : 'Set') + ' starting net worth'
@@ -48,7 +49,7 @@
     if (!item || busy) return;
     saving = true;
     try {
-      await p.send({ op: 'delete', id: item.id });
+      await p.send({ op: 'delete', id: item.id, version: item.updated_at });
       close();
     } finally {
       saving = false;
@@ -77,7 +78,7 @@
       ? {
           budget_type: 'card',
           brand: get('brand') as Details['brand'],
-          debt: get('debt'),
+          debt: item ? d.debt : get('debt'),
           limit: get('limit'),
           ...(month ? { expiry_month: year + '-' + month } : {})
         }
@@ -106,16 +107,22 @@
     saving = true;
     message = '';
     try {
-      await p.send(
-        { op: 'save', item: payload, id: item?.id, version: item?.updated_at, keep: [] },
-        [],
-        true
-      );
+      if (card && !item)
+        await p.send({ op: 'card_create', createId: cardCreateId, item: payload, date: p.today });
+      else
+        await p.send(
+          { op: 'save', item: payload, id: item?.id, version: item?.updated_at, keep: [] },
+          [],
+          true
+        );
       if (!item && card) p.budgetUi.card = 0;
       if (!worth && payload.date) p.budgetMonth = payload.date;
       close();
     } catch (error) {
-      message = (error as Error).message;
+      message =
+        error instanceof TypeError
+          ? 'Connection lost. Reload and check the card before retrying.'
+          : (error as Error).message;
     } finally {
       saving = false;
     }
@@ -160,8 +167,8 @@
           Manual tracking only. Never enter card numbers or security codes.
         </p>
       {:else if worth}<p class="budget-muted">
-          Enter your net worth at the start of this date. Income and spending on or after it are
-          included. Include existing debts. Later card debt changes are not included automatically.
+          Enter your net worth at the start of this date, including existing debts. Income and spending
+          on or after it, including card charges, are included. Repayments are transfers.
         </p>
       {/if}
       {#if message}<p class="budget-error" role="alert">{message}</p>{/if}
@@ -208,18 +215,18 @@
                 required={expiryRequired}
               />
             </label>
-            <label>
-              Outstanding debt (€)<input
-                name="debt"
-                type="number"
-                inputmode="decimal"
-                step="0.01"
-                min="0"
-                max="1000000000"
-                value={d.debt ?? '0'}
-                required
-              />
-            </label>
+            {#if !item}<label>
+                Outstanding debt (€)<input
+                  name="debt"
+                  type="number"
+                  inputmode="decimal"
+                  step="0.01"
+                  min="0"
+                  max="1000000000"
+                  value={d.debt ?? '0'}
+                  required
+                />
+              </label>{/if}
             <label>
               Credit limit (€)<input
                 name="limit"

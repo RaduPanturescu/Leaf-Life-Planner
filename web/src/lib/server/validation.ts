@@ -136,6 +136,20 @@ export const command: z.ZodType<Command> = z.discriminatedUnion('op', [
     version: z.string().max(60).optional()
   }),
   z.strictObject({
+    op: z.literal('card_create'),
+    createId: z.uuidv4(),
+    item: draft.refine((i) => i.kind === 'budget' && i.details.budget_type === 'card'),
+    date
+  }),
+  z.strictObject({
+    op: z.literal('card_action'),
+    id,
+    version: z.string().min(1).max(60),
+    action: z.enum(['charge', 'repay']),
+    amount: text(32),
+    date
+  }),
+  z.strictObject({
     op: z.literal('shopping'),
     list: z.string().trim().min(1).pipe(text(500)),
     rows: z

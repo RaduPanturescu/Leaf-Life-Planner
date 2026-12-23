@@ -117,7 +117,12 @@ export function showcaseFacts(item: Item, canComplete: boolean) {
           : kind === 'medication'
             ? 'Start date'
             : 'Date',
-      formatDate(date, { day: 'numeric', month: 'long', year: 'numeric' })
+      formatDate(
+        date,
+        kind === 'anniversary'
+          ? { day: 'numeric', month: 'long' }
+          : { day: 'numeric', month: 'long', year: 'numeric' }
+      )
     ]);
   if (!['anniversary', 'medication', 'shopping', 'loan'].includes(kind))
     facts.push(['Priority', priority]);

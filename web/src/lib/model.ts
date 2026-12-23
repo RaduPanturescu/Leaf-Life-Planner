@@ -12,7 +12,7 @@ export const labels = {
   loan: 'Loans & mortgage'
 } as const;
 export type Kind = keyof typeof labels;
-export type View = Kind | 'calendar' | 'profile' | 'admin';
+export type View = Kind | 'calendar' | 'profile' | 'admin' | 'investments';
 export const recordKinds: Kind[] = ['document', 'vehicle', 'pet'];
 export const categories = {
   food: 'Food & dining',
@@ -86,13 +86,15 @@ export interface Details {
   end_date?: string;
   doses_per_day?: string;
   dosage?: string;
-  budget_type?: 'transaction' | 'card' | 'net_worth';
+  budget_type?: 'transaction' | 'card' | 'net_worth' | 'card_entry';
   brand?: 'visa' | 'mastercard' | 'revolut' | 'bancontact';
   /** YYYY-MM, shown as a reminder on the final day of the month. */
   expiry_month?: string;
   amount?: string;
-  direction?: 'expense' | 'income';
+  direction?: 'expense' | 'income' | 'transfer';
   category?: string;
+  card_id?: string;
+  card_name?: string;
   limit?: string;
   debt?: string;
   /** Original financed amount in euros. Older loans only have this, interest and years. */
@@ -199,6 +201,15 @@ export type Command =
       keep: string[];
     }
   | { op: 'delete'; id: string; version?: string; emptyListId?: string }
+  | { op: 'card_create'; createId: string; item: Draft; date: string }
+  | {
+      op: 'card_action';
+      id: string;
+      version: string;
+      action: 'charge' | 'repay';
+      amount: string;
+      date: string;
+    }
   | { op: 'shopping'; list: string; rows: { title: string; quantity: string; category?: string }[] }
   | { op: 'clear'; ids: string[]; list: string }
   | { op: 'profile'; name: string }

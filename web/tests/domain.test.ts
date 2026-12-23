@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   dayKey,
   day,
+  birthdayDate,
+  birthdayOrder,
   calendarEntries,
   completable,
   shift,
@@ -16,6 +18,7 @@ import {
 } from '../src/lib/domain';
 import { blank, type Item, type Kind } from '../src/lib/model';
 import { command, draft } from '../src/lib/server/validation';
+import { showcaseFacts } from '../src/lib/fields';
 const item = (kind: Kind, date: string | null): Item => ({
   ...blank(kind, date),
   title: 'Example',
@@ -28,7 +31,7 @@ test('local dates, leap birthdays and expiry reminders', () => {
   assert.equal(dayKey(day('2024-02-29')), '2024-02-29');
   assert.equal(shift('2027-01-01', -1), '2026-12-31');
   const b = item('anniversary', '2020-02-29');
-  assert.equal(calendarEntries([b], '2019-02-28').length, 0);
+  assert.equal(calendarEntries([b], '2019-02-28').length, 1);
   assert.equal(calendarEntries([b], '2023-02-28').length, 1);
   assert.equal(calendarEntries([b], '2024-02-28').length, 0);
   const d = item('document', null);
@@ -37,6 +40,42 @@ test('local dates, leap birthdays and expiry reminders', () => {
   assert.equal(calendarEntries([d], '2026-01-01').length, 1);
   d.details.reminder_days = '0';
   assert.equal(calendarEntries([d], '2025-12-02').length, 0);
+});
+test('birthdays use only month and day while preserving unchanged legacy years', () => {
+  assert.equal(birthdayDate('02', '29'), '2000-02-29');
+  assert.equal(birthdayDate('02', '30'), null);
+  assert.equal(birthdayDate('04', '31'), null);
+  assert.equal(birthdayDate('12', '31', '1984-12-31'), '1984-12-31');
+  assert.equal(birthdayDate('02', '29', '1983-12-31'), '2000-02-29');
+  const birthday = item('anniversary', '1984-12-31');
+  assert.deepEqual(showcaseFacts(birthday, false).find(([name]) => name === 'Birthday'), [
+    'Birthday', '31 December'
+  ]);
+  assert.equal(calendarEntries([birthday], '1900-12-31').length, 1);
+});
+test('birthdays sort from January to December and mark the next observed date', () => {
+  const jan = item('anniversary', '1990-01-01');
+  const feb = item('anniversary', '2000-02-29');
+  const same = item('anniversary', '1975-02-28');
+  const dec = item('anniversary', '1980-12-31');
+  const missing = item('anniversary', null);
+  const input = [dec, feb, missing, jan, same];
+  const middle = birthdayOrder(input, '2026-02-28');
+  assert.deepEqual(middle.items, [jan, same, feb, dec, missing]);
+  assert.equal(middle.markerIndex, 1);
+  assert.equal(middle.next, same);
+  assert.equal(middle.previous, jan);
+  assert.equal(middle.nextDate, '2026-02-28');
+  assert.equal(birthdayOrder([feb, dec], '2026-02-28').nextDate, '2026-02-28');
+  assert.equal(birthdayOrder([feb, dec], '2024-02-28').nextDate, '2024-02-29');
+  const wrap = birthdayOrder([jan, feb, missing], '2026-12-31');
+  assert.equal(wrap.markerIndex, 2);
+  assert.equal(wrap.next, jan);
+  assert.equal(wrap.previous, feb);
+  assert.equal(wrap.nextDate, '2027-01-01');
+  assert.equal(wrap.wraps, true);
+  assert.equal(birthdayOrder([missing], '2026-01-01').markerIndex, -1);
+  assert.deepEqual(input, [dec, feb, missing, jan, same]);
 });
 test('daily medication and card reminders stay outside bulk completion', () => {
   const med = item('medication', '2024-02-28');

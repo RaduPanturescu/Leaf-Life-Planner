@@ -179,7 +179,7 @@ test('a rejected upload rolls back and the editor recovers its draft and photo',
   await page.getByRole('navigation').getByRole('button', { name: 'Anniversaries' }).click();
   await page.getByRole('button', { name: 'Add birthday' }).click();
   await editor.getByLabel("Person's name").fill(title);
-  await editor.getByLabel('Birthday', { exact: true }).fill('2000-02-29');
+  await editor.getByLabel('Birthday (DD/MM)').fill('29/02');
   const image = await page.screenshot();
   await editor
     .locator('input[type=file]')

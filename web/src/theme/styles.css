@@ -84,6 +84,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .nav-item.active { border-left-color: #3263d6; background: #f4f6fb; color: #202a3c; }
 .nav-icon { width: 18px; text-align: center; font-size: 16px; font-weight: 400; }
 .pet-nav-icon, .graphic-nav-icon { height: 18px; flex: none; }
+.pet-nav-icon { transform: scale(1.12); }
 .sidebar-bottom { margin-top: auto; padding-top: 24px; }
 .account {
   display: flex;

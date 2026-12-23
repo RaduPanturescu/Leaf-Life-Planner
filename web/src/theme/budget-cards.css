@@ -20,6 +20,9 @@
   transition: filter 200ms ease, opacity 200ms ease;
 }
 .budget-cards-slide:not(.is-active) { opacity: .68; }
+.budget-card-open { width: min(80%, 340px); padding: 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.budget-card-open .budget-card-face { width: 100%; }
+.budget-card-open:focus-visible { outline: 3px solid #9a6ee2; outline-offset: 3px; border-radius: 12px; }
 .budget-cards-viewport.is-transitioning .budget-cards-slide:not(.is-active) { filter: blur(2px); }
 .budget-cards-slide:first-child .budget-card-face { transform: translateX(20%); }
 .budget-cards-slide:last-child .budget-card-face { transform: translateX(-20%); }

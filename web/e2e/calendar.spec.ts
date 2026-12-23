@@ -1,6 +1,124 @@
 import { test, expect } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 
+test('birthdays are ordered through the year with a marker for the next one', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 5, 15, 12));
+  await page.setViewportSize({ width: 1280, height: 812 });
+  await page.goto('/?preview=1');
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('navigation').getByRole('button', { name: 'Anniversaries' }).click();
+  const editor = page.getByRole('dialog');
+  for (const [name, month, day] of [
+    ['Winter', '12', '20'],
+    ['Today', '06', '15'],
+    ['January', '01', '01'],
+    ['Summer', '07', '01'],
+    ['Yesterday', '06', '14']
+  ]) {
+    await page.getByRole('button', { name: 'Add birthday' }).click();
+    await editor.getByLabel("Person's name").fill(name);
+    await editor.getByLabel('Birthday (DD/MM)').fill(day + '/' + month);
+    await editor.getByRole('button', { name: 'Save birthday' }).click();
+  }
+  const entries = page.locator('.birthday-grid > .birthday-person');
+  const link = page.locator('.birthday-link');
+  const checkLink = async (from: string, to: string) => {
+    await expect.poll(() => link.locator('.birthday-link-line, .birthday-link-thread').evaluateAll((elements, names) => {
+      const grid = elements[0].closest('.birthday-grid')!;
+      const buttons = [...grid.querySelectorAll<HTMLButtonElement>('.birthday-person')];
+      const avatar = (name: string) => {
+        const button = buttons.find((item) => item.querySelector('strong')?.textContent === name)!;
+        const face = button.querySelector<HTMLElement>('.birthday-avatar')!;
+        return { x: button.offsetLeft + face.offsetLeft, y: button.offsetTop + face.offsetTop, w: face.offsetWidth, h: face.offsetHeight };
+      };
+      const a = avatar(names[0]), b = avatar(names[1]);
+      return Math.max(...elements.map((element) => {
+        const path = element as SVGPathElement;
+        const start = path.getPointAtLength(0), end = path.getPointAtLength(path.getTotalLength());
+        return Math.max(Math.abs(start.x - a.x - a.w), Math.abs(start.y - a.y - a.h / 2),
+          Math.abs(end.x - b.x), Math.abs(end.y - b.y - b.h / 2));
+      }));
+    }, [from, to])).toBeLessThan(2);
+  };
+  await expect(entries).toHaveCount(5);
+  await expect(entries.nth(0)).toContainText('January');
+  await expect(entries.nth(1)).toContainText('Yesterday');
+  await expect(entries.nth(2)).toContainText('Today');
+  await expect(entries.nth(2)).toHaveAttribute('data-next-birthday', 'true');
+  await expect(page.locator('.birthday-next-label')).toHaveCount(0);
+  await expect(link).toHaveAttribute('data-layout', 'same-row');
+  await expect(link.locator('path').first()).not.toHaveAttribute('d', '');
+  const threads = link.locator('.birthday-link-thread');
+  await expect(threads).toHaveCount(2);
+  expect(await threads.nth(0).getAttribute('d')).not.toBe(await threads.nth(1).getAttribute('d'));
+  for (const particle of await link.locator('.birthday-link-particles').all()) {
+    await expect(particle).toHaveCSS('animation-direction', 'normal');
+    expect(await particle.evaluate((element) => {
+      const animation = element.getAnimations()[0];
+      animation.pause();
+      animation.currentTime = 0;
+      const start = parseFloat(getComputedStyle(element).strokeDashoffset);
+      animation.currentTime = 1000;
+      const end = parseFloat(getComputedStyle(element).strokeDashoffset);
+      animation.play();
+      return end < start;
+    })).toBe(true);
+  }
+  await checkLink('Yesterday', 'Today');
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(link).toHaveAttribute('data-layout', 'next-row');
+  await checkLink('Yesterday', 'Today');
+  await page.clock.setFixedTime(new Date(2026, 11, 31, 12));
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(entries.nth(0)).toContainText('January');
+  await expect(entries.nth(4)).toContainText('Winter');
+  await expect(entries.nth(0)).toHaveAttribute('data-next-birthday', 'true');
+  await expect(entries.nth(0)).toHaveAccessibleName(/next year/);
+  await expect(link).toHaveAttribute('data-layout', 'year-wrap');
+  await checkLink('Winter', 'January');
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 812 });
+    for (const mode of ['light', 'dark']) {
+      await page.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, mode);
+      await expect(link).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(link.locator('.birthday-link-particles').first()).toHaveCSS('animation-name', 'none');
+});
+
+test('birthdays need only month and day and support leap day', async ({ page }) => {
+  await page.goto('/?preview=1');
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('navigation').getByRole('button', { name: 'Anniversaries' }).click();
+  await page.getByRole('button', { name: 'Add birthday' }).click();
+  const editor = page.getByRole('dialog');
+  await editor.getByLabel("Person's name").fill('Leap birthday');
+  await expect(editor.locator('input[type=date]')).toHaveCount(0);
+  const birthday = editor.getByLabel('Birthday (DD/MM)');
+  await expect(birthday).toHaveAttribute('inputmode', 'numeric');
+  await expect(birthday).toHaveAttribute('placeholder', 'DD/MM');
+  await birthday.fill('30/02');
+  await editor.getByRole('button', { name: 'Save birthday' }).click();
+  await expect(editor.getByRole('alert')).toContainText('valid birthday');
+  await birthday.fill('');
+  await birthday.pressSequentially('2902');
+  await expect(birthday).toHaveValue('29/02');
+  await birthday.press('Backspace');
+  await expect(birthday).toHaveValue('29/0');
+  await birthday.press('2');
+  await expect(birthday).toHaveValue('29/02');
+  await editor.getByRole('button', { name: 'Save birthday' }).click();
+  await page.getByRole('button', { name: /Leap birthday, 29 February/ }).click();
+  await expect(editor.locator('.showcase-facts')).toContainText('29 February');
+  await expect(editor.locator('.showcase-facts')).not.toContainText('2000');
+  await editor.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(editor.getByLabel('Birthday (DD/MM)')).toHaveValue('29/02');
+  await editor.getByRole('button', { name: 'Save birthday' }).click();
+  await expect(page.getByRole('button', { name: /Leap birthday, 29 February/ })).toBeVisible();
+});
+
 test('birthday calendar entries show a cake on the right, even for long names', async ({ page }) => {
   await page.goto('/?preview=1');
   await page.waitForLoadState('networkidle');
@@ -12,7 +130,7 @@ test('birthday calendar entries show a cake on the right, even for long names', 
   await page.getByRole('button', { name: 'Add birthday' }).click();
   const editor = page.getByRole('dialog');
   await editor.getByLabel("Person's name").fill('A birthday name long enough to overflow the calendar');
-  await editor.getByLabel('Birthday', { exact: true }).fill(today);
+  await editor.getByLabel('Birthday (DD/MM)').fill(today.slice(8, 10) + '/' + today.slice(5, 7));
   await editor.getByRole('button', { name: 'Save birthday' }).click();
   await page.getByRole('navigation').getByRole('button', { name: 'Overview' }).click();
   const birthday = page.locator(`[data-day="${today}"] .calendar-entry.anniversary`);

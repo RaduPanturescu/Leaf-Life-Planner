@@ -149,6 +149,10 @@
       return;
     }
     if (birthday) {
+      if (!item.date) {
+        message = 'Enter a valid birthday in DD/MM format.';
+        return;
+      }
       d.gift_ideas = d.gift_ideas?.trim() || '';
       if (d.person) {
         d.person = item.title;
