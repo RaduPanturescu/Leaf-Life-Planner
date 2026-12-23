@@ -40,9 +40,10 @@
     pet: '♧',
     budget: '€',
     loan: '',
+    investments: '↗',
     admin: '⚙'
   };
-  const names = { ...labels, calendar: 'Overview', profile: 'Profile', admin: 'Admin' };
+  const names = { ...labels, calendar: 'Overview', profile: 'Profile', admin: 'Admin', investments: 'Investments' };
   const groups = {
     document: 'Life admin',
     budget: 'Your finances',
@@ -59,14 +60,16 @@
     loan: 'Add property or loan'
   };
   let addLabel = $derived(addLabels[p.view] ?? 'Add new');
-  function add() {
+  function add(e: MouseEvent & { currentTarget: EventTarget & HTMLButtonElement }) {
     const view = p.view;
+    if (view === 'document' || view === 'vehicle' || view === 'medication' || view === 'pet')
+      e.currentTarget.focus({ preventScroll: true });
     if (view === 'shopping') p.shoppingOpen = true;
     else if (view === 'calendar') p.create('event', p.selected || p.today);
-    else if (view !== 'profile' && view !== 'admin') p.create(view);
+    else if (view !== 'profile' && view !== 'admin' && view !== 'investments') p.create(view);
   }
   const recordList = $derived(p.view === 'document' || p.view === 'pet' || p.view === 'vehicle');
-  const showListCount = $derived(!['calendar', 'profile', 'admin', 'budget', 'loan'].includes(p.view));
+  const showListCount = $derived(!['calendar', 'profile', 'admin', 'budget', 'loan', 'investments'].includes(p.view));
   let count = $derived.by(() => {
     const items = p.data.items.filter((i) => i.kind === p.view);
     if (recordList) return items.filter((item) => item.details.entity_type === 'record').length;
@@ -75,6 +78,7 @@
   let user = $derived(p.data.user);
   let name = $derived(user.name || user.email);
   function navigate(view: View) {
+    if (view === 'todo' && p.view !== 'todo') p.completedExpanded = false;
     p.view = view;
     menu = false;
     p.notice = '';
@@ -293,7 +297,7 @@
               </span>
             {/if}
           </div>
-          {#if p.view !== 'loan'}<p id="heading-subtitle" class="muted">
+          {#if p.view !== 'loan' && p.view !== 'investments'}<p id="heading-subtitle" class="muted">
               {p.view === 'calendar'
                 ? 'Your plans, all in one place.'
                 : p.view === 'admin'
@@ -327,7 +331,7 @@
               + Add card
             </button>
           </div>
-        {:else if p.view !== 'admin' && p.view !== 'profile'}
+        {:else if p.view !== 'admin' && p.view !== 'profile' && p.view !== 'investments'}
           <button
             class="primary magnetic"
             id="add-button"
@@ -374,6 +378,7 @@
       {#key p.view}
         {#if p.view === 'calendar'}<div id="overview"><Calendar /></div>
         {:else if p.view === 'profile'}<Profile />
+        {:else if p.view === 'investments'}<div id="investments-view"></div>
         {:else if p.view === 'admin'}
           {#if p.data.admin}<section
               id="admin-view"

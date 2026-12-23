@@ -129,6 +129,7 @@
               {f.label}<input
                 name={key}
                 type={f.type || 'number'}
+                inputmode={f.type ? undefined : f.step === 1 ? 'numeric' : 'decimal'}
                 required={f.required}
                 min={f.type ? undefined : (f.min ?? 0)}
                 max={f.type ? undefined : (f.max ?? 1e12)}

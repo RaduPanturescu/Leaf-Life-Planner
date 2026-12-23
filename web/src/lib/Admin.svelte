@@ -129,6 +129,7 @@
   <label>
     New maximum (GB)<input
       type="number"
+      inputmode="numeric"
       min="1"
       max="1000"
       required

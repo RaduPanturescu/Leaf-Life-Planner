@@ -17,6 +17,7 @@ test('saved finances, birthday image and linked profile activities', async ({ pa
   await editor.getByLabel('Amount').fill('13.59');
   await save();
   await expect(page.getByText('Food ' + id)).toBeVisible();
+  await expect(page.locator('.sync-status')).toHaveCount(0);
   await page.screenshot({ path: '.wrangler/budget.png' });
   await page.getByRole('button', { name: /add card$/i }).click();
   const nickname = 'Travel ' + id.replace(/\d/g, (digit) => 'abcdefghij'[Number(digit)]);
@@ -29,7 +30,7 @@ test('saved finances, birthday image and linked profile activities', async ({ pa
   await btn('Anniversaries').click();
   await btn('Add birthday').click();
   await editor.getByLabel("Person's name").fill('Friend ' + id);
-  await editor.getByLabel('Birthday', { exact: true }).fill('2000-02-29');
+  await editor.getByLabel('Birthday (DD/MM)').fill('29/02');
   const image = await page.screenshot();
   await editor
     .locator('input[type=file]')
@@ -40,6 +41,7 @@ test('saved finances, birthday image and linked profile activities', async ({ pa
   await btn('Vehicles').click();
   await btn('Add vehicle').click();
   await editor.getByLabel('Vehicle name', { exact: true }).fill('Car ' + id);
+  await expect(editor.getByLabel('Mileage')).toHaveAttribute('inputmode', 'numeric');
   await editor.getByLabel('Mileage').fill('2400');
   await save();
   await page

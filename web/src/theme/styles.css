@@ -84,6 +84,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .nav-item.active { border-left-color: #3263d6; background: #f4f6fb; color: #202a3c; }
 .nav-icon { width: 18px; text-align: center; font-size: 16px; font-weight: 400; }
 .pet-nav-icon, .graphic-nav-icon { height: 18px; flex: none; }
+.pet-nav-icon { transform: scale(1.12); }
 .sidebar-bottom { margin-top: auto; padding-top: 24px; }
 .account {
   display: flex;
@@ -361,20 +362,14 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .calendar-clear-controls { position: relative; z-index: 1; margin-left: auto; }
 .calendar-clear-controls::before { position: absolute; top: 100%; right: 0; width: 100%; height: 10px; content: ""; }
 .calendar-clear-controls > .hold-button { min-width: 150px; white-space: nowrap; }
-.calendar-clear-controls .calendar-clear-month.hold-button { position: absolute; top: calc(100% + 10px); right: 0; width: 100%; padding: 0 10px; border-radius: 50%; opacity: 0; visibility: hidden; transform: translateY(calc(-100% - 10px)) scale(.3, .25); transform-origin: center; transition: transform .24s cubic-bezier(.2,1.3,.35,1), border-radius .24s ease-out, opacity .18s ease, visibility 0s .24s; }
-.calendar-clear-controls.is-open .calendar-clear-month { visibility: visible; border-radius: 5px; opacity: 1; transform: translateY(0) scale(1); transition-delay: 0s; animation: clear-month-pop .24s cubic-bezier(.2,.8,.2,1); }
+.calendar-clear-controls .calendar-clear-month.hold-button { position: absolute; top: calc(100% + 10px); right: 0; width: 100%; padding: 0 10px; border-radius: 50%; opacity: 0; visibility: hidden; transform: translateY(calc(-100% - 10px)) scale(.45, .35); transform-origin: center; transition: transform .48s cubic-bezier(.18,1.4,.32,1), border-radius .48s ease, opacity .3s ease, visibility 0s .48s; }
+.calendar-clear-controls.is-open .calendar-clear-month { visibility: visible; border-radius: 5px; opacity: 1; transform: translateY(0) scale(1); transition-delay: 0s; }
 .calendar-clear-controls .calendar-clear-month.hold-button { border-color: #824d49; background: #864f4b; }
 .calendar-clear-controls .calendar-clear-month.hold-button:hover { border-color: #713e3b; background: #713e3b; }
 .calendar-clear-month .hold-fill { background: #633432; }
 [data-theme="dark"] .calendar-clear-controls .calendar-clear-month.hold-button { border-color: #a76b65; background: #754440; }
 [data-theme="dark"] .calendar-clear-month .hold-fill { background: #592d2b; }
 .calendar-clear-controls button:disabled { opacity: .55; cursor: wait; }
-@keyframes clear-month-pop {
-  0% { transform: translateY(calc(-100% - 10px)) scale(.22, .3); border-radius: 50%; }
-  55% { transform: translateY(-8px) scale(1.05, .8); border-radius: 35%; }
-  80% { transform: translateY(1px) scale(.96, 1.06); border-radius: 12px; }
-  100% { transform: translateY(0) scale(1); border-radius: 5px; }
-}
 @media (prefers-reduced-motion: reduce) { .calendar-clear-controls .calendar-clear-month.hold-button { transition: none; animation: none; } }
 .legend-dot { display: inline-block; width: 7px; height: 7px; margin-right: 5px; background: var(--calendar-event); }
 .task-dot { background: var(--calendar-todo); }

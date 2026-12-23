@@ -11,6 +11,7 @@ import { storageRate, GB } from '../src/lib/domain';
 import { cleanup } from '../src/lib/server/storage';
 import { checkPetPhotos } from './pet-bindings';
 import { checkProfilePictures } from './profile-picture-bindings';
+import { checkCreditCards } from './credit-bindings';
 test('D1 and R2 with separate owners and a protected admin', async (t) => {
   const proxy = await getPlatformProxy<App.Platform['env']>({ persist: false });
   t.after(() => proxy.dispose());
@@ -103,6 +104,7 @@ test('D1 and R2 with separate owners and a protected admin', async (t) => {
   await checkLoanVersions(env, a, b);
   await checkPetPhotos(env, a, b);
   await checkProfilePictures(env, a, b, issuedAt + 120);
+  await checkCreditCards(env, b, a);
   const list = {
     op: 'shopping' as const,
     list: 'Trip',

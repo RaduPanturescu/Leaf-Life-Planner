@@ -28,6 +28,46 @@ export function formatDate(
 ) {
   return day(s).toLocaleDateString('en-GB', options);
 }
+/** Store yearless birthdays as a valid leap-year date while retaining unchanged legacy dates. */
+export function birthdayDate(month: string, date: string, original?: string | null) {
+  if (!/^(0[1-9]|1[0-2])$/.test(month) || !/^(0[1-9]|[12]\d|3[01])$/.test(date)) return null;
+  const value = `2000-${month}-${date}`;
+  if (dayKey(day(value)) !== value) return null;
+  return original?.slice(5) === value.slice(5) ? original : value;
+}
+/** February 29 birthdays are observed on February 28 in non-leap years. */
+export function birthdayOccurrence(date: string, year: string) {
+  const target = year + date.slice(4);
+  return target.endsWith('-02-29') && shift(year + '-02-28', 1) !== target
+    ? year + '-02-28'
+    : target;
+}
+export function birthdayOrder(items: Item[], today: string) {
+  const dated: Item[] = [],
+    undated: Item[] = [];
+  for (const item of items) {
+    const date = item.date;
+    if (date && /^\d{4}-\d{2}-\d{2}$/.test(date) && birthdayDate(date.slice(5, 7), date.slice(8)))
+      dated.push(item);
+    else undated.push(item);
+  }
+  dated.sort((a, b) => a.date!.slice(5).localeCompare(b.date!.slice(5)));
+  const year = today.slice(0, 4);
+  const upcoming = dated.findIndex((item) => birthdayOccurrence(item.date!, year) >= today);
+  const wraps = dated.length > 0 && upcoming === -1;
+  const next = dated[wraps ? 0 : upcoming];
+  const previous = dated.length > 1 ? dated[(wraps || upcoming === 0 ? dated.length : upcoming) - 1] : undefined;
+  return {
+    items: [...dated, ...undated],
+    markerIndex: next ? (wraps ? dated.length : upcoming) : -1,
+    next,
+    previous,
+    nextDate: next
+      ? birthdayOccurrence(next.date!, wraps ? String(Number(year) + 1).padStart(4, '0') : year)
+      : undefined,
+    wraps
+  };
+}
 export interface Occurrence {
   item: Item;
   date: string;
@@ -65,7 +105,7 @@ export function completable(items: Item[], start: string, end = start) {
       !i.details.budget_type
   );
 }
-/** Expirations are projected from the document. Anniversaries repeat from the original year. */
+/** Expirations are projected from the document. Anniversaries repeat annually. */
 export function calendarEntries(
   items: Item[],
   date: string,
@@ -96,13 +136,7 @@ export function calendarEntries(
           add(item.title + ' renewal reminder', true);
       }
     } else if (item.kind === 'anniversary' && item.date) {
-      const target = date.slice(0, 4) + item.date.slice(4);
-      if (
-        date >= item.date &&
-        (target === date ||
-          (date.endsWith('-02-28') && target.endsWith('-02-29') && shift(date, 1).endsWith('03-01')))
-      )
-        add(item.title);
+      if (birthdayOccurrence(item.date, date.slice(0, 4)) === date) add(item.title);
     } else if (item.date === date) add(item.title);
   }
   return rows;
@@ -146,7 +180,7 @@ export function isTransaction(i: Item) {
   return (
     i.kind === 'budget' &&
     i.details.budget_type !== 'card' &&
-    !!i.details.direction &&
+    (i.details.direction === 'income' || i.details.direction === 'expense') &&
     cents(i.details.amount, !i.details.budget_type) !== null
   );
 }

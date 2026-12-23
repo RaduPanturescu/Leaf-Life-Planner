@@ -4,6 +4,7 @@
   import { cents, euro } from './domain';
   import type { Item } from './model';
   import { planner } from './planner.svelte';
+  import BudgetCardAction from './BudgetCardAction.svelte';
   let { cards }: { cards: Item[] } = $props();
   const p = planner();
   const index = $derived(p.budgetUi.card % (cards.length || 1));
@@ -16,6 +17,7 @@
   let offset = $state(0);
   let easing = $state('none');
   let move = $state.raw<{ id: string; direction: number }>();
+  let actionCard = $state.raw<Item>();
   const shift = $derived(
     move ? (move.direction > 0 ? '-66.666667%' : '0%') : `calc(-33.333333% + ${offset}px)`
   );
@@ -49,13 +51,14 @@
   function grab(e: PointerEvent & { currentTarget: HTMLDivElement }) {
     if (move || cards.length < 2 || !e.isPrimary || e.button !== 0) return;
     pointer = { id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp, horizontal: false };
-    e.currentTarget.setPointerCapture(e.pointerId);
   }
-  function drag(e: PointerEvent) {
+  function drag(e: PointerEvent & { currentTarget: HTMLDivElement }) {
     if (!pointer || e.pointerId !== pointer.id) return;
     const dx = e.clientX - pointer.x;
-    if (!pointer.horizontal && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(e.clientY - pointer.y))
+    if (!pointer.horizontal && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(e.clientY - pointer.y)) {
       pointer.horizontal = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
     if (pointer.horizontal) {
       easing = 'none';
       offset = dx;
@@ -146,7 +149,22 @@
                 class={['budget-cards-slide', { 'is-active': delta === 0 }]}
                 aria-hidden={delta !== 0}
               >
-                {#if c}{@render face(c)}{/if}
+                {#if c}
+                  {#if delta === 0}
+                    <button
+                      class="budget-card-open"
+                      type="button"
+                      aria-label={'Actions for ' + c.title}
+                      onclick={() => {
+                        if (!move) actionCard = c;
+                      }}
+                    >
+                      {@render face(c)}
+                    </button>
+                  {:else}
+                    {@render face(c)}
+                  {/if}
+                {/if}
               </div>
             {/each}
           {/key}
@@ -189,3 +207,4 @@
     {/if}
   </div>
 </section>
+{#if actionCard}<BudgetCardAction card={actionCard} close={() => (actionCard = undefined)} />{/if}

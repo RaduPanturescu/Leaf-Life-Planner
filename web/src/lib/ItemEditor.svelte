@@ -80,7 +80,7 @@
   onMount(() => {
     const origin = document.activeElement;
     dialog.showModal();
-    if (generic) animateFromOrigin(dialog, origin);
+    if (generic || (!source && (record || medication))) animateFromOrigin(dialog, origin);
   });
   async function showEditor(next: boolean) {
     if (locked) return;
@@ -149,6 +149,10 @@
       return;
     }
     if (birthday) {
+      if (!item.date) {
+        message = 'Enter a valid birthday in DD/MM format.';
+        return;
+      }
       d.gift_ideas = d.gift_ideas?.trim() || '';
       if (d.person) {
         d.person = item.title;

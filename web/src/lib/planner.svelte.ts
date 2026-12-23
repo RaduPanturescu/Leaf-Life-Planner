@@ -26,7 +26,9 @@ import {
   type Draft,
   type Kind
 } from './model';
-import { dayKey, day } from './domain';
+import { dayKey, day, birthdayDate } from './domain';
+import { cents } from './domain';
+import { cardBalance, cardEntry, openingCard } from './credit';
 /** Per-page state. Never share a mutable planner between SSR requests. */
 export class Planner {
   data = $state.raw<Snapshot>()!;
@@ -57,7 +59,7 @@ export class Planner {
     card: 0,
     series: { income: true, expense: true, net: false }
   });
-  completedExpanded = $state(true);
+  completedExpanded = $state(false);
   pastExpanded = $state<string[]>([]);
   shoppingOpen = $state(false);
   loanPayment = $state.raw<Occurrence | null>(null);
@@ -239,6 +241,10 @@ export class Planner {
     if (command.op === 'delete') {
       const id = command.id;
       const old = this.data.items.find((i) => i.id === id);
+      if (old?.details.budget_type === 'card_entry')
+        throw new Error('Card ledger entries cannot be deleted.');
+      if (old?.details.budget_type === 'card' && cents(old.details.debt) !== 0)
+        throw new Error('Repay the outstanding debt before deleting this card.');
       if (
         old?.kind === 'shopping' &&
         old.details.entity_type !== 'list' &&
@@ -311,9 +317,13 @@ export class Planner {
     if (!item || item.details.entity_type === 'record' || !/^\d{4}-\d{2}-\d{2}$/.test(destination))
       return;
     const date =
-      item.kind === 'anniversary' && item.date
-        ? item.date.slice(0, 4) + destination.slice(4)
+      item.kind === 'anniversary'
+        ? birthdayDate(destination.slice(5, 7), destination.slice(8, 10), item.date)
         : destination;
+    if (!date) {
+      this.notice = 'Choose a valid date.';
+      return;
+    }
     if (item.date === date) return;
     if (dayKey(day(date)) !== date) {
       this.notice = 'The original year has no February 29.';
@@ -328,6 +338,23 @@ export class Planner {
     switch (c.op) {
       case 'save': {
         const old = s.items.find((i) => i.id === c.id);
+        if (c.item.kind === 'budget') {
+          if (c.item.details.budget_type === 'card_entry' || old?.details.budget_type === 'card_entry')
+            throw new Error('Card ledger entries cannot be edited.');
+          if (!old && c.item.details.budget_type === 'card')
+            throw new Error('Create cards using the credit card action.');
+          if (
+            old?.details.budget_type === 'card' &&
+            cents(old.details.debt) !== cents(c.item.details.debt)
+          )
+            throw new Error('Change debt using card actions.');
+          if (
+            old?.details.budget_type === 'card' &&
+            cents(c.item.details.limit)! < cents(old.details.debt)! &&
+            cents(c.item.details.limit)! < cents(old.details.limit)!
+          )
+            throw new Error('The credit limit cannot be lowered below the outstanding debt.');
+        }
         const attachments = [
           ...(old?.files.filter((f) => c.keep.includes(f.id)) || []),
           ...files.map((f) => ({ id: URL.createObjectURL(f), bytes: f.size, mime: f.type }))
@@ -349,6 +376,46 @@ export class Planner {
           this.data = { ...this.data, items: [item, ...this.data.items.filter((i) => i.id !== c.id)] };
           return;
         }
+        break;
+      }
+      case 'card_create': {
+        openingCard(c.item);
+        const now = new Date().toISOString();
+        const card: Item = {
+          ...c.item,
+          id: c.createId,
+          files: [],
+          created_at: now,
+          updated_at: now
+        };
+        s.items.unshift(card);
+        if (cents(card.details.debt)) {
+          const entry = cardEntry(card, 'charge', card.details.debt!, c.date);
+          s.items.unshift({
+            ...entry,
+            id: crypto.randomUUID(),
+            files: [],
+            created_at: now,
+            updated_at: now
+          });
+        }
+        break;
+      }
+      case 'card_action': {
+        const card = s.items.find((i) => i.id === c.id && i.updated_at === c.version);
+        if (!card) throw new Error('This card changed. Reload before continuing.');
+        const debt = cardBalance(card, c.action, c.amount);
+        const now = new Date().toISOString();
+        card.details.debt = debt;
+        card.updated_at = crypto.randomUUID();
+        const entry = cardEntry(card, c.action, c.amount, c.date);
+        s.items.unshift({
+          ...entry,
+          id: crypto.randomUUID(),
+          files: [],
+          created_at: now,
+          updated_at: now
+        });
         break;
       }
       case 'shopping':

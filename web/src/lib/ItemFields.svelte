@@ -1,11 +1,34 @@
 <script lang="ts">
   import { fields, petChecks } from './fields';
+  import { birthdayDate } from './domain';
   import type { Draft } from './model';
   let { draft = $bindable(), existing }: { draft: Draft; existing: boolean } = $props();
   const kind = $derived(draft.kind);
   const d = $derived(draft.details);
   const record = $derived(d.entity_type === 'record');
   const activity = $derived(d.entity_type === 'activity');
+  const originalBirthday = draft.date;
+  let birthday = $state(
+    originalBirthday ? originalBirthday.slice(8, 10) + '/' + originalBirthday.slice(5, 7) : ''
+  );
+  function updateBirthday(input: HTMLInputElement) {
+    const raw = input.value;
+    const position = input.selectionStart ?? raw.length;
+    const before = raw.slice(0, position);
+    const digits = raw.replace(/\D/g, '').slice(0, 4);
+    birthday =
+      digits.length > 2
+        ? digits.slice(0, 2) + '/' + digits.slice(2)
+        : digits + (digits.length === 2 && raw.endsWith('/') ? '/' : '');
+    const count = before.replace(/\D/g, '').length;
+    const caret = Math.min(
+      birthday.length,
+      count + (count > 2 || (count === 2 && before.includes('/')) ? 1 : 0)
+    );
+    input.value = birthday;
+    input.setSelectionRange(caret, caret);
+    draft.date = birthdayDate(birthday.slice(3, 5), birthday.slice(0, 2), originalBirthday);
+  }
   const choices = $derived.by(() => {
     const list =
       kind === 'vehicle'
@@ -52,6 +75,7 @@
       {:else}
         <input
           type={type || 'text'}
+          inputmode={type === 'number' ? (kind === 'budget' ? 'decimal' : 'numeric') : undefined}
           name={key}
           {min}
           {max}
@@ -140,6 +164,7 @@
     <label>
       Doses per day<input
         type="number"
+        inputmode="numeric"
         min="1"
         max="100"
         step="1"
@@ -156,7 +181,20 @@
     <label>
       Person's name<input name="name" type="text" maxlength="200" required bind:value={draft.title} />
     </label>
-    <label>Birthday<input type="date" name="birthday" required bind:value={draft.date} /></label>
+    <label>
+      Birthday (DD/MM)<input
+        type="text"
+        name="birthday"
+        inputmode="numeric"
+        placeholder="DD/MM"
+        pattern={'[0-9]{2}/[0-9]{2}'}
+        title="Enter a date in DD/MM format, for example 29/02."
+        maxlength="5"
+        required
+        value={birthday}
+        oninput={(e) => updateBirthday(e.currentTarget)}
+      />
+    </label>
     <label>
       Gift ideas<textarea name="gift_ideas" maxlength="5000" rows="3" bind:value={d.gift_ideas}
       ></textarea>

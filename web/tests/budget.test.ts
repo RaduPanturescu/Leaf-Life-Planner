@@ -15,6 +15,9 @@ import {
   worthSeries
 } from '../src/lib/budget';
 import { sampleBudgetItems } from '../src/lib/budgetPreview';
+import { cardBalance, cardEntry, openingCard } from '../src/lib/credit';
+import { isTransaction } from '../src/lib/domain';
+import { command } from '../src/lib/server/validation';
 
 function entry(date: string | null, details: Details): Item {
   return {
@@ -148,5 +151,55 @@ test('2026 preview has 108 valid transactions and expected monthly net values', 
   assert.deepEqual(
     Array.from({ length: 12 }, (_, i) => totals(items, '2026-' + String(i + 1).padStart(2, '0')).net),
     [200000, 50000, 250000, 100000, 300000, 75000, 220000, 120000, 270000, 90000, 180000, 150000]
+  );
+});
+
+test('card charges affect spending and net worth while repayments are transfers', () => {
+  const card = entry(null, { budget_type: 'card', debt: '20', limit: '100' });
+  assert.equal(cardBalance(card, 'charge', '30.25'), '50.25');
+  assert.equal(cardBalance(card, 'repay', '20'), '0.00');
+  for (const [action, amount] of [
+    ['charge', '80.01'],
+    ['repay', '20.01'],
+    ['repay', '0'],
+    ['charge', '-1']
+  ] as const)
+    assert.throws(() => cardBalance(card, action, amount));
+  assert.throws(() => openingCard({ ...card, details: { ...card.details, debt: '101' } }));
+  const charge = {
+    ...cardEntry(card, 'charge', '30', '2026-03-02'),
+    id: crypto.randomUUID(),
+    files: [],
+    created_at: '',
+    updated_at: ''
+  };
+  const repay = {
+    ...cardEntry(card, 'repay', '10', '2026-03-03'),
+    id: crypto.randomUUID(),
+    files: [],
+    created_at: '',
+    updated_at: ''
+  };
+  assert.equal(isTransaction(charge), true);
+  assert.equal(isTransaction(repay), false);
+  assert.equal(totals([charge, repay], '2026-03').expense, 3000);
+  const baseline = entry('2026-03-01', { budget_type: 'net_worth', amount: '100' });
+  assert.equal(worthSeries([charge, repay], baseline, '2026-03-01', '2026-03-31').at(-1)?.value, 7000);
+  assert.equal(worthSeries([charge], baseline, '2026-03-03', '2026-03-31').at(-1)?.value, 7000);
+  assert.equal(
+    command.safeParse({ op: 'save', item: cardEntry(card, 'charge', '30', '2026-03-02'), keep: [] })
+      .success,
+    false
+  );
+  assert.equal(
+    command.safeParse({
+      op: 'card_action',
+      id: card.id,
+      version: 'v',
+      action: 'charge',
+      amount: '1',
+      date: '2026-02-29'
+    }).success,
+    false
   );
 });
