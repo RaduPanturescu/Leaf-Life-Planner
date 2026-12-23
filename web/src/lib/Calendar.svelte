@@ -4,7 +4,7 @@
   import Hold from './Hold.svelte';
   import { feed } from './motion';
   import { planner } from './planner.svelte';
-  import { calendarGroup, completable, day, formatDate, monthAt, shift } from './domain';
+  import { occurrenceGroup, completable, day, formatDate, monthAt, shift } from './domain';
   import Entry from './Entry.svelte';
   import DayDrawer from './DayDrawer.svelte';
   import { defaultColors, type Colors } from './model';
@@ -17,16 +17,16 @@
       const date = shift(first, i - offset);
       return {
         date,
-        rows: p.entries(date).filter((r) => p.filters[calendarGroup(r.item.kind)]),
+        rows: p.entries(date).filter((r) => p.filters[occurrenceGroup(r)]),
         outside: i < offset || i >= offset + last
       };
     });
   });
   const selected = $derived(p.entries(p.selected));
-  const anniversaries = $derived(selected.filter((r) => r.item.kind === 'anniversary'));
+  const anniversaries = $derived(selected.filter((r) => occurrenceGroup(r) === 'anniversary'));
   const sections = $derived([
     { title: 'Tasks', entries: selected.filter((r) => r.item.kind === 'todo') },
-    { title: 'Events', entries: selected.filter((r) => !['todo', 'anniversary'].includes(r.item.kind)) },
+    { title: 'Events', entries: selected.filter((r) => r.item.kind !== 'todo' && occurrenceGroup(r) !== 'anniversary') },
     ...(anniversaries.length ? [{ title: '🎂 Anniversaries', entries: anniversaries }] : [])
   ]);
   let clearOpen = $state(false);
@@ -242,11 +242,11 @@
             {day(cell.date).getDate()}
           </button>
           {#each cell.rows.slice(0, 3) as r (r.item.id)}
-            {const priority = $derived(!['medication', 'budget', 'loan'].includes(r.item.kind))}
+            {const priority = $derived(!r.birthday && !['medication', 'budget', 'loan'].includes(r.item.kind))}
             <button
               class={[
                 'calendar-entry chip',
-                r.item.kind,
+                r.birthday ? 'anniversary' : r.item.kind,
                 priority && 'priority-' + r.item.priority,
                 {
                   done: r.completed ?? r.item.completed,
@@ -269,7 +269,7 @@
                 if (r.installment) p.loanPayment = r;
                 else if (r.derived || !e.detail || !suppressClick) p.edit(r.item);
               }}
-              title={r.title + ' · ' + r.item.priority}
+              title={r.birthday ? r.title : r.title + ' · ' + r.item.priority}
               aria-label={r.installment
                 ? r.title + (r.completed ? ', paid' : ', unpaid')
                 : priority
@@ -284,7 +284,7 @@
             >
               {#if priority}<span class="priority-mark">
                   {r.item.priority === 'high' ? '!!' : r.item.priority === 'medium' ? '!' : '·'}
-                </span>{/if}<span class="calendar-entry-title">{r.title}</span>{#if r.item.kind === 'anniversary'}<span class="birthday-cake" aria-hidden="true">🎂</span>{/if}
+                </span>{/if}<span class="calendar-entry-title">{r.title}</span>{#if r.birthday || r.item.kind === 'anniversary'}<span class="birthday-cake" aria-hidden="true">🎂</span>{/if}
             </button>
           {/each}
           {#if cell.rows.length > 3}<button class="more-items" onclick={() => select(cell.date)}>

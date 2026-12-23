@@ -462,6 +462,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .item-content strong, .item-content small { display: block; overflow-wrap: anywhere; }
 .item-content strong { font-size: 12px; font-weight: 650; }
 .item-content small { margin-top: 5px; color: #98a0a2; font-size: 11px; line-height: 1.4; }
+.anniversary-drawer-entry .day-check-spacer { display: grid; place-items: center; }
+.day-entry.anniversary-drawer-entry .item-content { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.anniversary-drawer-entry .item-content small { margin-top: 0; }
 .empty { padding: 8px 0 20px; color: #929a9c; font-size: 12px; line-height: 1.5; }
 .add-day {
   width: 100%;

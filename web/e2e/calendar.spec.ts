@@ -176,6 +176,9 @@ test('birthday link can be turned off and remembered', async ({ page }) => {
   await page.getByRole('navigation').getByRole('button', { name: 'Anniversaries' }).click();
   const toggle = page.getByRole('button', { name: 'Birthday link', exact: true });
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  const empty = page.getByText('Add someone to remember their birthday.');
+  const emptyBox = (await empty.boundingBox())!;
+  expect((await toggle.boundingBox())!.y).toBeGreaterThanOrEqual(emptyBox.y + emptyBox.height);
   for (const [name, date] of [['Previous', '14/06'], ['Next', '15/06']]) {
     await page.getByRole('button', { name: 'Add birthday' }).click();
     const dialog = page.getByRole('dialog');
@@ -186,6 +189,13 @@ test('birthday link can be turned off and remembered', async ({ page }) => {
   const link = page.locator('.birthday-link');
   const next = page.locator('[data-next-birthday="true"]');
   await expect(link).toBeVisible();
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 812 });
+    const gridBox = (await page.locator('.birthday-grid').boundingBox())!;
+    const toggleBox = (await toggle.boundingBox())!;
+    expect(toggleBox.y).toBeGreaterThanOrEqual(gridBox.y + gridBox.height);
+  }
+  await page.setViewportSize({ width: 1280, height: 812 });
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await expect(link).toHaveCount(0);

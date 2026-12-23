@@ -98,7 +98,7 @@
       {#each facts as [label, value]}
         <div class="showcase-fact">
           <dt>{label}</dt>
-          <dd>{value}</dd>
+          <dd>{value}{#if label === 'Priority' && item.priority !== 'low'}{' '}<span aria-hidden="true">{item.priority === 'high' ? '❗❗' : '❗'}</span>{/if}</dd>
         </div>
       {/each}
     </dl>

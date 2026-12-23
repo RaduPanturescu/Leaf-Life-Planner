@@ -14,6 +14,7 @@ import {
   payment,
   storageCost,
   storageRate,
+  occurrenceGroup,
   GB
 } from '../src/lib/domain';
 import { blank, type Item, type Kind } from '../src/lib/model';
@@ -26,6 +27,64 @@ const item = (kind: Kind, date: string | null): Item => ({
   files: [],
   created_at: '',
   updated_at: ''
+});
+test('showcase priority labels are capitalized without changing stored values', () => {
+  const task = item('todo', '2026-12-23');
+  for (const [priority, label] of [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] as const) {
+    task.priority = priority;
+    assert.deepEqual(showcaseFacts(task, true).find(([name]) => name === 'Priority'), ['Priority', label]);
+    assert.equal(task.priority, priority);
+  }
+  assert.equal(showcaseFacts(item('anniversary', '2000-12-23'), false).some(([name]) => name === 'Priority'), false);
+});
+test('vehicle profile details show only the four ordered vehicle facts', () => {
+  const vehicle = item('vehicle', null);
+  vehicle.details = {
+    entity_type: 'record', vehicle: 'Car', mileage: '26000', year: '2025',
+    registration: 'ABC123', model: '206', make: 'Peugeot'
+  };
+  vehicle.notes = 'Private note';
+  assert.deepEqual(showcaseFacts(vehicle, false), [
+    ['Brand', 'Peugeot'], ['Model', '206'], ['Year', '2025'], ['Mileage', '26000']
+  ]);
+  assert.equal(vehicle.details.registration, 'ABC123');
+  vehicle.details.model = '';
+  assert.deepEqual(showcaseFacts(vehicle, false).map(([label]) => label), ['Brand', 'Year', 'Mileage']);
+  const activity = item('vehicle', '2026-01-01');
+  activity.details = { entity_type: 'activity', activity_type: 'repair', parent_id: vehicle.id };
+  assert.ok(showcaseFacts(activity, true).some(([label]) => label === 'Priority'));
+  const legacy = item('vehicle', null);
+  legacy.details = { vehicle: 'Legacy car' };
+  assert.ok(showcaseFacts(legacy, true).some(([label]) => label === 'Vehicle'));
+});
+test('pet profiles show only pet facts and project annual birthdays into the calendar', () => {
+  const pet = item('pet', null);
+  pet.title = 'Blacky';
+  pet.details = {
+    entity_type: 'record', pet_name: 'Blacky', birthday: '2024-02-29', color: 'Black',
+    breed: 'European', neutered: 'true', chipped: 'false'
+  };
+  assert.deepEqual(showcaseFacts(pet, false), [
+    ['Breed', 'European'], ['Color', 'Black'], ['Birthday', '29 February 2024'],
+    ['Neutered', 'Yes'], ['Chipped', 'No']
+  ]);
+  for (const date of ['2025-02-28', '2028-02-29', '2030-02-28']) {
+    const [birthday] = calendarEntries([pet], date);
+    assert.equal(birthday.item, pet);
+    assert.equal(birthday.title, "Blacky's birthday");
+    assert.equal(birthday.derived, true);
+    assert.equal(birthday.birthday, true);
+    assert.equal(occurrenceGroup(birthday), 'anniversary');
+    assert.deepEqual(completable([pet], date), []);
+  }
+  assert.equal(calendarEntries([pet], '2028-02-28').length, 0);
+  pet.details.birthday = '2024-02-30';
+  assert.equal(calendarEntries([pet], '2025-02-28').length, 0);
+  delete pet.details.birthday;
+  assert.equal(calendarEntries([pet], '2025-02-28').length, 0);
+  const activity = item('pet', '2026-01-01');
+  activity.details = { entity_type: 'activity', activity_type: 'appointment', parent_id: pet.id };
+  assert.ok(showcaseFacts(activity, true).some(([label]) => label === 'Priority'));
 });
 test('local dates, leap birthdays and expiry reminders', () => {
   assert.equal(dayKey(day('2024-02-29')), '2024-02-29');

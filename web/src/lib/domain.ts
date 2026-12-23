@@ -73,6 +73,7 @@ export interface Occurrence {
   date: string;
   title: string;
   derived: boolean;
+  birthday?: boolean;
   installment?: Instalment;
   completed?: boolean;
   next?: boolean;
@@ -91,6 +92,9 @@ export function installmentIndex(items: Item[]) {
 export function calendarGroup(kind: Item['kind']) {
   if (kind === 'event' || kind === 'anniversary') return kind;
   return kind === 'todo' || kind === 'shopping' ? 'todo' : 'admin';
+}
+export function occurrenceGroup(entry: Occurrence) {
+  return entry.birthday ? 'anniversary' : calendarGroup(entry.item.kind);
 }
 /** Clearing completes open dated entries. Recurrences and payments use their own actions. */
 export function completable(items: Item[], start: string, end = start) {
@@ -114,7 +118,8 @@ export function calendarEntries(
   const rows: Occurrence[] = [];
   for (const item of items) {
     const d = item.details;
-    const add = (title: string, derived = false) => rows.push({ item, date, title, derived });
+    const add = (title: string, derived = false, birthday = false) =>
+      rows.push({ item, date, title, derived, ...(birthday ? { birthday, completed: false } : {}) });
     if (item.kind === 'loan') {
       const installment = payments.get(date)?.get(item.id);
       if (installment) rows.push(installment);
@@ -130,6 +135,10 @@ export function calendarEntries(
       )
         add(item.title, true);
     } else if (d.entity_type === 'record') {
+      if (item.kind === 'pet' && d.birthday && /^\d{4}-\d{2}-\d{2}$/.test(d.birthday) &&
+          birthdayDate(d.birthday.slice(5, 7), d.birthday.slice(8)) &&
+          birthdayOccurrence(d.birthday, date.slice(0, 4)) === date)
+        add(item.title + "'s birthday", true, true);
       if (item.kind === 'document' && d.expiry_date) {
         if (d.expiry_date === date) add(item.title + ' expires', true);
         if (Number(d.reminder_days) > 0 && shift(d.expiry_date, -Number(d.reminder_days)) === date)

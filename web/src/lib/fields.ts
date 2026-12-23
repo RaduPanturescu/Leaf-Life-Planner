@@ -106,6 +106,28 @@ const internal = new Set(['entity_type', 'parent_id', 'photo', 'receipts', 'hist
 export function showcaseFacts(item: Item, canComplete: boolean) {
   const facts: [string, string][] = [];
   const { kind, date, details, completed, priority, title, notes } = item;
+  if (kind === 'vehicle' && details.entity_type === 'record') {
+    for (const [key, label] of [
+      ['make', 'Brand'],
+      ['model', 'Model'],
+      ['year', 'Year'],
+      ['mileage', 'Mileage']
+    ] as const) {
+      const value = details[key];
+      if (value) facts.push([label, value]);
+    }
+    return facts;
+  }
+  if (kind === 'pet' && details.entity_type === 'record') {
+    for (const [key, label] of [['breed', 'Breed'], ['color', 'Color'], ['birthday', 'Birthday']] as const) {
+      const value = details[key];
+      if (value) facts.push([label, key === 'birthday' ? formatDate(value, { day: 'numeric', month: 'long', year: 'numeric' }) : value]);
+    }
+    for (const [key, label] of petChecks) {
+      if (details[key] !== undefined) facts.push([label, details[key] === 'true' ? 'Yes' : 'No']);
+    }
+    return facts;
+  }
   const name = displayName(item);
   if (kind === 'anniversary' && name !== title) facts.push(['Occasion', title]);
   if (date)
@@ -125,7 +147,7 @@ export function showcaseFacts(item: Item, canComplete: boolean) {
       )
     ]);
   if (!['anniversary', 'medication', 'shopping', 'loan'].includes(kind))
-    facts.push(['Priority', priority]);
+    facts.push(['Priority', { low: 'Low', medium: 'Medium', high: 'High' }[priority]]);
   if (canComplete) facts.push(['Status', completed ? 'Completed' : 'Not completed']);
   for (const [key, value] of Object.entries(details)) {
     if (value == null || value === '' || internal.has(key) || (key === 'person' && value === name))

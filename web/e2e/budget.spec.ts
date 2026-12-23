@@ -205,6 +205,92 @@ test('budget history, expandable feeds, card navigation and edit showcases', asy
   expect(errors).toEqual([]);
 });
 
+test.describe('mobile credit card gestures', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 375, height: 812 } });
+
+  test('swipes navigate cards while taps and vertical scrolling keep working', async ({ page }) => {
+    await page.goto('/?preview=1');
+    await page.waitForLoadState('networkidle');
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await page.getByRole('button', { name: 'Budget', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    for (const name of ['First', 'Second', 'Third']) {
+      await page.getByRole('button', { name: 'Add card', exact: true }).click();
+      await dialog.getByLabel('Card nickname').fill(name);
+      await dialog.getByLabel('Expiry month (MM)').fill('02');
+      await dialog.getByLabel('Expiry year (YYYY)').fill('2028');
+      await dialog.getByLabel('Credit limit').fill('1000');
+      await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    }
+
+    const carousel = page.locator('.budget-cards-viewport');
+    const active = page.locator('.budget-cards-slide.is-active');
+    const track = carousel.locator('.budget-cards-track');
+    const session = await page.context().newCDPSession(page);
+    await carousel.scrollIntoViewIfNeeded();
+    await expect(active).toContainText('Third');
+    const debt = page.locator('.budget-cards-debt');
+    await expect(debt).toContainText('Outstanding debt');
+    for (const [theme, color] of [['light', 'rgb(174, 80, 93)'], ['dark', 'rgb(242, 158, 170)']]) {
+      await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+      await expect(debt).toHaveCSS('color', color);
+    }
+    const box = (await carousel.boundingBox())!;
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd' | 'touchCancel', x: number, y: number) =>
+      session.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: type === 'touchEnd' || type === 'touchCancel' ? [] : [{ x, y }]
+      });
+
+    const initial = await track.evaluate((element) => new DOMMatrix(getComputedStyle(element).transform).m41);
+    await touch('touchStart', x, y);
+    await touch('touchMove', x - 12, y);
+    await touch('touchMove', x - 80, y);
+    const dragged = await track.evaluate((element) => new DOMMatrix(getComputedStyle(element).transform).m41);
+    expect(dragged).toBeLessThan(initial - 50);
+    await touch('touchEnd', x - 80, y);
+    await expect(active).toContainText('Second');
+    await expect(dialog).toHaveCount(0);
+
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await touch('touchStart', x, y);
+    await touch('touchMove', x + 12, y);
+    await touch('touchMove', x + 100, y);
+    await touch('touchEnd', x + 100, y);
+    await expect(active).toContainText('Third');
+    await expect(dialog).toHaveCount(0);
+
+    await touch('touchStart', x, y);
+    await touch('touchMove', x - 12, y);
+    await touch('touchEnd', x - 12, y);
+    await expect(active).toContainText('Third');
+    await expect(dialog).toHaveCount(0);
+
+    await touch('touchStart', x, y);
+    await touch('touchMove', x - 12, y);
+    await touch('touchMove', x - 100, y);
+    await touch('touchCancel', x - 100, y);
+    await expect(active).toContainText('Third');
+    expect(await track.evaluate((element) => new DOMMatrix(getComputedStyle(element).transform).m41)).toBeCloseTo(initial, 0);
+
+    const beforeScroll = await page.evaluate(() => window.scrollY);
+    await touch('touchStart', x, y);
+    await touch('touchMove', x, y + 100);
+    await touch('touchMove', x, y + 150);
+    await touch('touchEnd', x, y + 150);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(beforeScroll);
+    await expect(active).toContainText('Third');
+
+    await page.getByRole('button', { name: 'Actions for Third' }).tap();
+    await expect(dialog.getByRole('heading', { name: 'Third' })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('button', { name: 'Show card 3: First' }).click();
+    await expect(active).toContainText('First');
+  });
+});
+
 test('custom categories persist and recent transactions expand only when needed', async ({ page }) => {
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const dialog = page.getByRole('dialog');

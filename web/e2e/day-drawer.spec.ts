@@ -95,6 +95,35 @@ test('empty day has all hours; events are grouped and ordered by time and can be
   await expect(eleven.getByRole('button', { name: 'Mark complete Edited appointment' })).toHaveAttribute('aria-pressed', 'false');
 });
 
+test('item details show capitalized priority with the matching exclamation icons', async ({ page }) => {
+  await page.goto('/?preview=1');
+  await page.waitForLoadState('networkidle');
+  const today = (await page.locator('.calendar-day.selected').getAttribute('data-day'))!;
+  await openDay(page, today);
+  const task = () => drawer(page).getByRole('button', { name: 'View Plan the week' });
+  for (const [priority, label, icons] of [
+    ['medium', 'Medium', '❗'],
+    ['low', 'Low', ''],
+    ['high', 'High', '❗❗']
+  ]) {
+    await ensureDayOpen(page, today);
+    await task().click();
+    const details = page.locator('#item-dialog');
+    if (priority !== 'medium') {
+      await details.getByRole('button', { name: 'Edit', exact: true }).click();
+      await details.getByLabel('Priority').selectOption(priority);
+      await details.getByRole('button', { name: 'Save Item' }).click();
+      await expect(details).toBeHidden();
+      await ensureDayOpen(page, today);
+      await task().click();
+    }
+    const fact = details.locator('.showcase-fact').filter({ hasText: 'Priority' });
+    await expect(fact.locator('dd')).toHaveText(icons ? `${label} ${icons}` : label);
+    await expect(fact.locator('[aria-hidden="true"]')).toHaveCount(icons ? 1 : 0);
+    await details.getByRole('button', { name: 'Close details' }).click();
+  }
+});
+
 test('day navigation crosses month boundaries and closing restores focus', async ({ page }) => {
   await page.goto('/?preview=1');
   await page.waitForLoadState('networkidle');
@@ -148,6 +177,7 @@ test('day drawer slides out from the close button, Escape and backdrop', async (
 });
 
 test('day header aligns its date and navigation and places clear day on the right', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await emptyDay(page);
   const panel = drawer(page);
   await expect(panel.getByText('DAY VIEW', { exact: true })).toHaveCount(0);
@@ -194,6 +224,51 @@ test('opening and closing the day drawer leaves the dashboard in place', async (
       expect(Math.abs(closed[key] - before[key]), `${key} changed when closing at ${width}px`).toBeLessThan(0.5);
     }
   }
+});
+
+test('anniversaries show a cake and date alongside the name in the day panel', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?preview=1');
+  await page.waitForLoadState('networkidle');
+  const today = (await page.locator('.calendar-day.selected').getAttribute('data-day'))!;
+  await page.getByRole('navigation').getByRole('button', { name: 'Anniversaries' }).click();
+  await page.getByRole('button', { name: 'Add birthday' }).click();
+  const birthday = page.getByRole('dialog');
+  await birthday.getByLabel("Person's name").fill('Drawer birthday');
+  await birthday.getByLabel('Birthday (DD/MM)').fill(today.slice(8) + '/' + today.slice(5, 7));
+  await birthday.getByRole('button', { name: 'Save birthday' }).click();
+  await page.getByRole('navigation').getByRole('button', { name: 'Overview' }).click();
+  await openDay(page, today);
+
+  const panel = drawer(page);
+  const entry = panel.locator('.day-entry').filter({ hasText: 'Drawer birthday' });
+  const name = entry.locator('strong');
+  const date = entry.locator('small');
+  const cake = entry.locator('.day-check-spacer');
+  const priority = entry.locator('.priority');
+  const [year, month, day] = today.split('-').map(Number);
+  await expect(date).toHaveText(new Date(year, month - 1, day).toLocaleDateString('en-GB', {
+    day: 'numeric', month: 'short', year: 'numeric'
+  }));
+  await expect(cake).toHaveText('🎂');
+  await expect(cake).toHaveAttribute('aria-hidden', 'true');
+  await expect(entry.locator('[data-toggle]')).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: 'Mark complete Coffee with Anna' })).toBeVisible();
+
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 700 });
+    const cakeBox = (await cake.boundingBox())!;
+    const nameBox = (await name.boundingBox())!;
+    const dateBox = (await date.boundingBox())!;
+    const priorityBox = (await priority.boundingBox())!;
+    expect(cakeBox.x + cakeBox.width).toBeLessThanOrEqual(nameBox.x);
+    expect(nameBox.x + nameBox.width).toBeLessThanOrEqual(dateBox.x);
+    for (const box of [cakeBox, nameBox, dateBox]) {
+      expect(Math.abs((box.y + box.height / 2) - (priorityBox.y + priorityBox.height / 2))).toBeLessThan(1.5);
+    }
+  }
+  await name.click();
+  await expect(page.getByRole('dialog', { name: 'Drawer birthday' })).toBeVisible();
 });
 
 test('day filters independently hide and restore each category', async ({ page }) => {

@@ -3,7 +3,7 @@
   import Entry from './Entry.svelte';
   import Hold from './Hold.svelte';
   import LoanRow from './LoanRow.svelte';
-  import { calendarGroup, formatDate, monthAt, shift, type Occurrence } from './domain';
+  import { occurrenceGroup, formatDate, monthAt, shift, type Occurrence } from './domain';
   import type { Colors } from './model';
   import { planner } from './planner.svelte';
 
@@ -19,7 +19,7 @@
   const p = planner();
   let dialog: HTMLDialogElement;
   let closing = $state(false);
-  const entries = $derived(p.entries(p.selected).filter((entry) => p.filters[calendarGroup(entry.item.kind)]));
+  const entries = $derived(p.entries(p.selected).filter((entry) => p.filters[occurrenceGroup(entry)]));
   const schedule = $derived.by(() => {
     const untimed: Occurrence[] = [];
     const hours: Occurrence[][] = Array.from({ length: 24 }, () => []);
@@ -113,7 +113,7 @@
     <section class="day-drawer-untimed" aria-labelledby="day-untimed-title">
       <h3 id="day-untimed-title">Any time</h3>
       {#each schedule.untimed as entry (entry.item.id)}
-        {#if entry.installment}<LoanRow {entry} />{:else}<Entry {...entry} />{/if}
+        {#if entry.installment}<LoanRow {entry} />{:else}<Entry {...entry} inDrawer />{/if}
       {:else}
         <p class="day-drawer-empty">No untimed items.</p>
       {/each}
@@ -126,7 +126,7 @@
             {#each hour as entry (entry.item.id)}
               <div class="day-timed-entry">
                 <time>{entry.item.details.time}</time>
-                {#if entry.installment}<LoanRow {entry} />{:else}<Entry {...entry} />{/if}
+                {#if entry.installment}<LoanRow {entry} />{:else}<Entry {...entry} inDrawer />{/if}
               </div>
             {/each}
           </div>

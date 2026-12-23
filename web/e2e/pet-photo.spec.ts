@@ -23,6 +23,9 @@ test('pet portrait uploads, replaces and survives edits and reload', async ({ pa
   const change = dialog.getByLabel('Change photo of ' + name);
   await expect(change).toBeAttached();
   await expect(dialog.getByAltText('Photo of ' + name)).toBeVisible();
+  const titleBox = (await dialog.locator('.showcase-title').boundingBox())!;
+  const photoBox = (await dialog.locator('.pet-photo-control').boundingBox())!;
+  expect(Math.abs(titleBox.y + titleBox.height / 2 - photoBox.y - photoBox.height / 2)).toBeLessThan(1);
   await expect(dialog.getByAltText('Photo of ' + name)).toHaveAttribute('src', /^\/file\//);
   await expect(upload).toHaveCount(0);
   await expect(page.locator('.sync-status')).toHaveCount(0);

@@ -69,6 +69,8 @@
 .budget-cards-dot.is-active::after { background: #8c31b6; }
 .budget-cards-status { display: block; text-align: center; font-size: 12px; margin-top: 4px; }
 .budget-cards-summary { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; margin-top: 10px; font-size: 13px; }
+.budget-cards-debt { color: #ae505d; font-weight: 600; }
+[data-theme="dark"] .budget-cards-debt { color: #f29eaa; }
 @media (prefers-reduced-motion: reduce) {
   .budget-cards-track, .budget-cards-slide, .budget-card-face { transition: none !important; }
 }

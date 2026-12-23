@@ -6,8 +6,10 @@
     item,
     title,
     derived: projected = false,
-    date
-  }: { item: Item; title?: string; derived?: boolean; date?: string } = $props();
+    date,
+    birthday = false,
+    inDrawer = false
+  }: { item: Item; title?: string; derived?: boolean; date?: string; birthday?: boolean; inDrawer?: boolean } = $props();
   const p = planner();
   const daily = $derived(p.view === 'calendar');
   const todo = $derived(item.kind === 'todo');
@@ -41,7 +43,8 @@
     {
       'todo-row': todo,
       'todo-done': todo && item.completed,
-      'item-done': !todo && !projected && item.completed
+      'item-done': !todo && !projected && item.completed,
+      'anniversary-drawer-entry': inDrawer && (birthday || item.kind === 'anniversary')
     }
   ]}
   data-feed-skip={daily && item.kind === 'shopping' ? '' : undefined}
@@ -60,7 +63,9 @@
     >
       {item.completed && (todo || !daily) ? '✓' : ''}
     </button>
-  {:else if daily}<span class="day-check-spacer" aria-hidden="true"></span>{/if}
+  {:else if daily}
+    <span class="day-check-spacer" aria-hidden="true">{inDrawer && (birthday || item.kind === 'anniversary') ? '🎂' : ''}</span>
+  {/if}
   <button
     type="button"
     class={[
@@ -76,7 +81,7 @@
     <strong>{title || item.title}</strong>
     {#if description}<small>{description}</small>{/if}
   </button>
-  {#if !todo && item.kind !== 'medication' && (!projected || item.kind !== 'budget') && (!daily || item.date || projected)}
+  {#if !birthday && !todo && item.kind !== 'medication' && (!projected || item.kind !== 'budget') && (!daily || item.date || projected)}
     <span class={['priority', item.priority]}>{item.priority} priority</span>
   {/if}
 </div>
