@@ -11,23 +11,32 @@
   let birthday = $state(
     originalBirthday ? originalBirthday.slice(8, 10) + '/' + originalBirthday.slice(5, 7) : ''
   );
+  let birthdayMonthError = $state(false);
   function updateBirthday(input: HTMLInputElement) {
     const raw = input.value;
     const position = input.selectionStart ?? raw.length;
     const before = raw.slice(0, position);
-    const digits = raw.replace(/\D/g, '').slice(0, 4);
-    birthday =
-      digits.length > 2
-        ? digits.slice(0, 2) + '/' + digits.slice(2)
-        : digits + (digits.length === 2 && raw.endsWith('/') ? '/' : '');
+    const slash = raw.indexOf('/');
+    const digits = raw.replace(/\D/g, '');
+    const day = (slash < 0 ? digits.slice(0, 2) : raw.slice(0, slash).replace(/\D/g, '')).slice(0, 2);
+    const month = (slash < 0 ? digits.slice(2) : raw.slice(slash + 1).replace(/\D/g, '')).slice(0, 2);
+    if (month && (month[0] > '1' || (month.length === 2 && (month === '00' || Number(month) > 12)))) {
+      birthdayMonthError = true;
+      input.value = birthday;
+      const caret = Math.min(position, birthday.length);
+      input.setSelectionRange(caret, caret);
+      return;
+    }
+    birthdayMonthError = false;
+    birthday = day + (slash >= 0 || month ? '/' + month : '');
     const count = before.replace(/\D/g, '').length;
     const caret = Math.min(
       birthday.length,
-      count + (count > 2 || (count === 2 && before.includes('/')) ? 1 : 0)
+      count + (before.includes('/') || count > day.length ? 1 : 0)
     );
     input.value = birthday;
     input.setSelectionRange(caret, caret);
-    draft.date = birthdayDate(birthday.slice(3, 5), birthday.slice(0, 2), originalBirthday);
+    draft.date = birthdayDate(month, day, originalBirthday);
   }
   const choices = $derived.by(() => {
     const list =
@@ -192,8 +201,14 @@
         maxlength="5"
         required
         value={birthday}
+        aria-label="Birthday (DD/MM)"
+        aria-invalid={birthdayMonthError ? 'true' : undefined}
+        aria-describedby={birthdayMonthError ? 'birthday-month-error' : undefined}
         oninput={(e) => updateBirthday(e.currentTarget)}
       />
+      {#if birthdayMonthError}
+        <small id="birthday-month-error" class="error" role="alert">Use a month from 01 to 12. Your entry was not applied.</small>
+      {/if}
     </label>
     <label>
       Gift ideas<textarea name="gift_ideas" maxlength="5000" rows="3" bind:value={d.gift_ideas}
