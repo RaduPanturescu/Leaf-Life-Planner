@@ -140,9 +140,10 @@ test('pet status and daily medication reminders survive a reload', async ({ page
   await page.waitForLoadState('networkidle');
   for (const [index, date] of days.slice(0, 4).entries()) {
     await page.locator('[data-day="' + date + '"] .date-number').click();
-    await expect(page.locator('.day-entry').filter({ hasText: medicine })).toHaveCount(
+    await expect(page.locator('.day-card .day-entry').filter({ hasText: medicine })).toHaveCount(
       index === 1 || index === 2 ? 1 : 0
     );
+    await page.getByRole('dialog', { name: 'Day details' }).getByRole('button', { name: 'Close day details' }).click();
   }
   await button('Pets').click();
   await record.locator('summary').first().click();

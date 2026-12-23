@@ -16,7 +16,7 @@ Leaf brings your calendar, tasks, shopping lists, birthdays, documents, vehicles
 
 | Area | Workflows |
 | --- | --- |
-| Overview | Month grid, selected day with tasks and events, today ticker, category filters, priority highlights, drag to reschedule and hold to complete a day or month |
+| Overview | Month grid, selected-day summary and hourly day panel, today ticker, category filters, priority highlights, drag to reschedule and hold to complete a day or month |
 | Daily planning | Events with time and location, grouped to-dos, completion and reopening, named shopping lists with empty lists, multiple quantity rows and bulk deletion, yearly birthdays with photos and gift ideas |
 | Life admin | Document expiry and advance reminders, vehicle brands, pet colours and health status, upcoming and past activities, galleries and daily medication reminders with an optional end date |
 | Finances | Manual euro transactions, expandable spending categories, interactive monthly cash flow, net worth history with a starting balance and credit cards with balances, limits and expiry reminders |
@@ -27,6 +27,10 @@ Leaf brings your calendar, tasks, shopping lists, birthdays, documents, vehicles
 Dated activities appear in the calendar. A February 29 anniversary appears on February 28 in ordinary years. Reminders are calendar entries only. There are no scheduled notifications, offline synchronization, shared household data, or bank connections. Never enter payment credentials.
 
 Use the palette button in **Overview** to preview calendar colours, enter hex values or restore defaults. Save to apply them to your account. Tasks and shopping share a colour. Anniversaries have a separate colour. Grid filters leave the selected day’s details visible. Clearing completes dated items and leaves payments, recurring reminders, profiles and budget entries alone.
+
+Select a calendar day to open its day panel. Timed entries appear in chronological order across a 24-hour schedule; entries without a time appear under **Any time**. Use the sticky header to move between days, add an event, clear eligible items or filter categories. The panel filters also update the month grid. Open an entry to edit it or use its completion control. Close the panel with its close button, Escape or a click outside; reduced-motion settings disable its slide animation.
+
+On **Anniversaries**, use **Birthday link** to show or hide the animated connection to the next birthday. The preference is stored in this browser on this device; the next-birthday highlight remains visible when the link is off.
 
 Drag a calendar entry with a mouse or finger and release it over the highlighted date. Press Escape to cancel, or open the entry and edit its date directly. Rolling counters respect the device's reduced motion setting.
 

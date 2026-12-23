@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import Odometer from './Odometer.svelte';
   import { planner } from './planner.svelte';
   import { todoGroups, formatDate, birthdayDate, birthdayOrder } from './domain';
@@ -12,6 +13,26 @@
   const completed = $derived(items.filter((i) => i.completed));
   const birthdays = $derived(birthdayOrder(p.view === 'anniversary' ? items : [], p.today));
   let birthdayGrid = $state<HTMLDivElement>();
+  let birthdayLinkEnabled = $state(true);
+  const birthdayLinkPreference = 'leaf-birthday-link';
+
+  onMount(() => {
+    if (p.view !== 'anniversary') return;
+    try {
+      birthdayLinkEnabled = localStorage.getItem(birthdayLinkPreference) !== 'off';
+    } catch {
+      p.notice = 'Your birthday link preference could not be loaded.';
+    }
+  });
+
+  function toggleBirthdayLink() {
+    birthdayLinkEnabled = !birthdayLinkEnabled;
+    try {
+      localStorage.setItem(birthdayLinkPreference, birthdayLinkEnabled ? 'on' : 'off');
+    } catch {
+      p.notice = 'Your birthday link preference could not be saved.';
+    }
+  }
 </script>
 
 {#if p.view === 'todo'}
@@ -35,9 +56,17 @@
 {:else if p.view === 'shopping'}
   <Shopping {items} />
 {:else if p.view === 'anniversary'}
+  <div class="birthday-link-controls">
+    <button
+      type="button"
+      class="birthday-link-toggle"
+      aria-pressed={birthdayLinkEnabled}
+      onclick={toggleBirthdayLink}
+    >Birthday link <span aria-hidden="true">{birthdayLinkEnabled ? 'On' : 'Off'}</span></button>
+  </div>
   {#if items.length}
     <div class="birthday-grid" bind:this={birthdayGrid}>
-      {#if birthdayGrid && birthdays.previous && birthdays.next}
+      {#if birthdayLinkEnabled && birthdayGrid && birthdays.previous && birthdays.next}
         {#key birthdays.previous.id + ':' + birthdays.next.id + ':' + birthdays.markerIndex}
           <BirthdayLink grid={birthdayGrid} from={birthdays.previous.id} to={birthdays.next.id} />
         {/key}

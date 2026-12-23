@@ -6,6 +6,7 @@
   import { planner } from './planner.svelte';
   import { calendarGroup, completable, day, formatDate, monthAt, shift } from './domain';
   import Entry from './Entry.svelte';
+  import DayDrawer from './DayDrawer.svelte';
   import { defaultColors, type Colors } from './model';
   const p = planner();
   let first = $derived(monthAt(p.month));
@@ -73,18 +74,10 @@
   }
   let dayPanel: HTMLElement;
   let colorDialog: HTMLDialogElement;
+  let dayDrawerOpen = $state(false);
   function select(date: string) {
     p.selected = date;
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (!reduce)
-      dayPanel.animate(
-        [
-          { clipPath: 'inset(0 0 100% 0)', opacity: 0.7 },
-          { clipPath: 'inset(0)', opacity: 1 }
-        ],
-        { duration: 180, easing: 'ease-out' }
-      );
-    if (innerWidth <= 1100) dayPanel.scrollIntoView({ behavior: reduce ? 'instant' : 'smooth' });
+    dayDrawerOpen = true;
   }
   // Capture on the chip so a short tap still opens the editor, even on touch screens.
   let start:
@@ -418,6 +411,9 @@
       </button>
     </section>
   </aside>
+  {#if dayDrawerOpen}
+    <DayDrawer bind:open={dayDrawerOpen} {palette} complete={() => complete(false)} />
+  {/if}
 </div>
 <dialog
   id="colors-dialog"
