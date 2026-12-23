@@ -9,7 +9,7 @@ test('birthdays are ordered through the year with a marker for the next one', as
   await page.getByRole('navigation').getByRole('button', { name: 'Anniversaries' }).click();
   const editor = page.getByRole('dialog');
   for (const [name, month, day] of [
-    ['Winter', '12', '20'],
+    ['A very long winter birthday name', '12', '20'],
     ['Today', '06', '15'],
     ['January', '01', '01'],
     ['Summer', '07', '01'],
@@ -23,7 +23,7 @@ test('birthdays are ordered through the year with a marker for the next one', as
   const entries = page.locator('.birthday-grid > .birthday-person');
   const link = page.locator('.birthday-link');
   const checkLink = async (from: string, to: string) => {
-    await expect.poll(() => link.locator('.birthday-link-line, .birthday-link-thread').evaluateAll((elements, names) => {
+    await expect.poll(() => link.locator('path').evaluateAll((elements, names) => {
       const grid = elements[0].closest('.birthday-grid')!;
       const buttons = [...grid.querySelectorAll<HTMLButtonElement>('.birthday-person')];
       const avatar = (name: string) => {
@@ -32,13 +32,68 @@ test('birthdays are ordered through the year with a marker for the next one', as
         return { x: button.offsetLeft + face.offsetLeft, y: button.offsetTop + face.offsetTop, w: face.offsetWidth, h: face.offsetHeight };
       };
       const a = avatar(names[0]), b = avatar(names[1]);
+      const wraps = grid.querySelector('.birthday-link')!.getAttribute('data-layout') === 'year-wrap';
       return Math.max(...elements.map((element) => {
         const path = element as SVGPathElement;
         const start = path.getPointAtLength(0), end = path.getPointAtLength(path.getTotalLength());
-        return Math.max(Math.abs(start.x - a.x - a.w), Math.abs(start.y - a.y - a.h / 2),
+        return Math.max(Math.abs(start.x - a.x - (wraps ? a.w / 2 : a.w)),
+          Math.abs(start.y - a.y - (wraps ? a.h : a.h / 2)),
           Math.abs(end.x - b.x), Math.abs(end.y - b.y - b.h / 2));
       }));
     }, [from, to])).toBeLessThan(2);
+  };
+  const checkSmoothWrap = async () => {
+    await expect(link).toHaveCSS('overflow', 'visible');
+    const maxTurn = await link.locator('path').evaluateAll((elements) => {
+      const svg = (elements[0] as SVGPathElement).ownerSVGElement!;
+      svg.pauseAnimations();
+      svg.setCurrentTime(0);
+      let largest = 0;
+      for (const element of elements) {
+        const path = element as SVGPathElement;
+        const length = path.getTotalLength();
+        let previous = path.getPointAtLength(0), current = path.getPointAtLength(1);
+        for (let distance = 2; distance < length; distance++) {
+          const next = path.getPointAtLength(distance);
+          const ax = current.x - previous.x, ay = current.y - previous.y;
+          const bx = next.x - current.x, by = next.y - current.y;
+          largest = Math.max(largest, Math.abs(Math.atan2(ax * by - ay * bx, ax * bx + ay * by)));
+          previous = current;
+          current = next;
+        }
+      }
+      svg.unpauseAnimations();
+      return largest;
+    });
+    expect(maxTurn).toBeLessThan(0.6);
+  };
+  const checkShortYearWrap = async (sourceName: string) => {
+    const result = await link.locator('path').evaluateAll((elements, name) => {
+      const grid = elements[0].closest('.birthday-grid')!;
+      const source = [...grid.querySelectorAll<HTMLButtonElement>('.birthday-person')]
+        .find((button) => button.querySelector('strong')?.textContent === name)!;
+      const gridRect = grid.getBoundingClientRect();
+      const avatar = source.querySelector<HTMLElement>('.birthday-avatar')!;
+      const right = source.offsetLeft + avatar.offsetLeft + avatar.offsetWidth / 2;
+      const labels = [...source.querySelectorAll<HTMLElement>('strong, .birthday-date')].map((label) => {
+        const rect = label.getBoundingClientRect();
+        return { left: rect.left - gridRect.left - 8, right: rect.right - gridRect.left + 8,
+          top: rect.top - gridRect.top - 8, bottom: rect.bottom - gridRect.top + 8 };
+      });
+      let maxX = -Infinity, overlapsLabel = false;
+      for (const element of elements) {
+        const path = element as SVGPathElement;
+        for (let distance = 0; distance <= path.getTotalLength(); distance += 2) {
+          const point = path.getPointAtLength(distance);
+          maxX = Math.max(maxX, point.x);
+          overlapsLabel ||= labels.some((label) => point.x >= label.left && point.x <= label.right &&
+            point.y >= label.top && point.y <= label.bottom);
+        }
+      }
+      return { detour: maxX - right, overlapsLabel };
+    }, sourceName);
+    expect(result.detour).toBeLessThan(1);
+    expect(result.overlapsLabel).toBe(false);
   };
   await expect(entries).toHaveCount(5);
   await expect(entries.nth(0)).toContainText('January');
@@ -49,10 +104,23 @@ test('birthdays are ordered through the year with a marker for the next one', as
   await expect(link).toHaveAttribute('data-layout', 'same-row');
   await expect(link.locator('path').first()).not.toHaveAttribute('d', '');
   const threads = link.locator('.birthday-link-thread');
-  await expect(threads).toHaveCount(2);
+  await expect(threads).toHaveCount(6);
   expect(await threads.nth(0).getAttribute('d')).not.toBe(await threads.nth(1).getAttribute('d'));
+  await expect(link.locator('animate[attributeName="d"]')).toHaveCount(8);
+  expect(await threads.nth(0).evaluate((element) => {
+    const path = element as SVGPathElement;
+    const svg = path.ownerSVGElement!;
+    svg.pauseAnimations();
+    svg.setCurrentTime(0);
+    const first = path.getPointAtLength(path.getTotalLength() / 2).y;
+    svg.setCurrentTime(1);
+    const second = path.getPointAtLength(path.getTotalLength() / 2).y;
+    svg.unpauseAnimations();
+    return Math.abs(first - second);
+  })).toBeGreaterThan(0.1);
   for (const particle of await link.locator('.birthday-link-particles').all()) {
     await expect(particle).toHaveCSS('animation-direction', 'normal');
+    expect(parseFloat(await particle.evaluate((element) => getComputedStyle(element).animationDuration))).toBeGreaterThanOrEqual(20);
     expect(await particle.evaluate((element) => {
       const animation = element.getAnimations()[0];
       animation.pause();
@@ -68,16 +136,21 @@ test('birthdays are ordered through the year with a marker for the next one', as
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(link).toHaveAttribute('data-layout', 'next-row');
   await checkLink('Yesterday', 'Today');
+  await checkSmoothWrap();
   await page.clock.setFixedTime(new Date(2026, 11, 31, 12));
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await expect(entries.nth(0)).toContainText('January');
-  await expect(entries.nth(4)).toContainText('Winter');
+  await expect(entries.nth(4)).toContainText('A very long winter birthday name');
   await expect(entries.nth(0)).toHaveAttribute('data-next-birthday', 'true');
   await expect(entries.nth(0)).toHaveAccessibleName(/next year/);
   await expect(link).toHaveAttribute('data-layout', 'year-wrap');
-  await checkLink('Winter', 'January');
+  await checkLink('A very long winter birthday name', 'January');
+  await checkSmoothWrap();
+  await checkShortYearWrap('A very long winter birthday name');
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 812 });
+    await checkLink('A very long winter birthday name', 'January');
+    await checkShortYearWrap('A very long winter birthday name');
     for (const mode of ['light', 'dark']) {
       await page.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, mode);
       await expect(link).toBeVisible();
@@ -86,6 +159,7 @@ test('birthdays are ordered through the year with a marker for the next one', as
   }
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(link.locator('.birthday-link-particles').first()).toHaveCSS('animation-name', 'none');
+  await expect(link.locator('animate')).toHaveCount(0);
 });
 
 test('birthdays need only month and day and support leap day', async ({ page }) => {
@@ -99,6 +173,31 @@ test('birthdays need only month and day and support leap day', async ({ page }) 
   const birthday = editor.getByLabel('Birthday (DD/MM)');
   await expect(birthday).toHaveAttribute('inputmode', 'numeric');
   await expect(birthday).toHaveAttribute('placeholder', 'DD/MM');
+  await birthday.pressSequentially('312');
+  await expect(birthday).toHaveValue('31');
+  await expect(editor.getByRole('alert')).toContainText('month from 01 to 12');
+  await birthday.press('1');
+  await expect(birthday).toHaveValue('31/1');
+  await expect(editor.getByRole('alert')).toHaveCount(0);
+  await birthday.press('3');
+  await expect(birthday).toHaveValue('31/1');
+  await expect(editor.getByRole('alert')).toContainText('month from 01 to 12');
+  await birthday.press('2');
+  await expect(birthday).toHaveValue('31/12');
+  await birthday.fill('31/00');
+  await expect(birthday).toHaveValue('31/12');
+  await expect(editor.getByRole('alert')).toContainText('month from 01 to 12');
+  await birthday.fill('31/19');
+  await expect(birthday).toHaveValue('31/12');
+  await birthday.fill('31/20');
+  await expect(birthday).toHaveValue('31/12');
+  await birthday.fill('31/12');
+  await expect(editor.getByRole('alert')).toHaveCount(0);
+  await birthday.evaluate((input: HTMLInputElement) => input.setSelectionRange(0, 1));
+  await birthday.press('Backspace');
+  await expect(birthday).toHaveValue('1/12');
+  await birthday.press('3');
+  await expect(birthday).toHaveValue('31/12');
   await birthday.fill('30/02');
   await editor.getByRole('button', { name: 'Save birthday' }).click();
   await expect(editor.getByRole('alert')).toContainText('valid birthday');

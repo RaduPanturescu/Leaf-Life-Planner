@@ -1,16 +1,19 @@
 .birthday-grid { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 24px 12px; padding: 18px 0 32px; }
-.birthday-link { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: hidden; }
+.birthday-link { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 .birthday-link path { fill: none; stroke-linecap: round; }
 .birthday-link-glow { stroke: #43b976; stroke-width: 14; opacity: .3; filter: blur(7px); }
 .birthday-link-line { stroke: #4aa96e; stroke-width: 1.5; opacity: .7; }
-.birthday-link-thread { stroke: #91e8ab; stroke-width: .7; opacity: .8; }
-.birthday-link-particles { stroke: #54d886; stroke-width: 3; stroke-dasharray: 1 17; animation: birthday-particles 3s linear infinite; }
-.birthday-link-particles-alt { stroke: #b6f9c9; stroke-width: 2; stroke-dasharray: 1 29; animation-duration: 4.5s; }
+.birthday-link-thread { filter: drop-shadow(0 0 2px #59e78caa); }
+.birthday-link-particles { stroke: #54d886; stroke-width: 3; stroke-dasharray: 1 17; animation: birthday-particles 24s linear infinite; }
+.birthday-link-particles-alt { stroke: #b6f9c9; stroke-width: 2; stroke-dasharray: 1 29; animation-duration: 36s; }
+.birthday-ribbon-particle { stroke: #b6ffd0; stroke-width: 2; stroke-dasharray: 1 29; filter: drop-shadow(0 0 3px #8affb4); }
 @keyframes birthday-particles { to { stroke-dashoffset: -90; } }
 .birthday-person { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; padding: 12px; border: 0; background: transparent; color: inherit; text-align: center; }
 .birthday-person:hover .birthday-avatar, .birthday-person:focus-visible .birthday-avatar { box-shadow: 0 0 0 4px #a5bba966; transform: translateY(-2px); }
 .birthday-person strong { max-width: 100%; overflow-wrap: anywhere; }
 .birthday-avatar { display: grid; place-items: center; width: 100px; height: 100px; overflow: hidden; border-radius: 50%; background: #e0eae4; color: #355444; font-size: 32px; font-weight: 700; transition: transform .18s, box-shadow .18s; }
+.birthday-wrap-source .birthday-avatar { margin-bottom: 32px; }
+.birthday-wrap-first-column strong { max-width: calc(100% - 64px); }
 .birthday-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .birthday-person.is-next .birthday-avatar { box-shadow: 0 0 0 3px #61bf86, 0 0 18px #65d99780; }
 .birthday-date { color: #71807a; font-size: 12px; }
@@ -20,6 +23,7 @@
 .birthday-dialog .records-dialog-actions { margin-top: 20px; }
 [data-theme="dark"] .birthday-avatar { background: #30453b; color: #d7ecdf; }
 [data-theme="dark"] .birthday-date { color: #b6c8bf; }
+[data-theme="dark"] .birthday-link-thread, [data-theme="dark"] .birthday-ribbon-particle { mix-blend-mode: screen; }
 @media (prefers-reduced-motion: reduce) {
   .birthday-avatar { transition: none; }
   .birthday-link-particles { animation: none; }

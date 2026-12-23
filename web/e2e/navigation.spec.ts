@@ -12,6 +12,9 @@ for (const mobile of [false, true]) {
     if (mobile) await menu.click();
     const navigation = page.getByRole('navigation', { name: 'Main navigation' });
     const investments = navigation.getByRole('button', { name: 'Investments', exact: true });
+    const investmentsIcon = investments.locator('svg');
+    await expect(investmentsIcon).toHaveAttribute('aria-hidden', 'true');
+    await expect(investmentsIcon.locator('path')).toHaveAttribute('d', 'M3 17 9 11l4 3 8-8M16 6h5v5');
     await expect(navigation.locator('p.nav-label').filter({ hasText: 'YOUR FINANCES' })).toBeVisible();
     await expect(navigation.locator('[data-view="loan"] + [data-view="investments"]')).toHaveCount(1);
     const petIcon = navigation.getByRole('button', { name: 'Pets', exact: true }).locator('svg');

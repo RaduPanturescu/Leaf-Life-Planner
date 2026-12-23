@@ -40,7 +40,7 @@
     pet: '♧',
     budget: '€',
     loan: '',
-    investments: '↗',
+    investments: '',
     admin: '⚙'
   };
   const names = { ...labels, calendar: 'Overview', profile: 'Profile', admin: 'Admin', investments: 'Investments' };
@@ -181,6 +181,17 @@
                 aria-hidden="true"
               >
                 <path d="M3 11 12 3l9 8M5.5 9v11h13V9"></path>
+              </svg>{:else if key === 'investments'}<svg
+                class="nav-icon graphic-nav-icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M3 17 9 11l4 3 8-8M16 6h5v5"></path>
               </svg>{:else if key === 'pet'}<svg
                 class="nav-icon pet-nav-icon"
                 viewBox="0 0 24 24"
