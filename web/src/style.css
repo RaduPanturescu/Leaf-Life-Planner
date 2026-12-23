@@ -127,6 +127,9 @@ button.more-items {
 .day-card {
   scroll-margin: 20px;
 }
+html:has(.calendar-layout) {
+  scrollbar-gutter: stable;
+}
 body:has(dialog:modal) {
   overflow: hidden;
 }

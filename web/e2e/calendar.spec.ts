@@ -147,6 +147,13 @@ test('birthdays are ordered through the year with a marker for the next one', as
   await checkLink('A very long winter birthday name', 'January');
   await checkSmoothWrap();
   await checkShortYearWrap('A very long winter birthday name');
+  await expect(page.locator('.birthday-wrap-source')).toHaveCount(1);
+  const toggle = page.getByRole('button', { name: 'Birthday link', exact: true });
+  await toggle.click();
+  await expect(link).toHaveCount(0);
+  await expect(page.locator('.birthday-wrap-source')).toHaveCount(0);
+  await toggle.click();
+  await expect(link).toHaveAttribute('data-layout', 'year-wrap');
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 812 });
     await checkLink('A very long winter birthday name', 'January');
@@ -160,6 +167,45 @@ test('birthdays are ordered through the year with a marker for the next one', as
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(link.locator('.birthday-link-particles').first()).toHaveCSS('animation-name', 'none');
   await expect(link.locator('animate')).toHaveCount(0);
+});
+
+test('birthday link can be turned off and remembered', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 5, 15, 12));
+  await page.goto('/?preview=1');
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('navigation').getByRole('button', { name: 'Anniversaries' }).click();
+  const toggle = page.getByRole('button', { name: 'Birthday link', exact: true });
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  for (const [name, date] of [['Previous', '14/06'], ['Next', '15/06']]) {
+    await page.getByRole('button', { name: 'Add birthday' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel("Person's name").fill(name);
+    await dialog.getByLabel('Birthday (DD/MM)').fill(date);
+    await dialog.getByRole('button', { name: 'Save birthday' }).click();
+  }
+  const link = page.locator('.birthday-link');
+  const next = page.locator('[data-next-birthday="true"]');
+  await expect(link).toBeVisible();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(link).toHaveCount(0);
+  await expect(next).toHaveAccessibleName(/Today: Next/);
+  await page.getByRole('navigation').getByRole('button', { name: 'To-do lists' }).click();
+  await page.getByRole('navigation').getByRole('button', { name: 'Anniversaries' }).click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(link).toHaveCount(0);
+  await toggle.click();
+  await expect(link).toBeVisible();
+  await toggle.click();
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await page.getByRole('navigation').getByRole('button', { name: 'Anniversaries' }).click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(toggle).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('birthdays need only month and day and support leap day', async ({ page }) => {
@@ -263,6 +309,7 @@ test('overview Add new defaults to today or the selected calendar date', async (
   const target = page.locator('.calendar-day:not(.outside):not(.selected)').first();
   const selected = (await target.getAttribute('data-day'))!;
   await target.locator('.date-number').click();
+  await page.getByRole('dialog', { name: 'Day details' }).getByRole('button', { name: 'Close day details' }).click();
   await add.click();
   await expect(date).toHaveValue(selected);
   await dialog.getByLabel('Event name').fill('Selected day event');
