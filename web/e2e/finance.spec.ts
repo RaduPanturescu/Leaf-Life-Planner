@@ -416,23 +416,25 @@ test('preview reports stale payment edits and deletes while ordinary transaction
   await second.close();
 });
 
-test('a mortgage due today opens the shared payment dialog and respects reduced motion', async ({
+for (const mode of ['preview', 'database'] as const) {
+test(`a mortgage due today can be paid in ${mode} mode`, async ({
   page
 }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
-  await page.goto('/?preview=1');
+  await page.goto(mode === 'preview' ? '/?preview=1' : '/');
   await page.waitForLoadState('networkidle');
   const today = await page.evaluate(() =>
     new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)
   );
+  const title = `Due mortgage ${Date.now()}`;
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const dialog = page.getByRole('dialog');
   await button('Menu').click();
   await button('Loans & mortgage').click();
   await button('Add property or loan').click();
   await dialog.getByRole('radio', { name: /Mortgage/ }).click();
-  await dialog.getByLabel('Loan name').fill('Due mortgage');
+  await dialog.getByLabel('Loan name').fill(title);
   await dialog.getByRole('button', { name: 'Next', exact: true }).click();
   await dialog.getByLabel('Purchase price').fill('150000');
   await dialog.getByRole('button', { name: 'Next', exact: true }).click();
@@ -448,14 +450,16 @@ test('a mortgage due today opens the shared payment dialog and respects reduced 
   await dialog.getByRole('button', { name: 'Skip', exact: true }).click();
   await dialog.getByRole('button', { name: 'Skip', exact: true }).click();
   await dialog.getByRole('button', { name: 'Skip', exact: true }).click();
-  const loan = page.getByRole('article', { name: 'Due mortgage' });
-  const due = loan.getByRole('button', { name: 'Review payment due today: Due mortgage' });
+  await expect(page.locator('.sync-status')).toHaveCount(0);
+  const loan = page.getByRole('article', { name: title });
+  const due = loan.getByRole('button', { name: `Review payment due today: ${title}` });
   await expect(due).toBeVisible();
   await expect(due).toHaveCSS('animation-name', 'none');
   expect(await due.evaluate((element) => getComputedStyle(element, '::before').animationName)).toBe(
     'none'
   );
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  if (mode === 'preview')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await due.click();
   await dialog.getByRole('button', { name: 'Mark paid' }).click();
   await expect(dialog).toBeHidden();
@@ -463,8 +467,21 @@ test('a mortgage due today opens the shared payment dialog and respects reduced 
   await expect(loan.getByText('1 of 360 paid')).toBeVisible();
   await button('Menu').click();
   await button('Overview').click();
-  await expect(page.locator('.day-entry').filter({ hasText: 'Due mortgage' })).toContainText('Paid');
+  await expect(page.locator('.day-entry').filter({ hasText: title })).toContainText('Paid');
+  await expect(page.locator('.sync-status')).toHaveCount(0);
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await button('Menu').click();
+  await button('Budget').click();
+  const showAll = page.getByRole('button', { name: 'Show all recent transactions' });
+  if (await showAll.isVisible()) await showAll.click();
+  const expense = page.locator('.budget-recent-panel .budget-transaction')
+    .filter({ hasText: `${title} · installment 1` });
+  await expect(expense).toHaveCount(1);
+  await expect(expense).toContainText('Housing');
+  await expect(expense).toContainText(today);
 });
+}
 
 test('a due-today reminder cannot bypass an earlier unpaid installment', async ({ page }) => {
   await page.goto('/?preview=1');

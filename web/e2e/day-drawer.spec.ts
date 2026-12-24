@@ -48,6 +48,56 @@ async function addEvent(page: Page, date: string, title: string, time?: string) 
   await expect(drawer(page).getByText(title, { exact: true })).toBeVisible();
 }
 
+test('current time marker follows local time and appears only on today', async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 2, 10, 10, 14, 0) });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?preview=1');
+  await page.waitForLoadState('networkidle');
+  await openDay(page, '2026-03-10');
+  const marker = drawer(page).locator('.day-current-time');
+  const label = marker.locator('.day-current-time-label');
+  const line = marker.locator('.day-current-time-line');
+  const hour = (value: string) => drawer(page).locator(`[data-hour="${value}"] .day-hour-label`);
+  const timeline = drawer(page).locator('.day-timeline');
+  await expect(marker).toHaveAttribute('aria-label', 'Current time 10:14');
+  await expect(label).toHaveCSS('background-color', 'rgb(65, 105, 225)');
+  await expect(label).toHaveCSS('color', 'rgb(255, 255, 255)');
+  await expect(line).toHaveCSS('border-top-style', 'dashed');
+  await expect(hour('10')).toBeHidden();
+  await expect(hour('09')).toBeVisible();
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 812 });
+    const timeLabel = (await label.boundingBox())!;
+    const hourLabel = (await hour('09').boundingBox())!;
+    const guide = (await line.boundingBox())!;
+    const grid = (await timeline.boundingBox())!;
+    expect(Math.abs(timeLabel.x - hourLabel.x)).toBeLessThan(1);
+    expect(Math.abs(guide.x - grid.x - 52)).toBeLessThan(1);
+    expect(Math.abs(guide.x + guide.width - grid.x - grid.width)).toBeLessThan(1);
+  }
+  await page.clock.fastForward('01:00');
+  await expect(marker).toHaveAttribute('aria-label', 'Current time 10:15');
+  await page.clock.fastForward('15:00');
+  await expect(marker).toHaveAttribute('aria-label', 'Current time 10:30');
+  await expect(hour('10')).toBeHidden();
+  await page.clock.fastForward('03:00');
+  await expect(marker).toHaveAttribute('aria-label', 'Current time 10:33');
+  await expect(hour('10')).toBeVisible();
+  await page.clock.fastForward('26:00');
+  await expect(marker).toHaveAttribute('aria-label', 'Current time 10:59');
+  await expect(hour('11')).toBeHidden();
+  await drawer(page).getByRole('button', { name: 'Next day' }).click();
+  await expect(marker).toHaveCount(0);
+  await expect(hour('11')).toBeVisible();
+  await drawer(page).getByRole('button', { name: 'Previous day' }).click();
+  await expect(marker).toHaveAttribute('aria-label', 'Current time 10:59');
+  await page.clock.setSystemTime(new Date(2026, 2, 11, 0, 0, 0));
+  await page.clock.fastForward('01:00');
+  await expect(marker).toHaveCount(0);
+  await drawer(page).getByRole('button', { name: 'Next day' }).click();
+  await expect(marker).toHaveAttribute('aria-label', 'Current time 00:01');
+});
+
 test('events are ordered, editable and have no completion controls', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const date = await emptyDay(page);
@@ -60,8 +110,12 @@ test('events are ordered, editable and have no completion controls', async ({ pa
     await expect(body.locator('[data-hour]').nth(hour)).toHaveCSS('height', '50px');
   }
   await expect(body.locator('.day-entry')).toHaveCount(0);
+  await expect(body.getByRole('heading', { name: 'Any time' })).toHaveCount(0);
+  await expect(body.getByText('No untimed items.')).toHaveCount(0);
+  await expect(body.getByText('Drag the handles', { exact: false })).toHaveCount(0);
 
   await addEvent(page, date, 'Late appointment', '09:45');
+  await expect(body.getByRole('heading', { name: 'Any time' })).toHaveCount(0);
   await addEvent(page, date, 'Anytime appointment');
   await addEvent(page, date, 'Early appointment', '09:05');
   await addEvent(page, date, 'Evening appointment', '18:30');
@@ -78,6 +132,14 @@ test('events are ordered, editable and have no completion controls', async ({ pa
   await expect(body.getByRole('heading', { name: 'Any time' })).toBeVisible();
   await expect(body.getByText('Anytime appointment', { exact: true })).toBeVisible();
   await expect(body.locator('[data-hour]').getByText('Anytime appointment', { exact: true })).toHaveCount(0);
+  await expect(body.getByRole('button', { name: 'Move Anytime appointment; drag to a time or use arrow keys' }))
+    .toHaveAccessibleDescription(/15-minute steps/);
+  const eventFilter = panel.getByRole('group', { name: 'Day filters' }).getByRole('button', { name: 'Events', exact: true });
+  await eventFilter.click();
+  await expect(body.getByRole('heading', { name: 'Any time' })).toHaveCount(0);
+  await expect(body.locator('[data-hour]')).toHaveCount(24);
+  await eventFilter.click();
+  await expect(body.getByRole('heading', { name: 'Any time' })).toBeVisible();
 
   await early.click();
   await expect(editor(page)).toBeVisible();

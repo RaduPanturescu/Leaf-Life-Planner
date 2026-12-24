@@ -82,6 +82,7 @@ export interface Occurrence {
   continuation?: boolean;
   slot?: TaskSlot;
   number?: number;
+  total?: number;
 }
 
 const slotCache = new WeakMap<Item, { value: string | undefined; slots: TaskSlot[]; numbers: Map<string, number> }>();
@@ -193,7 +194,8 @@ export function calendarEntries(
         const segment = taskSlotSegment(slot, date);
         if (segment) rows.push({
           item, date, title: item.title, derived: false, slot,
-          number: numbers.get(slot.id), completed: slot.completed,
+          ...(slots.length > 1 ? { number: numbers.get(slot.id), total: slots.length } : {}),
+          completed: slot.completed,
           ...(segment.continuesBefore ? { continuation: true } : {})
         });
       }

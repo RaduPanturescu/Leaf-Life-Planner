@@ -6,10 +6,13 @@
     const today = p
       .entries(p.today)
       .filter((entry) => !occurrenceCompleted(entry))
-      .map((r) => r.title);
-    const lines = ['Today: ' + (today[0] ?? 'Nothing planned'), ...today.slice(1)];
+      .map((r) => ({ text: r.title, number: r.number, total: r.total }));
+    const lines = [
+      { ...(today[0] ?? { text: 'Nothing planned' }), text: 'Today: ' + (today[0]?.text ?? 'Nothing planned') },
+      ...today.slice(1)
+    ];
     if (p.data.demo)
-      lines.unshift('Preview: loans and their payment transactions are saved on this device; other changes are not saved.');
+      lines.unshift({ text: 'Preview: loans and their payment transactions are saved on this device; other changes are not saved.', number: undefined, total: undefined });
     return lines;
   });
   function speed(node: HTMLElement) {
@@ -23,6 +26,6 @@
 
 <div id="preview-ticker" class="preview-ticker" role="status">
   <span {@attach speed}>
-    {#each messages as message}<span class="ticker-message">{message}</span>{/each}
+    {#each messages as message}<span class="ticker-message">{message.text}{#if message.number} <span aria-hidden="true">{message.number}/{message.total}</span><span class="sr-only"> occurrence {message.number} of {message.total}</span>{/if}</span>{/each}
   </span>
 </div>

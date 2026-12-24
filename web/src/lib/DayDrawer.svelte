@@ -3,9 +3,9 @@
   import Entry from './Entry.svelte';
   import Hold from './Hold.svelte';
   import LoanRow from './LoanRow.svelte';
-  import { occurrenceGroup, formatDate, monthAt, shift, taskSegment, type Occurrence } from './domain';
+  import { dayKey, occurrenceGroup, formatDate, monthAt, ongoingSlots, shift, taskSegment, type Occurrence } from './domain';
   import { formatMinutes } from './time';
-  import { taskSlotSegment } from './ongoing';
+  import { serializeTaskSlots, taskSlotSegment } from './ongoing';
   import type { Colors, Item } from './model';
   import { planner } from './planner.svelte';
 
@@ -24,7 +24,15 @@
   let timeline: HTMLElement;
   let closing = $state(false);
   let announcement = $state('');
+  let now = $state(new Date());
   const hourHeight = 50;
+  const nowMinute = $derived(now.getHours() * 60 + now.getMinutes());
+  const nowPosition = $derived(nowMinute / 60 * hourHeight);
+  const todaySelected = $derived(p.selected === dayKey(now));
+  // Match the 14px hour labels and 20px current-time badge in the timeline.
+  function hourOverlapsCurrent(hour: number) {
+    return todaySelected && Math.abs(hour * hourHeight + 9 - nowPosition) < 17;
+  }
   type Block = {
     entry: Occurrence;
     start: number;
@@ -118,7 +126,7 @@
     });
   }
   function grab(event: PointerEvent & { currentTarget: HTMLButtonElement }, entry: Occurrence, displayedStart: number) {
-    if (!event.isPrimary || event.button !== 0 || p.busy || start) return;
+    if (!event.isPrimary || event.button !== 0 || p.busy || start || resizeStart) return;
     start = { pointer: event.pointerId, x: event.clientX, y: event.clientY, entry, displayedStart, date: p.selected };
     event.currentTarget.setPointerCapture(event.pointerId);
   }
@@ -187,7 +195,145 @@
     const minute = Math.max(0, Math.min(1425, Math.floor(displayedStart / 15) * 15 + (event.key === 'ArrowUp' ? -step : step)));
     void reschedule(entry, p.selected, displayedStart, minute, true);
   }
-  onDestroy(cancelDrag);
+  let resizeStart: { pointer: number; y: number; scrollTop: number; entry: Occurrence; date: string; duration: number; end: number } | undefined;
+  let resizing = $state<{ duration: number; end: number }>();
+  let resizeScrolling = 0;
+  let resizeY = 0;
+  let resizeBeyond = 0;
+  let resizeBoundaryTime = 0;
+  let resizeDirection = 0;
+
+  function taskDuration(entry: Occurrence) {
+    const duration = entry.slot?.duration ?? Number(entry.item.details.duration);
+    return Number.isInteger(duration) && duration >= 15 && duration <= 1440 ? duration : 15;
+  }
+
+  function resizeDuration(duration: number, delta: number) {
+    return Math.max(15, Math.min(1440, duration + Math.round(delta / 15) * 15));
+  }
+
+  function resizePreview() {
+    if (!resizeStart) return;
+    const distance = resizeY - resizeStart.y + body.scrollTop - resizeStart.scrollTop + resizeBeyond;
+    const bounded = Math.max((15 - resizeStart.duration) / 60 * hourHeight,
+      Math.min((1440 - resizeStart.duration) / 60 * hourHeight, distance));
+    resizeStart.y += distance - bounded;
+    const delta = bounded / hourHeight * 60;
+    const duration = resizeDuration(resizeStart.duration, delta);
+    resizing = { duration, end: Math.max(0, Math.min(1440, resizeStart.end + duration - resizeStart.duration)) };
+  }
+
+  function resizeAtEdge() {
+    cancelAnimationFrame(resizeScrolling);
+    if (!resizeStart || !resizing) return;
+    const bounds = body.getBoundingClientRect();
+    const delta = resizeY < bounds.top + 55 ? -10 : resizeY > bounds.bottom - 55 ? 10 : 0;
+    if (!delta || delta * resizeDirection < 0) {
+      resizeBoundaryTime = 0;
+      return;
+    }
+    resizeScrolling = requestAnimationFrame(() => {
+      const before = body.scrollTop;
+      body.scrollTop += delta;
+      if (!resizeStart) return;
+      if (before === body.scrollTop) {
+        if (delta < 0) return;
+        const now = performance.now();
+        if (resizeBoundaryTime) {
+          // Continue the drag beyond the last visible hour without changing the selected day.
+          const maximum = (1440 - resizeStart.duration) / 60 * hourHeight -
+            (resizeY - resizeStart.y + body.scrollTop - resizeStart.scrollTop);
+          resizeBeyond = Math.min(Math.max(0, maximum), resizeBeyond + (now - resizeBoundaryTime) * 0.1);
+        }
+        resizeBoundaryTime = now;
+      } else {
+        resizeBoundaryTime = 0;
+      }
+      resizePreview();
+      resizeAtEdge();
+    });
+  }
+
+  function beginResize(event: PointerEvent & { currentTarget: HTMLButtonElement }, block: Block) {
+    if (!event.isPrimary || event.button !== 0 || p.busy || start || resizeStart) return;
+    const duration = taskDuration(block.entry);
+    resizeStart = { pointer: event.pointerId, y: event.clientY, scrollTop: body.scrollTop, entry: block.entry, date: p.selected, duration, end: block.continuesAfter ? block.start + duration : block.end };
+    resizeY = event.clientY;
+    resizeBeyond = 0;
+    resizeBoundaryTime = 0;
+    resizeDirection = 0;
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function carryResize(event: PointerEvent) {
+    if (!resizeStart || event.pointerId !== resizeStart.pointer) return;
+    if (!resizing && Math.abs(event.clientY - resizeStart.y) < 6) return;
+    if (event.clientY !== resizeY) resizeDirection = Math.sign(event.clientY - resizeY);
+    resizeY = event.clientY;
+    const bounds = body.getBoundingClientRect();
+    if (resizeY <= bounds.bottom - 55) resizeBoundaryTime = 0;
+    resizePreview();
+    resizeAtEdge();
+  }
+
+  function cancelResize() {
+    cancelAnimationFrame(resizeScrolling);
+    resizeStart = undefined;
+    resizing = undefined;
+    resizeBeyond = 0;
+    resizeBoundaryTime = 0;
+    resizeDirection = 0;
+  }
+
+  async function saveDuration(entry: Occurrence, duration: number, restoreFocus = false) {
+    const item = p.data.items.find((candidate) => candidate.id === entry.item.id);
+    if (!item || item.kind !== 'todo' || (entry.slot ? !!item.date : !item.date)) {
+      p.notice = 'This task is no longer available.';
+      return;
+    }
+    if (entry.slot) {
+      const slots = ongoingSlots(item);
+      if (!slots.some((slot) => slot.id === entry.slot!.id)) {
+        p.notice = 'This scheduled occurrence no longer exists.';
+        return;
+      }
+      if (slots.find((slot) => slot.id === entry.slot!.id)?.duration === duration) return;
+      let task_slots: string;
+      try {
+        task_slots = serializeTaskSlots(slots.map((slot) => slot.id === entry.slot!.id ? { ...slot, duration } : slot));
+      } catch (error) {
+        p.notice = (error as Error).message;
+        return;
+      }
+      if (!await p.update(item, { details: { ...item.details, task_slots } })) return;
+    } else {
+      if (Number(item.details.duration) === duration) return;
+      if (!await p.update(item, { details: { ...item.details, duration: String(duration) } })) return;
+    }
+    announcement = `${entry.title} duration changed to ${formatMinutes(duration)}.`;
+    if (restoreFocus) {
+      await tick();
+      const selector = entry.slot ? `[data-resize-slot="${entry.slot.id}"]` : `[data-day-resize="${item.id}"]`;
+      dialog.querySelector<HTMLButtonElement>(selector)?.focus({ preventScroll: true });
+    }
+  }
+
+  function finishResize(event: PointerEvent) {
+    if (!resizeStart || event.pointerId !== resizeStart.pointer) return;
+    const current = resizeStart;
+    const duration = resizing?.duration;
+    cancelResize();
+    if (duration !== undefined && current.date === p.selected) void saveDuration(current.entry, duration);
+  }
+
+  function resizeWithKeyboard(event: KeyboardEvent, entry: Occurrence) {
+    if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+    event.preventDefault();
+    const duration = taskDuration(entry);
+    const step = event.shiftKey ? 60 : 15;
+    void saveDuration(entry, resizeDuration(duration, event.key === 'ArrowUp' ? -step : step), true);
+  }
+  onDestroy(() => { cancelDrag(); cancelResize(); });
 
   $effect(() => {
     if (open && !dialog.open) dialog.showModal();
@@ -196,11 +342,24 @@
 
   onMount(() => {
     dialog.addEventListener('animationcancel', finishClosing);
-    return () => dialog.removeEventListener('animationcancel', finishClosing);
+    let timer: ReturnType<typeof setTimeout>;
+    function updateClock() {
+      now = new Date();
+      clearTimeout(timer);
+      timer = setTimeout(updateClock, 60000 - now.getSeconds() * 1000 - now.getMilliseconds());
+    }
+    updateClock();
+    document.addEventListener('visibilitychange', updateClock);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', updateClock);
+      dialog.removeEventListener('animationcancel', finishClosing);
+    };
   });
 
   function moveDay(amount: number) {
     cancelDrag();
+    cancelResize();
     p.selected = shift(p.selected, amount);
     p.month = monthAt(p.selected);
   }
@@ -217,11 +376,11 @@
 </script>
 
 <svelte:window
-  onpointermove={carry}
-  onpointerup={drop}
-  onpointercancel={(event) => { if (event.pointerId === start?.pointer) cancelDrag(); }}
-  onblur={cancelDrag}
-  onkeydown={(event) => { if (event.key === 'Escape' && start) cancelDrag(); }}
+  onpointermove={(event) => { carry(event); carryResize(event); }}
+  onpointerup={(event) => { drop(event); finishResize(event); }}
+  onpointercancel={(event) => { if (event.pointerId === start?.pointer) cancelDrag(); if (event.pointerId === resizeStart?.pointer) cancelResize(); }}
+  onblur={() => { cancelDrag(); cancelResize(); }}
+  onkeydown={(event) => { if (event.key === 'Escape') { cancelDrag(); cancelResize(); } }}
 />
 
 <dialog
@@ -285,6 +444,7 @@
             <button type="button" class="day-drag-handle" disabled={p.busy}
               data-ongoing-move={item.id}
               aria-label={'Schedule ' + item.title + '; drag to a time or use arrow keys'}
+              aria-describedby="day-interaction-help"
               onpointerdown={(event) => grab(event, entry, 9 * 60)}
               onlostpointercapture={(event) => { if (event.pointerId === start?.pointer) cancelDrag(); }}
               onkeydown={(event) => moveWithKeyboard(event, entry, 9 * 60)}>⋮⋮</button>
@@ -293,37 +453,52 @@
         {/each}
       </section>
     {/if}
-    <section class="day-drawer-untimed" aria-labelledby="day-untimed-title">
-      <h3 id="day-untimed-title">Any time</h3>
-      {#each schedule.untimed as entry (entry.item.id)}
-        <div class="day-untimed-entry">
-          {#if movable(entry)}
-            <button type="button" class="day-drag-handle" disabled={p.busy}
-              data-day-move={entry.item.id}
-              aria-label={'Move ' + entry.title + '; drag to a time or use arrow keys'}
-              onpointerdown={(event) => grab(event, entry, 9 * 60)}
-              onlostpointercapture={(event) => { if (event.pointerId === start?.pointer) cancelDrag(); }}
-              onkeydown={(event) => moveWithKeyboard(event, entry, 9 * 60)}>⋮⋮</button>
-          {/if}
-          {#if entry.installment}<LoanRow {entry} />{:else}<Entry {...entry} inDrawer />{/if}
-        </div>
-      {:else}
-        <p class="day-drawer-empty">No untimed items.</p>
-      {/each}
-    </section>
-    <p class="day-drag-help">Drag the handle to reschedule, or use arrow keys in 15-minute steps (Shift for one hour).</p>
+    {#if schedule.untimed.length}
+      <section class="day-drawer-untimed" aria-labelledby="day-untimed-title">
+        <h3 id="day-untimed-title">Any time</h3>
+        {#each schedule.untimed as entry (entry.item.id)}
+          <div class="day-untimed-entry">
+            {#if movable(entry)}
+              <button type="button" class="day-drag-handle" disabled={p.busy}
+                data-day-move={entry.item.id}
+                aria-label={'Move ' + entry.title + '; drag to a time or use arrow keys'}
+                aria-describedby="day-interaction-help"
+                onpointerdown={(event) => grab(event, entry, 9 * 60)}
+                onlostpointercapture={(event) => { if (event.pointerId === start?.pointer) cancelDrag(); }}
+                onkeydown={(event) => moveWithKeyboard(event, entry, 9 * 60)}>⋮⋮</button>
+            {/if}
+            {#if entry.installment}<LoanRow {entry} />{:else}<Entry {...entry} inDrawer />{/if}
+          </div>
+        {/each}
+      </section>
+    {/if}
+    <p class="sr-only" id="day-interaction-help">Use arrow keys in 15-minute steps, or hold Shift for one hour. Hold a resize at the bottom to extend past midnight. Durations range from 15 minutes to 24 hours.</p>
     <p class="sr-only" role="status">{announcement}</p>
     <section class="day-timeline" aria-label="Hourly schedule" bind:this={timeline}
       style:--day-hour-height={hourHeight + 'px'}
       style:min-width={(52 + schedule.maxLanes * 230) + 'px'}>
+      {#if todaySelected}
+        <div class="day-current-time" style:top={nowPosition + 'px'}
+          aria-label={'Current time ' + formatMinutes(nowMinute)}>
+          <span class="day-current-time-label">{formatMinutes(nowMinute)}</span>
+          <span class="day-current-time-line" aria-hidden="true"></span>
+        </div>
+      {/if}
       {#if drag?.minute !== undefined}
         <div class="day-drop-marker" style:top={(drag.minute / 60 * hourHeight) + 'px'} aria-hidden="true">
           {formatMinutes(drag.minute)}
         </div>
       {/if}
+      {#if resizing}
+        <div class="day-drop-marker" style:top={(resizing.end / 60 * hourHeight) + 'px'} aria-hidden="true">
+          Duration {formatMinutes(resizing.duration)}
+        </div>
+      {/if}
       {#each schedule.hours as hour, index (index)}
         <div class="day-hour" data-hour={String(index).padStart(2, '0')}>
-          <div class="day-hour-label">{String(index).padStart(2, '0')}:00</div>
+          <div class={['day-hour-label', { 'is-overridden': hourOverlapsCurrent(index) }]}>
+            {String(index).padStart(2, '0')}:00
+          </div>
           <div class="day-hour-items">
             {#each hour as block (block.entry.item.id + ':' + (block.entry.slot?.id ?? 'item'))}
               <div class={['day-timed-entry', block.entry.item.kind]}
@@ -335,7 +510,8 @@
                   <button type="button" class="day-drag-handle" disabled={p.busy}
                     data-day-move={block.entry.item.id}
                     data-day-slot={block.entry.slot?.id}
-                    aria-label={'Move ' + block.entry.title + (block.entry.number ? ' occurrence ' + block.entry.number : '') + '; drag to a time or use arrow keys'}
+                    aria-label={'Move ' + block.entry.title + (block.entry.number ? ' occurrence ' + block.entry.number + ' of ' + block.entry.total : '') + '; drag to a time or use arrow keys'}
+                    aria-describedby="day-interaction-help"
                     onpointerdown={(event) => grab(event, block.entry, block.start)}
                     onlostpointercapture={(event) => { if (event.pointerId === start?.pointer) cancelDrag(); }}
                     onkeydown={(event) => moveWithKeyboard(event, block.entry, block.start)}>⋮⋮</button>
@@ -344,6 +520,16 @@
                 {#if block.entry.installment}<LoanRow entry={block.entry} />{:else}<Entry {...block.entry} inDrawer />{/if}
                 {#if block.continuesBefore || block.continuesAfter}
                   <span class="sr-only">{block.continuesBefore ? 'Continued from previous day.' : ''} {block.continuesAfter ? 'Continues tomorrow.' : ''}</span>
+                {/if}
+                {#if movable(block.entry) && block.entry.item.kind === 'todo' && (block.entry.slot || block.entry.item.date)}
+                  <button type="button" class="day-resize-handle" disabled={p.busy}
+                    data-day-resize={block.entry.item.id}
+                    data-resize-slot={block.entry.slot?.id}
+                    aria-label={'Resize ' + block.entry.title + (block.entry.number ? ' occurrence ' + block.entry.number + ' of ' + block.entry.total : '') + '; duration ' + formatMinutes(taskDuration(block.entry)) + '; drag or use arrow keys'}
+                    aria-describedby="day-interaction-help"
+                    onpointerdown={(event) => beginResize(event, block)}
+                    onlostpointercapture={(event) => { if (event.pointerId === resizeStart?.pointer) cancelResize(); }}
+                    onkeydown={(event) => resizeWithKeyboard(event, block.entry)}><span aria-hidden="true"></span></button>
                 {/if}
               </div>
             {/each}

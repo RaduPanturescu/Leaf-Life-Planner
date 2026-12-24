@@ -11,13 +11,14 @@
     birthday = false,
     inDrawer = false,
     slot,
-    number
-  }: { item: Item; title?: string; derived?: boolean; date?: string; birthday?: boolean; inDrawer?: boolean; slot?: TaskSlot; number?: number } = $props();
+    number,
+    total
+  }: { item: Item; title?: string; derived?: boolean; date?: string; birthday?: boolean; inDrawer?: boolean; slot?: TaskSlot; number?: number; total?: number } = $props();
   const p = planner();
   const daily = $derived(p.view === 'calendar');
   const todo = $derived(item.kind === 'todo');
   const completion = $derived(taskCompletionState(item, date ?? (daily ? p.selected : p.today), slot?.id));
-  const name = $derived(item.title + (number ? ` occurrence ${number}` : ''));
+  const name = $derived(item.title + (number ? ` occurrence ${number} of ${total}` : slot ? ' scheduled occurrence' : ''));
   const checkable = $derived(
     !projected && !['event', 'anniversary', 'medication'].includes(item.kind) && !item.details.budget_type
   );
@@ -84,7 +85,7 @@
     aria-label={todo ? 'View ' + name : undefined}
     onclick={() => p.edit(item, { occurrenceDate: daily ? (date ?? p.selected) : p.today, occurrenceId: slot?.id })}
   >
-    <strong>{title || item.title}{#if number} <span class="occurrence-number" aria-hidden="true">{number}</span>{/if}</strong>
+    <strong>{title || item.title}{#if number} <span class="occurrence-number" aria-hidden="true">{number}/{total}</span>{/if}</strong>
     {#if description}<small>{description}</small>{/if}
   </button>
   {#if !birthday && item.kind !== 'event' && (!todo || (daily && !inDrawer)) && item.kind !== 'medication' && (!projected || item.kind !== 'budget') && (!daily || item.date || projected || todo)}
