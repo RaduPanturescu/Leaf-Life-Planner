@@ -7,13 +7,13 @@
   import { loanDefaults, loanTypes, costFields, financed } from './loans';
   import { inputs, editorTerms } from './loans-wizard';
   const p = planner();
-  let { initial, item }: { initial: Draft; item: Item } = $props();
+  let { initial, item, startEditing = false }: { initial: Draft; item: Item; startEditing?: boolean } = $props();
   let title = $state(untrack(() => initial.title));
   let d = $state(untrack(() => loanDefaults(initial, p.today)));
   const short = untrack(() => Number(d.years) < 1);
   const fields = [...editorTerms, ...costFields, 'payments_made'] as const;
   let dialog: HTMLDialogElement;
-  let editing = $state(false),
+  let editing = $state(untrack(() => startEditing)),
     busy = $state(false),
     message = $state('');
   onMount(() => dialog.showModal());
@@ -23,7 +23,7 @@
     await tick();
     dialog.scrollTop = 0;
     dialog
-      .querySelector<HTMLButtonElement>(edit ? '.showcase-back' : '.showcase-actions .primary')
+      .querySelector<HTMLButtonElement>(edit ? '.showcase-back' : '.showcase-actions .showcase-edit')
       ?.focus();
   }
   function close() {

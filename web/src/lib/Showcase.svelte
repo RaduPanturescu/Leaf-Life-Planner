@@ -14,6 +14,9 @@
     remove,
     edit,
     complete,
+    completionDisabled = false,
+    completionReason,
+    removeOccurrence,
     parent,
     photoWorking = $bindable(false),
     changePhoto
@@ -25,6 +28,9 @@
     edit: () => void;
     remove: () => void | Promise<unknown>;
     complete?: () => Promise<void>;
+    completionDisabled?: boolean;
+    completionReason?: string;
+    removeOccurrence?: () => Promise<void>;
     parent?: Item;
     photoWorking?: boolean;
     changePhoto?: (file: File) => Promise<void>;
@@ -122,16 +128,21 @@
       {/each}
     </div>
   {/if}
+  {#if removeOccurrence}
+    <Hold action={() => act(removeOccurrence!)} label="remove this occurrence" disabled={locked}
+      confirmation="Remove this scheduled occurrence? This cannot be undone." />
+  {/if}
   {#if message}<p class="error showcase-error" role="alert">{message}</p>{/if}
+  {#if complete && completionDisabled && completionReason}<p class="muted">{completionReason}</p>{/if}
   <div class="showcase-actions">
     {#if complete}
-      <button type="button" class="secondary" disabled={locked} onclick={() => act(complete!)}>
+      <button type="button" class="primary" disabled={locked || completionDisabled} title={completionReason} onclick={() => act(complete!)}>
         {item.completed ? 'Mark incomplete' : 'Mark complete'}
       </button>
     {/if}
-    <Hold action={() => act(remove)} label="delete" class="showcase-delete" disabled={locked} />
-    <button type="button" bind:this={editButton} class="primary" disabled={locked} onclick={edit}>
+    <button type="button" bind:this={editButton} class="secondary showcase-edit" disabled={locked} onclick={edit}>
       Edit
     </button>
+    <Hold action={() => act(remove)} label="delete" class="showcase-delete" disabled={locked} />
   </div>
 </section>

@@ -28,7 +28,8 @@
     untrack(() => p.receive(snapshot));
   });
   let dark = $state(false),
-    menu = $state(false);
+    menu = $state(false),
+    hydrated = $state(false);
   const nav = {
     calendar: '▦',
     todo: '☑',
@@ -92,6 +93,7 @@
     document.documentElement.dataset.theme = value ? 'dark' : 'light';
   }
   onMount(() => {
+    hydrated = true;
     p.today = p.month = p.selected = dayKey();
     const cleanup = backdrop();
     const cleanupKeyboard = mobileKeyboard();
@@ -132,7 +134,7 @@
 />
 {#if menu}<button class="scrim" aria-label="Close navigation" onclick={() => (menu = false)}
   ></button>{/if}
-<div class="app" id="app">
+<div class="app" id="app" inert={!hydrated}>
   <aside class={['sidebar', { open: menu }]} id="sidebar">
     <button class="brand brand-button" aria-label="Animate Leaf logo" onclick={(e) => animateLogo(e.currentTarget)}>
       <svg class="brand-icon" viewBox="0 0 48 48" aria-hidden="true">

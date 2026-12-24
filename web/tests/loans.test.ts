@@ -6,12 +6,13 @@ import {
   loanInstallmentUpdate,
   loanOccurrences,
   loanPrepareUpdate,
+  loanPaymentEntry,
   loanCalculate,
   loanDefaults
 } from '../src/lib/loans';
 import { loanWizardValidate, loanWizardPayload, loanWizardStepsFor } from '../src/lib/loans-wizard';
 import { blank, type Details, type Item } from '../src/lib/model';
-import { draft } from '../src/lib/server/validation';
+import { command, draft } from '../src/lib/server/validation';
 import { euro } from '../src/lib/domain';
 function details(overrides: Details = {}): Details {
   return {
@@ -34,6 +35,39 @@ function details(overrides: Details = {}): Details {
     ...overrides
   };
 }
+
+test('payment expenses use the actual civil date, exact final cents and loan category', () => {
+  const loan = { ...blank('loan'), title: 'Home', details: details({ payments_made: '0' }) };
+  const final = loanPaymentEntry(loan, 120, '2026-12-24');
+  assert.equal(final.date, '2026-12-24');
+  assert.equal(final.details.amount, '1666.27');
+  assert.equal(final.details.category, 'housing');
+  assert.equal(loanPaymentEntry({ ...loan, details: { ...loan.details, loan_type: 'auto' } }, 1, '2026-12-24').details.category, 'custom:Loans');
+  assert.equal(loanPaymentEntry({ ...loan, details: { ...loan.details, loan_type: 'personal' } }, 1, '2026-12-24').details.category, 'custom:Loans');
+  const save = { op: 'save', item: loan, id: crypto.randomUUID(), version: 'v', installment: 1, keep: [] };
+  assert.equal(command.safeParse(save).success, false);
+  assert.equal(command.safeParse({ ...save, paymentDate: '2026-02-30' }).success, false);
+  assert.equal(command.safeParse({ ...save, paymentDate: '2026-12-24' }).success, true);
+  assert.equal(command.safeParse({ ...save, installment: undefined, paymentDate: '2026-12-24' }).success, false);
+});
+
+test('payment expenses enforce budget amount and UTF-8 title limits', () => {
+  const loan = {
+    ...blank('loan'), title: '🌿'.repeat(50),
+    details: { principal: '1000000000', interest: '0', years: '0.083333333333',
+      first_payment_date: '2027-01-15', payment_day: '15', payments_made: '0' }
+  };
+  const entry = loanPaymentEntry(loan, 1, '2026-12-24');
+  assert.equal(entry.details.amount, '1000000000.00');
+  assert.ok(new TextEncoder().encode(entry.title).length <= 200);
+  assert.ok(entry.title.endsWith(' · installment 1'));
+  assert.doesNotMatch(entry.title, /\uFFFD/);
+  assert.equal(draft.safeParse(entry).success, true);
+  assert.throws(
+    () => loanPaymentEntry({ ...loan, details: { ...loan.details, principal: '1000000000.01' } }, 1, '2026-12-24'),
+    /exceeds the supported budget transaction amount/
+  );
+});
 
 test('mortgage schedule splits principal, interest, costs, and payment dates', () => {
   const result = loanCalculate(details(), new Date(2026, 1, 28));

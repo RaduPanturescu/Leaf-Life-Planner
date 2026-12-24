@@ -48,7 +48,8 @@ async function addEvent(page: Page, date: string, title: string, time?: string) 
   await expect(drawer(page).getByText(title, { exact: true })).toBeVisible();
 }
 
-test('empty day has all hours; events are grouped and ordered by time and can be edited and completed', async ({ page }) => {
+test('events are ordered, editable and have no completion controls', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   const date = await emptyDay(page);
   const panel = drawer(page);
   const body = panel.locator('.day-drawer-body');
@@ -56,6 +57,7 @@ test('empty day has all hours; events are grouped and ordered by time and can be
   await expect(body.locator('[data-hour]')).toHaveCount(24);
   for (let hour = 0; hour < 24; hour++) {
     await expect(body.locator('[data-hour]').nth(hour)).toHaveAttribute('data-hour', String(hour).padStart(2, '0'));
+    await expect(body.locator('[data-hour]').nth(hour)).toHaveCSS('height', '50px');
   }
   await expect(body.locator('.day-entry')).toHaveCount(0);
 
@@ -79,6 +81,17 @@ test('empty day has all hours; events are grouped and ordered by time and can be
 
   await early.click();
   await expect(editor(page)).toBeVisible();
+  await expect(editor(page).getByText('Status', { exact: true })).toHaveCount(0);
+  await expect(editor(page).getByRole('button', { name: /Mark (in)?complete/ })).toHaveCount(0);
+  const actions = editor(page).locator('.showcase-actions');
+  await expect(actions.locator('button')).toHaveCount(2);
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 720 });
+    const edit = (await actions.getByRole('button', { name: 'Edit', exact: true }).boundingBox())!;
+    const remove = (await actions.getByRole('button', { name: /Hold to delete/ }).boundingBox())!;
+    expect(edit.x + edit.width).toBeLessThanOrEqual(remove.x);
+    expect(Math.abs(edit.y - remove.y)).toBeLessThan(2);
+  }
   await editor(page).getByRole('button', { name: 'Edit', exact: true }).click();
   await editor(page).getByLabel('Event name').fill('Edited appointment');
   await editor(page).getByLabel('Time', { exact: true }).fill('11:15');
@@ -89,10 +102,84 @@ test('empty day has all hours; events are grouped and ordered by time and can be
   const eleven = body.locator('[data-hour="11"]');
   await expect(eleven).toContainText('Edited appointment');
   await expect(eleven).toContainText('11:15');
-  await eleven.getByRole('button', { name: 'Mark complete Edited appointment' }).click();
-  await expect(eleven.getByRole('button', { name: 'Mark incomplete Edited appointment' })).toHaveAttribute('aria-pressed', 'true');
-  await eleven.getByRole('button', { name: 'Mark incomplete Edited appointment' }).click();
-  await expect(eleven.getByRole('button', { name: 'Mark complete Edited appointment' })).toHaveAttribute('aria-pressed', 'false');
+  await expect(eleven.getByRole('button', { name: /Mark (in)?complete Edited appointment/ })).toHaveCount(0);
+  await expect(eleven.locator('.item-done')).toHaveCount(0);
+});
+
+test('overview shows task priorities but never event priority', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await page.goto('/?preview=1');
+  await page.waitForLoadState('networkidle');
+  const side = page.locator('.day-card');
+  const event = side.locator('.day-entry').filter({ hasText: 'Coffee with Anna' });
+  const task = side.locator('.day-entry').filter({ hasText: 'Plan the week' });
+  const eventChip = page.locator('.calendar-entry.event').filter({ hasText: 'Coffee with Anna' });
+  await eventChip.locator('..').locator('.date-number').click();
+  await drawer(page).getByRole('button', { name: 'Close day details' }).click();
+
+  await expect(event).toBeVisible();
+  await expect(event.locator('.priority')).toHaveCount(0);
+  await expect(eventChip.locator('.priority-mark')).toHaveCount(0);
+  await expect(eventChip).not.toHaveClass(/priority-(low|medium|high)|imminent/);
+  await expect(eventChip).toHaveAttribute('title', 'Coffee with Anna');
+  await expect(eventChip).toHaveAccessibleName('Coffee with Anna');
+  await event.getByText('Coffee with Anna').click();
+  const editor = page.locator('#item-dialog');
+  await expect(editor.locator('.showcase-fact').filter({ hasText: 'Priority' })).toHaveCount(0);
+  await editor.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(editor.getByLabel('Priority')).toHaveCount(0);
+  await editor.getByRole('button', { name: 'Save Item' }).click();
+  await expect(editor).toBeHidden();
+
+  for (const priority of ['medium', 'low', 'high']) {
+    if (priority !== 'medium') {
+      await task.getByRole('button', { name: 'View Plan the week' }).click();
+      await editor.getByRole('button', { name: 'Edit', exact: true }).click();
+      await editor.getByLabel('Priority').selectOption(priority);
+      await editor.getByRole('button', { name: 'Save Item' }).click();
+      await expect(editor).toBeHidden();
+    }
+    const indicator = task.locator('.priority');
+    await expect(indicator).toHaveText(`${priority} priority`);
+    await expect(indicator).toHaveClass(new RegExp(`\\b${priority}\\b`));
+    for (const width of [1280, 390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      for (const theme of ['light', 'dark']) {
+        await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+        const labelBox = (await indicator.boundingBox())!;
+        const contentBox = (await task.locator('.item-content').boundingBox())!;
+        const rowBox = (await task.boundingBox())!;
+        expect(contentBox.y + contentBox.height).toBeLessThanOrEqual(labelBox.y);
+        expect(labelBox.x + labelBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width);
+        expect(await task.locator('strong').evaluate((element) => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          return range.getClientRects().length;
+        })).toBe(1);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      }
+    }
+    await page.setViewportSize({ width: 1280, height: 844 });
+  }
+
+  const taskId = await task.getAttribute('data-todo-id');
+  await task.getByRole('button', { name: 'View Plan the week' }).click();
+  await editor.getByRole('button', { name: 'Edit', exact: true }).click();
+  const longTitle = 'A long task title that must wrap naturally when there is not enough room';
+  await editor.getByLabel('Task name').fill(longTitle);
+  await editor.getByRole('button', { name: 'Save Item' }).click();
+  await expect(editor).toBeHidden();
+  const longTask = side.locator(`[data-todo-id="${taskId}"]`);
+  const lineCount = await longTask.locator('strong').evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return range.getClientRects().length;
+  });
+  expect(lineCount).toBeGreaterThan(1);
+  await expect(longTask.locator('.priority')).toHaveText('high priority');
+  await longTask.getByRole('button', { name: `Mark complete ${longTitle}` }).click();
+  await expect(longTask.getByRole('button', { name: `Mark incomplete ${longTitle}` })).toBeVisible();
 });
 
 test('item details show capitalized priority with the matching exclamation icons', async ({ page }) => {
@@ -253,7 +340,8 @@ test('anniversaries show a cake and date alongside the name in the day panel', a
   await expect(cake).toHaveText('🎂');
   await expect(cake).toHaveAttribute('aria-hidden', 'true');
   await expect(entry.locator('[data-toggle]')).toHaveCount(0);
-  await expect(panel.getByRole('button', { name: 'Mark complete Coffee with Anna' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Mark complete Plan the week' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Mark complete Coffee with Anna' })).toHaveCount(0);
 
   for (const width of [1280, 375]) {
     await page.setViewportSize({ width, height: 700 });
@@ -308,10 +396,14 @@ test('day filters independently hide and restore each category', async ({ page }
   await checkFilter('Tasks and shopping', 'Pick up groceries');
 });
 
-test('holding clear day completes only the selected day', async ({ page }) => {
-  const date = await emptyDay(page);
+test('holding clear day completes tasks but not events or items on another day', async ({ page }) => {
+  await page.goto('/?preview=1');
+  await page.waitForLoadState('networkidle');
+  const date = (await page.locator('.calendar-day.selected').getAttribute('data-day'))!;
   const next = offsetDate(date, 1);
-  await addEvent(page, date, 'Clear this event', '08:00');
+  await openDay(page, date);
+  await expect(drawer(page).getByRole('button', { name: 'Mark complete Plan the week' })).toBeVisible();
+  await expect(drawer(page).getByText('Coffee with Anna', { exact: true })).toBeVisible();
   await drawer(page).getByRole('button', { name: 'Next day' }).click();
   await addEvent(page, next, 'Keep next event', '08:00');
   await drawer(page).getByRole('button', { name: 'Previous day' }).click();
@@ -319,16 +411,19 @@ test('holding clear day completes only the selected day', async ({ page }) => {
   const box = (await clear.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
-  await expect(drawer(page).getByRole('button', { name: 'Mark incomplete Clear this event' })).toBeVisible({ timeout: 5000 });
+  await expect(drawer(page).getByRole('button', { name: 'Mark incomplete Plan the week' })).toBeVisible({ timeout: 5000 });
   await page.mouse.up();
+  await expect(drawer(page).getByText('Coffee with Anna', { exact: true })).toBeVisible();
+  await expect(drawer(page).getByRole('button', { name: /Mark (in)?complete Coffee with Anna/ })).toHaveCount(0);
   await drawer(page).getByRole('button', { name: 'Next day' }).click();
-  await expect(drawer(page).getByRole('button', { name: 'Mark complete Keep next event' })).toBeVisible();
+  await expect(drawer(page).getByText('Keep next event', { exact: true })).toBeVisible();
 });
 
 test('mobile drawer fits the viewport and keeps its header visible while the hours scroll', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const date = await emptyDay(page);
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
   const panel = drawer(page);
   const body = panel.locator('.day-drawer-body');
   const title = panel.getByRole('heading', { name: longDate(date) });
@@ -343,6 +438,9 @@ test('mobile drawer fits the viewport and keeps its header visible while the hou
   }));
   expect(dimensions.scrollHeight).toBeGreaterThan(dimensions.height);
   expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.width);
+  const firstHour = (await body.locator('[data-hour="00"]').boundingBox())!;
+  const secondHour = (await body.locator('[data-hour="01"]').boundingBox())!;
+  expect(secondHour.y - firstHour.y).toBe(50);
   await body.evaluate((element) => { element.scrollTop = element.scrollHeight; });
   await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
   await expect(body.locator('[data-hour="23"]')).toBeInViewport();

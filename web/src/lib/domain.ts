@@ -1,6 +1,8 @@
 import { loanOccurrences, type Instalment } from './loans';
 import { cardExpiry } from './budget';
 import type { Item, Details } from './model';
+import { validTaskDuration } from './time';
+import { parseTaskSlots, taskSlotNumbers, taskSlotSegment, type TaskSlot } from './ongoing';
 /** Format a civil day without converting through UTC. */
 export function dayKey(d = new Date()) {
   return [
@@ -77,6 +79,40 @@ export interface Occurrence {
   installment?: Instalment;
   completed?: boolean;
   next?: boolean;
+  continuation?: boolean;
+  slot?: TaskSlot;
+  number?: number;
+}
+
+const slotCache = new WeakMap<Item, { value: string | undefined; slots: TaskSlot[]; numbers: Map<string, number> }>();
+export function ongoingSlots(item: Item): TaskSlot[] {
+  if (item.kind !== 'todo' || item.date) return [];
+  const cached = slotCache.get(item);
+  if (cached && cached.value === item.details.task_slots) return cached.slots;
+  const slots = parseTaskSlots(item.details.task_slots);
+  slotCache.set(item, { value: item.details.task_slots, slots, numbers: taskSlotNumbers(slots) });
+  return slots;
+}
+
+/** Project a timed task onto one civil day, independently of daylight-saving changes. */
+export function taskSegment(item: Item, date: string):
+  { start: number; end: number; continuesBefore: boolean; continuesAfter: boolean } | undefined {
+  const validDay = (value: string) =>
+    /^\d{4}-\d{2}-\d{2}$/.test(value) && dayKey(day(value)) === value;
+  const { time, duration } = item.details;
+  if (item.kind !== 'todo' || !item.date || !time || !duration ||
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(time) || !validTaskDuration(duration) ||
+      !validDay(item.date) || !validDay(date))
+    return undefined;
+  const length = Number(duration);
+  const [hours, minutes] = time.split(':').map(Number);
+  const start = hours * 60 + minutes;
+  const end = start + length;
+  if (date === item.date)
+    return { start, end: Math.min(end, 1440), continuesBefore: false, continuesAfter: end > 1440 };
+  if (end > 1440 && date === shift(item.date, 1))
+    return { start: 0, end: end - 1440, continuesBefore: true, continuesAfter: false };
+  return undefined;
 }
 
 /** Index long loan schedules once per snapshot, outside the per-day calendar loop. */
@@ -96,15 +132,21 @@ export function calendarGroup(kind: Item['kind']) {
 export function occurrenceGroup(entry: Occurrence) {
   return entry.birthday ? 'anniversary' : calendarGroup(entry.item.kind);
 }
+export function occurrenceCompleted(entry: Occurrence) {
+  return entry.item.kind !== 'event' && (entry.completed ?? entry.item.completed);
+}
 /** Clearing completes open dated entries. Recurrences and payments use their own actions. */
 export function completable(items: Item[], start: string, end = start) {
+  const previous = shift(start, -1);
   return items.filter(
     (i) =>
       !i.completed &&
-      !!i.date &&
-      i.date >= start &&
-      i.date <= end &&
-      !['anniversary', 'medication', 'budget', 'loan'].includes(i.kind) &&
+      ((!!i.date && ((i.date >= start && i.date <= end) ||
+        (i.kind === 'todo' && i.date === previous && !!taskSegment(i, start)?.continuesBefore))) ||
+        (i.kind === 'todo' && !i.date && ongoingSlots(i).some((slot) =>
+          !slot.completed && ((slot.date >= start && slot.date <= end) ||
+            (slot.date === previous && !!taskSlotSegment(slot, start)?.continuesBefore))))) &&
+      !['event', 'anniversary', 'medication', 'budget', 'loan'].includes(i.kind) &&
       i.details.entity_type !== 'record' &&
       !i.details.budget_type
   );
@@ -144,9 +186,24 @@ export function calendarEntries(
         if (Number(d.reminder_days) > 0 && shift(d.expiry_date, -Number(d.reminder_days)) === date)
           add(item.title + ' renewal reminder', true);
       }
+    } else if (item.kind === 'todo' && !item.date) {
+      const slots = ongoingSlots(item);
+      const numbers = slotCache.get(item)!.numbers;
+      for (const slot of slots) {
+        const segment = taskSlotSegment(slot, date);
+        if (segment) rows.push({
+          item, date, title: item.title, derived: false, slot,
+          number: numbers.get(slot.id), completed: slot.completed,
+          ...(segment.continuesBefore ? { continuation: true } : {})
+        });
+      }
+      if (!slots.length && item.completed && d.ongoing_completed_on === date)
+        rows.push({ item, date, title: item.title, derived: false, completed: true });
     } else if (item.kind === 'anniversary' && item.date) {
       if (birthdayOccurrence(item.date, date.slice(0, 4)) === date) add(item.title);
     } else if (item.date === date) add(item.title);
+    else if (item.kind === 'todo' && taskSegment(item, date)?.continuesBefore)
+      rows.push({ item, date, title: item.title, derived: false, continuation: true });
   }
   return rows;
 }
@@ -171,7 +228,7 @@ export function todoGroups(items: Item[], today: string) {
               formatDate(d, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
       items: open.filter((i) => i.date === d)
     }))
-    .concat({ label: 'No date', items: open.filter((i) => !i.date) })
+    .concat({ label: 'Ongoing', items: open.filter((i) => !i.date) })
     .filter((g) => g.items.length || ['Today', 'Tomorrow'].includes(g.label));
 }
 /** Exact cents for new transactions. Older decimal amounts are rounded only on read. */

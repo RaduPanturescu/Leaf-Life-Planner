@@ -65,6 +65,15 @@ export const petChecks = [
   ['chipped', 'Chipped']
 ] as const;
 
+export function durationLabel(minutes: number) {
+  const hours = Math.floor(minutes / 60);
+  const remainder = minutes % 60;
+  return [
+    hours && `${hours} ${hours === 1 ? 'hour' : 'hours'}`,
+    remainder && `${remainder} ${remainder === 1 ? 'minute' : 'minutes'}`
+  ].filter(Boolean).join(' ');
+}
+
 export function displayName(item: Item) {
   return item.kind === 'anniversary' ? item.details.person?.trim() || item.title : item.title;
 }
@@ -101,7 +110,7 @@ const factLabels: Record<string, string> = {
   make: 'Brand',
   pet_name: 'Pet name'
 };
-const internal = new Set(['entity_type', 'parent_id', 'photo', 'receipts', 'history_locked']);
+const internal = new Set(['entity_type', 'parent_id', 'photo', 'receipts', 'history_locked', 'task_slots', 'ongoing_completed_on', 'ongoing_completed_slot']);
 /** Project user-facing metadata only. File links are rendered from authenticated IDs separately. */
 export function showcaseFacts(item: Item, canComplete: boolean) {
   const facts: [string, string][] = [];
@@ -146,18 +155,20 @@ export function showcaseFacts(item: Item, canComplete: boolean) {
           : { day: 'numeric', month: 'long', year: 'numeric' }
       )
     ]);
-  if (!['anniversary', 'medication', 'shopping', 'loan'].includes(kind))
+  if (!['event', 'anniversary', 'medication', 'shopping', 'loan'].includes(kind))
     facts.push(['Priority', { low: 'Low', medium: 'Medium', high: 'High' }[priority]]);
   if (canComplete) facts.push(['Status', completed ? 'Completed' : 'Not completed']);
   for (const [key, value] of Object.entries(details)) {
-    if (value == null || value === '' || internal.has(key) || (key === 'person' && value === name))
+    if (value == null || value === '' || internal.has(key) || (kind === 'todo' && key === 'list') || (key === 'person' && value === name))
       continue;
     if (key === 'reminder_days' && (!details.expiry_date || Number(value) === 0)) continue;
     const label =
       factLabels[key] || key.replaceAll('_', ' ').replace(/^\w/, (letter) => letter.toUpperCase());
     facts.push([
       label,
-      petChecks.some(([k]) => k === key) ? (value === 'true' ? 'Yes' : 'No') : String(value)
+      key === 'duration'
+        ? durationLabel(Number(value))
+        : petChecks.some(([k]) => k === key) ? (value === 'true' ? 'Yes' : 'No') : String(value)
     ]);
   }
   if (notes) facts.push([kind === 'todo' ? 'Task details' : 'Notes', notes]);

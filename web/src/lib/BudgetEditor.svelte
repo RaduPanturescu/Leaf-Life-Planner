@@ -42,7 +42,7 @@
     await tick();
     dialog.scrollTop = 0;
     dialog
-      .querySelector<HTMLButtonElement>(editing ? '.showcase-back' : '.showcase-actions .primary')
+      .querySelector<HTMLButtonElement>(editing ? '.showcase-back' : '.showcase-actions .showcase-edit')
       ?.focus({ preventScroll: true });
   }
   async function remove() {

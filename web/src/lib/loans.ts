@@ -1,4 +1,4 @@
-import { day, dayKey, monthAt, payment } from './domain';
+import { cents, day, dayKey, monthAt, payment } from './domain';
 import type { Occurrence } from './domain';
 import type { Details, Draft, Item } from './model';
 
@@ -318,6 +318,39 @@ export function loanInstallmentUpdate(item: Item, number: number): Details {
       'Complete the earliest unpaid installment first. Paid installments cannot be undone here.'
     );
   return { ...item.details, payments_made: String(number), history_locked: '1' };
+}
+
+/** Build the ordinary budget entry from the saved schedule, never from a client-supplied amount. */
+export function loanPaymentEntry(loan: Draft, installment: number, date: string): Draft {
+  const row = loanCalculate(loan.details)?.schedule[installment - 1];
+  if (!row) throw new Error('Loan installment could not be calculated.');
+  const amount = row.payment.toFixed(2);
+  if (!cents(amount))
+    throw new Error('This installment exceeds the supported budget transaction amount.');
+  const suffix = ` · installment ${installment}`;
+  const encoder = new TextEncoder();
+  const limit = 200 - encoder.encode(suffix).length;
+  let title = '', size = 0;
+  for (const character of loan.title) {
+    const bytes = encoder.encode(character).length;
+    if (size + bytes > limit) break;
+    title += character;
+    size += bytes;
+  }
+  return {
+    kind: 'budget',
+    title: title + suffix,
+    date,
+    priority: 'medium',
+    completed: false,
+    notes: '',
+    details: {
+      budget_type: 'transaction',
+      amount,
+      direction: 'expense',
+      category: !loan.details.loan_type || loan.details.loan_type === 'mortgage' ? 'housing' : 'custom:Loans'
+    }
+  };
 }
 
 export function loanChartBreakdown(c: LoanAnalysis, mode: 'next' | 'full') {

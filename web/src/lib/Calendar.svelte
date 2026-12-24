@@ -4,7 +4,7 @@
   import Hold from './Hold.svelte';
   import { feed } from './motion';
   import { planner } from './planner.svelte';
-  import { occurrenceGroup, completable, day, formatDate, monthAt, shift } from './domain';
+  import { occurrenceCompleted, occurrenceGroup, completable, day, formatDate, monthAt, shift, type Occurrence } from './domain';
   import Entry from './Entry.svelte';
   import DayDrawer from './DayDrawer.svelte';
   import { defaultColors, type Colors } from './model';
@@ -23,12 +23,22 @@
     });
   });
   const selected = $derived(p.entries(p.selected));
+  const ongoing = $derived(p.data.items.filter((item) => item.kind === 'todo' && !item.date && !item.completed));
   const anniversaries = $derived(selected.filter((r) => occurrenceGroup(r) === 'anniversary'));
-  const sections = $derived([
-    { title: 'Tasks', entries: selected.filter((r) => r.item.kind === 'todo') },
-    { title: 'Events', entries: selected.filter((r) => r.item.kind !== 'todo' && occurrenceGroup(r) !== 'anniversary') },
-    ...(anniversaries.length ? [{ title: '🎂 Anniversaries', entries: anniversaries }] : [])
-  ]);
+  const sections = $derived.by(() => {
+    const tasks = { title: 'Tasks', entries: selected.filter((r) => r.item.kind === 'todo') };
+    const events = { title: 'Events', entries: selected.filter((r) => r.item.kind !== 'todo' && occurrenceGroup(r) !== 'anniversary') };
+    const ongoingSection: { title: string; entries: Occurrence[] } = {
+      title: 'Ongoing tasks',
+      entries: ongoing.map((item) => ({ item, date: p.selected, title: item.title, derived: false }))
+    };
+    return [
+      ...(!tasks.entries.length && ongoing.length
+        ? [ongoingSection, events, tasks]
+        : [events, tasks, ongoingSection]),
+      ...(anniversaries.length ? [{ title: '🎂 Anniversaries', entries: anniversaries }] : [])
+    ];
+  });
   let clearOpen = $state(false);
   let clearTimer: ReturnType<typeof setTimeout> | undefined;
   const clearPointers = new Set<number>();
@@ -56,7 +66,10 @@
         '.';
       return;
     }
-    for (const i of items) void p.update(i, { completed: true });
+    for (const i of items) {
+      if (i.kind === 'todo' && !i.date) void p.completeScheduled(i, from, month ? shift(monthAt(first, 1), -1) : from);
+      else void p.update(i, { completed: true });
+    }
   }
   const palette = [
     ['event', 'Events'],
@@ -241,50 +254,52 @@
           >
             {day(cell.date).getDate()}
           </button>
-          {#each cell.rows.slice(0, 3) as r (r.item.id)}
-            {const priority = $derived(!r.birthday && !['medication', 'budget', 'loan'].includes(r.item.kind))}
+          {#each cell.rows.slice(0, 3) as r (r.item.id + ':' + (r.slot?.id ?? 'item'))}
+            {const priority = $derived(!r.birthday && !['event', 'medication', 'budget', 'loan'].includes(r.item.kind))}
+            {const completed = $derived(occurrenceCompleted(r))}
             <button
               class={[
                 'calendar-entry chip',
                 r.birthday ? 'anniversary' : r.item.kind,
                 priority && 'priority-' + r.item.priority,
                 {
-                  done: r.completed ?? r.item.completed,
-                  movable: !r.derived,
+                  done: completed,
+                  movable: !r.derived && !r.continuation && !r.slot,
                   lifted: drag?.id === r.item.id,
                   imminent:
                     priority &&
-                    !r.item.completed &&
+                    !completed &&
                     r.item.priority === 'high' &&
                     cell.date <= shift(p.today, 7)
                 }
               ]}
               onpointerdown={(e) => {
-                if (!r.derived) grab(e, r.item.id, r.title);
+                if (!r.derived && !r.continuation && !r.slot) grab(e, r.item.id, r.title);
               }}
               onlostpointercapture={(e) => {
                 if (e.pointerId === start?.pointer) cancel();
               }}
               onclick={(e) => {
                 if (r.installment) p.loanPayment = r;
-                else if (r.derived || !e.detail || !suppressClick) p.edit(r.item);
+                else if (r.derived || r.continuation || r.slot || !e.detail || !suppressClick)
+                  p.edit(r.item, { occurrenceDate: r.date, occurrenceId: r.slot?.id });
               }}
-              title={r.birthday ? r.title : r.title + ' · ' + r.item.priority}
+              title={r.birthday || r.item.kind === 'event' ? r.title : r.title + ' · ' + r.item.priority}
               aria-label={r.installment
                 ? r.title + (r.completed ? ', paid' : ', unpaid')
                 : priority
-                  ? r.title +
+                  ? r.title + (r.number ? ' occurrence ' + r.number : '') +
                     ', ' +
                     r.item.priority +
                     ' priority' +
-                    (!r.item.completed && r.item.priority === 'high' && cell.date <= shift(p.today, 7)
+                    (!completed && r.item.priority === 'high' && cell.date <= shift(p.today, 7)
                       ? ', due soon or overdue'
                       : '')
                   : r.title}
             >
               {#if priority}<span class="priority-mark">
                   {r.item.priority === 'high' ? '!!' : r.item.priority === 'medium' ? '!' : '·'}
-                </span>{/if}<span class="calendar-entry-title">{r.title}</span>{#if r.birthday || r.item.kind === 'anniversary'}<span class="birthday-cake" aria-hidden="true">🎂</span>{/if}
+                </span>{/if}<span class="calendar-entry-title">{r.title}</span>{#if r.number} <span class="occurrence-number" aria-hidden="true">{r.number}</span>{/if}{#if r.birthday || r.item.kind === 'anniversary'}<span class="birthday-cake" aria-hidden="true">🎂</span>{/if}
             </button>
           {/each}
           {#if cell.rows.length > 3}<button class="more-items" onclick={() => select(cell.date)}>
@@ -390,9 +405,9 @@
       {#key p.selected}
         <div id="day-items" {@attach feed}>
           {#each sections as section (section.title)}
-            <section class="day-section">
+            <section class={['day-section', { 'ongoing-section': section.title === 'Ongoing tasks' }]}>
               <h4 class="day-section-title">{section.title}</h4>
-              {#each section.entries as r (r.item.id)}
+              {#each section.entries as r (r.item.id + ':' + (r.slot?.id ?? 'item'))}
                 {#if r.installment}<LoanRow entry={r} />{:else}<Entry {...r} />{/if}
               {:else}<p class="day-section-empty">
                   No {section.title.toLowerCase()} for this day.

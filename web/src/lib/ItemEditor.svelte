@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
-  import { planner } from './planner.svelte';
+  import { planner, taskCompletionState } from './planner.svelte';
   import type { EditorState, Draft } from './model';
   import { recordNames, petChecks, displayName } from './fields';
   import { animateFromOrigin } from './motion';
@@ -8,10 +8,28 @@
   import Hold from './Hold.svelte';
   import Attachments from './Attachments.svelte';
   import ItemFields from './ItemFields.svelte';
+  import { TASK_SLOTS_MAX_BYTES, parseTaskSlots, serializeTaskSlots } from './ongoing';
+  import { formatDurationInput, formatMinutes, parseTaskDuration } from './time';
   let { editor }: { editor: EditorState } = $props();
   const p = planner();
   const source = untrack(() => editor.item);
   let draft = $state<Draft>(untrack(() => ({ ...editor.draft, details: { ...editor.draft.details } })));
+  const originalSlot = untrack(() => editor.occurrenceId
+    ? parseTaskSlots(editor.draft.details.task_slots).find((slot) => slot.id === editor.occurrenceId)
+    : undefined);
+  let slotDate = $state(originalSlot?.date ?? '');
+  let slotTime = $state(originalSlot?.time ?? '');
+  let slotDuration = $state(originalSlot ? formatMinutes(originalSlot.duration) : '');
+  let slotDurationError = $state('');
+  function updateSlotDuration(input: HTMLInputElement) {
+    const formatted = formatDurationInput(input.value, input.selectionStart ?? input.value.length);
+    slotDuration = input.value = formatted.value;
+    input.setSelectionRange(formatted.caret, formatted.caret);
+    const error = parseTaskDuration(slotDuration) === undefined ? 'Enter a duration from 00:15 to 24:00.' : '';
+    input.setCustomValidity(error);
+    if (!error) slotDurationError = '';
+    else if (slotDurationError) slotDurationError = error;
+  }
   const kind = untrack(() => draft.kind);
   const birthday = kind === 'anniversary';
   const medication = kind === 'medication';
@@ -22,7 +40,7 @@
   const parent = $derived(
     activity ? p.data.items.find((i) => i.id === draft.details.parent_id) : undefined
   );
-  const canComplete = !!source && !birthday && !medication && !record && kind !== 'budget';
+  const canComplete = !!source && !birthday && !medication && !record && kind !== 'budget' && kind !== 'event';
   const action = source ? 'Edit' : 'Add';
   const title = $derived(
     activity
@@ -57,6 +75,11 @@
   const snapshot = $derived(
     source ? (p.data.items.find((i) => i.id === source.id) ?? source) : undefined
   );
+  const completion = $derived(snapshot ? taskCompletionState(snapshot, editor.occurrenceDate ?? p.today, editor.occurrenceId) : undefined);
+  const shown = $derived(snapshot && completion?.slot
+    ? { ...snapshot, date: completion.slot.date, completed: completion.completed,
+        details: { ...snapshot.details, time: completion.slot.time, duration: String(completion.slot.duration) } }
+    : snapshot);
   let dialog: HTMLDialogElement;
   let files = $state<File[]>(untrack(() => editor.uploads?.slice() ?? []));
   let keep = $state<string[]>(
@@ -93,7 +116,7 @@
     await tick();
     dialog.scrollTop = 0;
     dialog
-      .querySelector<HTMLButtonElement>(next ? '.showcase-back' : '.showcase-actions .primary')
+      .querySelector<HTMLButtonElement>(next ? '.showcase-back' : '.showcase-actions .showcase-edit')
       ?.focus({ preventScroll: true });
   }
   function close() {
@@ -111,9 +134,23 @@
   }
   async function complete() {
     if (!snapshot || locked) return;
-    if (!(await p.update(snapshot, { completed: !snapshot.completed }))) throw new Error(p.notice);
-    version = snapshot.updated_at;
-    draft.completed = snapshot.completed;
+    if (!(await p.completeTask(snapshot, editor.occurrenceDate ?? p.today, editor.occurrenceId))) throw new Error(p.notice);
+    const updated = p.data.items.find((item) => item.id === snapshot.id);
+    version = updated?.updated_at;
+    draft.completed = updated?.completed ?? snapshot.completed;
+    if (updated && kind === 'todo' && !snapshot.date) {
+      for (const key of ['task_slots', 'ongoing_completed_on', 'ongoing_completed_slot'] as const) {
+        const value = updated.details[key];
+        if (value === undefined) delete draft.details[key];
+        else draft.details[key] = value;
+      }
+    }
+  }
+  async function removeOccurrence() {
+    if (!snapshot || !editor.occurrenceId || locked) return;
+    if (!(await p.removeTaskSlot(snapshot, editor.occurrenceId, editor.occurrenceDate ?? p.today)))
+      throw new Error(p.notice);
+    close();
   }
   async function remove() {
     if (!source || locked) return;
@@ -135,6 +172,25 @@
     item.title = item.title.trim();
     if (!item.date) item.date = null;
     const d = item.details;
+    if (editor.occurrenceId) {
+      const slots = parseTaskSlots(d.task_slots);
+      if (!slots.some((slot) => slot.id === editor.occurrenceId)) {
+        message = 'This scheduled occurrence no longer exists.';
+        return;
+      }
+      const duration = parseTaskDuration(slotDuration);
+      if (!slotDate || !slotTime || duration === undefined) {
+        message = 'Enter a valid date, start time and duration for this occurrence.';
+        return;
+      }
+      try {
+        d.task_slots = serializeTaskSlots(slots.map((slot) => slot.id === editor.occurrenceId
+          ? { ...slot, date: slotDate, time: slotTime, duration } : slot));
+      } catch (error) {
+        message = (error as Error).message;
+        return;
+      }
+    }
     if (!item.title) {
       message = 'Please enter a name.';
       return;
@@ -187,7 +243,7 @@
     if (
       bytes(item.notes) > 20000 ||
       Object.entries(d).some(
-        ([key, value]) => typeof value === 'string' && bytes(value) > (key === 'gift_ideas' ? 5000 : 500)
+        ([key, value]) => typeof value === 'string' && bytes(value) > (key === 'task_slots' ? TASK_SLOTS_MAX_BYTES : key === 'gift_ideas' ? 5000 : 500)
       )
     ) {
       message =
@@ -229,8 +285,8 @@
   }}
 >
   <div class={{ 'showcase-shell': !!source, 'showcase-editing': !!source && editing }}>
-    {#if snapshot}<Showcase
-        item={snapshot}
+    {#if shown}<Showcase
+        item={shown}
         {editing}
         {parent}
         busy={locked}
@@ -238,6 +294,9 @@
         {remove}
         edit={() => showEditor(true)}
         complete={canComplete ? complete : undefined}
+        completionDisabled={completion?.disabled}
+        completionReason={completion?.reason}
+        removeOccurrence={editor.occurrenceId ? removeOccurrence : undefined}
         bind:photoWorking={working}
         {changePhoto}
       />{/if}
@@ -275,7 +334,24 @@
         <h2 id="dialog-title">{title}</h2>
       {/if}
       <fieldset class="records-fieldset" disabled={saving || p.busy}>
-        <ItemFields bind:draft existing={!!source} />
+        <ItemFields bind:draft existing={!!source} occurrenceEditing={!!originalSlot} />
+        {#if originalSlot}
+          <div class="form-grid event-fields">
+            <label>Scheduled date<input type="date" required bind:value={slotDate} /></label>
+            <label>Scheduled time<input type="time" required bind:value={slotTime} /></label>
+            <label>Duration<input type="text" inputmode="numeric" autocomplete="off" maxlength="5"
+              placeholder="--:--" required value={slotDuration}
+              aria-label="Duration"
+              aria-invalid={slotDurationError ? 'true' : undefined}
+              aria-describedby={slotDurationError ? 'slot-duration-error' : 'slot-duration-help'}
+              oninput={(event) => updateSlotDuration(event.currentTarget)}
+              onblur={(event) => (slotDurationError = event.currentTarget.validationMessage)}
+              oninvalid={(event) => (slotDurationError = event.currentTarget.validationMessage)} />
+              <small id="slot-duration-help">15 minutes to 24 hours</small>
+              {#if slotDurationError}<small id="slot-duration-error" class="error" role="alert">{slotDurationError}</small>{/if}
+            </label>
+          </div>
+        {/if}
         {#if activity || birthday || kind === 'document' || (kind === 'vehicle' && !record) || (kind === 'pet' && record && editor.uploads !== undefined)}
           <Attachments
             photo={birthday || (kind === 'pet' && record)}

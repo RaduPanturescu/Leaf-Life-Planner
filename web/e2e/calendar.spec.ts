@@ -434,8 +434,10 @@ test('calendar filters keep day details and clearing completes the selected date
   await expect(page.locator('#clear-day')).toHaveAttribute('aria-expanded', 'false');
   page.once('dialog', (dialog) => dialog.accept());
   await page.locator('#clear-day').dispatchEvent('click', { detail: 0 });
-  await expect(day.getByRole('button', { name: /Mark incomplete/ })).toHaveCount(2);
-  await expect(grid.locator('.done')).toHaveCount(2);
+  await expect(day.getByRole('button', { name: 'Mark incomplete Plan the week' })).toBeVisible();
+  await expect(day.getByRole('button', { name: /Mark (in)?complete Coffee with Anna/ })).toHaveCount(0);
+  await expect(grid.getByRole('button', { name: /Coffee with Anna/ })).not.toHaveClass(/done/);
+  await expect(grid.locator('.done')).toHaveCount(1);
 });
 
 test.describe('mobile clear controls', () => {
