@@ -24,8 +24,8 @@
 .showcase-gallery { display: flex; flex-wrap: wrap; gap: 10px; }
 .showcase-gallery img { width: 100px; height: 100px; object-fit: cover; border-radius: 9px; }
 .showcase-gallery-title { font-size: .9rem; }
-.showcase-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 9px; margin-top: 24px; }
-.showcase-actions .showcase-delete { margin-right: auto; }
+.showcase-actions { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 9px; margin-top: 24px; }
+.showcase-actions .showcase-delete { margin-left: auto; }
 .showcase-error:empty { display: none; }
 @media (max-width: 520px) {
   .showcase-panel { padding: 20px; }

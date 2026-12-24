@@ -50,6 +50,12 @@ export interface Attachment {
 /** All persisted details are strings for legacy compatibility. Monetary inputs are decimal euros. */
 export interface Details {
   time?: string;
+  /** Task duration in integer minutes. */
+  duration?: string;
+  /** Individually scheduled occurrences of an undated task, encoded as JSON. */
+  task_slots?: string;
+  ongoing_completed_on?: string;
+  ongoing_completed_slot?: string;
   location?: string;
   list?: string;
   quantity?: string;
@@ -185,6 +191,9 @@ export interface ActionResult {
 export interface EditorState {
   draft: Draft;
   item?: Item;
+  occurrenceId?: string;
+  occurrenceDate?: string;
+  startEditing?: boolean;
   uploads?: File[];
   keep?: string[];
 }
@@ -198,6 +207,7 @@ export type Command =
       createId?: string;
       version?: string;
       installment?: number;
+      paymentDate?: string;
       keep: string[];
     }
   | { op: 'delete'; id: string; version?: string; emptyListId?: string }

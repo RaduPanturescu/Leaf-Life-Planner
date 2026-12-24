@@ -6,7 +6,7 @@
 </script>
 
 {#if editor.item}
-  <LoanFields item={editor.item} initial={editor.draft} />
+  <LoanFields item={editor.item} initial={editor.draft} startEditing={editor.startEditing} />
 {:else}
   <LoanWizard initial={editor.draft} />
 {/if}

@@ -1,14 +1,15 @@
 <script lang="ts">
   import { planner } from './planner.svelte';
+  import { occurrenceCompleted } from './domain';
   const p = planner();
   const messages = $derived.by(() => {
     const today = p
       .entries(p.today)
-      .filter((entry) => !(entry.completed ?? entry.item.completed))
+      .filter((entry) => !occurrenceCompleted(entry))
       .map((r) => r.title);
     const lines = ['Today: ' + (today[0] ?? 'Nothing planned'), ...today.slice(1)];
     if (p.data.demo)
-      lines.unshift('Preview: loans are saved on this device; other changes are not saved.');
+      lines.unshift('Preview: loans and their payment transactions are saved on this device; other changes are not saved.');
     return lines;
   });
   function speed(node: HTMLElement) {

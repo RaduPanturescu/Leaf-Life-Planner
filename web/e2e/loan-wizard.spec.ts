@@ -3,7 +3,9 @@ import { test, expect } from '@playwright/test';
 test.use({ hasTouch: true });
 
 for (const viewport of [
+  { width: 320, height: 812 },
   { width: 375, height: 812 },
+  { width: 768, height: 950 },
   { width: 1320, height: 950 }
 ]) {
   for (const theme of ['light', 'dark'] as const) {
@@ -71,11 +73,30 @@ for (const viewport of [
         await loan.getByText('Interest details').click();
         if (type === 'Mortgage') await loan.getByText('Rental analysis').click();
         const info = loan.locator('.loan-info');
-        await expect(info).toHaveCount(2);
-        for (const label of ['Cash to close', 'Loan-to-value']) {
+        const labels = ['Cash to close', 'Loan-to-value'];
+        const rentalExplanations: Record<string, RegExp> = {
+          'Gross yield': /rent.*property price.*before any costs/i,
+          'Operating yield': /rent minus running costs.*property price.*loan payments are not included/i,
+          'Cash-on-cash': /loan payments and running costs.*paid upfront.*shows 0%/i
+        };
+        if (type === 'Mortgage') labels.push('Gross yield', 'Operating yield', 'Cash-on-cash');
+        await expect(info).toHaveCount(labels.length);
+        for (const label of labels) {
           const summary = loan.getByLabel('About ' + label);
           const text = summary.locator('..').locator('p');
+          if (rentalExplanations[label]) {
+            await expect(text).toHaveText(rentalExplanations[label]);
+            await expect(text).toContainText('Higher is generally better');
+          }
           await summary.hover();
+          await expect(text).toBeVisible();
+          const iconBox = (await summary.boundingBox())!;
+          const tooltipBox = (await text.boundingBox())!;
+          expect(tooltipBox.y - (iconBox.y + iconBox.height)).toBeGreaterThanOrEqual(4);
+          expect(tooltipBox.y - (iconBox.y + iconBox.height)).toBeLessThanOrEqual(10);
+          expect(tooltipBox.x).toBeLessThanOrEqual(iconBox.x + iconBox.width / 2);
+          expect(tooltipBox.x + tooltipBox.width).toBeGreaterThanOrEqual(iconBox.x + iconBox.width / 2);
+          await page.mouse.move(iconBox.x + iconBox.width / 2, tooltipBox.y + 2, { steps: 8 });
           await expect(text).toBeVisible();
           await page.mouse.move(0, 0);
           await expect(text).toBeHidden();
@@ -86,6 +107,9 @@ for (const viewport of [
           await expect(text).toBeHidden();
           await summary.tap();
           await expect(text).toBeVisible();
+          const box = (await text.boundingBox())!;
+          expect(box.x).toBeGreaterThanOrEqual(0);
+          expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
           await loan.getByRole('heading', { name: `Wizard ${type}` }).tap();
           await expect(text).toBeHidden();
         }

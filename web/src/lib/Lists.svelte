@@ -56,14 +56,6 @@
 {:else if p.view === 'shopping'}
   <Shopping {items} />
 {:else if p.view === 'anniversary'}
-  <div class="birthday-link-controls">
-    <button
-      type="button"
-      class="birthday-link-toggle"
-      aria-pressed={birthdayLinkEnabled}
-      onclick={toggleBirthdayLink}
-    >Birthday link <span aria-hidden="true">{birthdayLinkEnabled ? 'On' : 'Off'}</span></button>
-  </div>
   {#if items.length}
     <div class="birthday-grid" bind:this={birthdayGrid}>
       {#if birthdayLinkEnabled && birthdayGrid && birthdays.previous && birthdays.next}
@@ -102,6 +94,14 @@
   {:else}
     <p class="empty">Add someone to remember their birthday.</p>
   {/if}
+  <div class="birthday-link-controls">
+    <button
+      type="button"
+      class="birthday-link-toggle"
+      aria-pressed={birthdayLinkEnabled}
+      onclick={toggleBirthdayLink}
+    >Birthday link <span aria-hidden="true">{birthdayLinkEnabled ? 'On' : 'Off'}</span></button>
+  </div>
 {:else}
   {#each items as item (item.id)}<Entry {item} />{:else}<p class="empty">No items yet.</p>{/each}
 {/if}

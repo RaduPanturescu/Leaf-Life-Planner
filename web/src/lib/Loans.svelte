@@ -176,7 +176,7 @@
               value={c.progressPercent}
               aria-label={c.progressPercent.toFixed(1) + ' percent of principal repaid'}
             ></progress>
-            <div class="loan-progress-metrics">
+            <div class="loan-progress-metrics loan-main-progress">
               {@render metric(
                 'Principal paid',
                 money(c.principalPaid),
@@ -224,10 +224,22 @@
               <summary>Rental analysis</summary>
               <section class="loan-investment">
                 <div class="loan-investment-metrics">
-                  {@render metric('Gross yield', c.grossYield.toFixed(2) + '%')}
-                  {@render metric('Operating yield', c.capRate.toFixed(2) + '%')}
+                  {@render metric(
+                    'Gross yield',
+                    c.grossYield.toFixed(2) + '%',
+                    'A year of rent compared with the property price, before any costs are taken out.\n\nHigher is generally better, but this ignores costs.'
+                  )}
+                  {@render metric(
+                    'Operating yield',
+                    c.capRate.toFixed(2) + '%',
+                    'A year of rent minus running costs, compared with the property price. Loan payments are not included.\n\nHigher is generally better, but it does not guarantee a profit.'
+                  )}
                   {@render metric('Annual cash flow', money(c.annualCashFlow))}
-                  {@render metric('Cash-on-cash', c.cashOnCash.toFixed(2) + '%')}
+                  {@render metric(
+                    'Cash-on-cash',
+                    c.cashOnCash.toFixed(2) + '%',
+                    'The rent left after loan payments and running costs in a year, compared with the money you paid upfront. If you paid nothing upfront, this shows 0%.\n\nHigher is generally better. A negative value means you pay more than the rent brings in.'
+                  )}
                 </div>
               </section>
             </details>

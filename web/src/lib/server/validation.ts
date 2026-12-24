@@ -3,13 +3,15 @@ import { defaultColors, labels, recordKinds, type Command, type Draft } from '..
 import { loanFields, validLoan } from '../loans';
 import { validBudget } from '../budget';
 import { address } from './auth';
+import { validTaskDuration } from '../time';
+import { TASK_SLOTS_MAX_BYTES, parseTaskSlots, validateTaskSlots } from '../ongoing';
 const text = (max: number) =>
   z.string().refine((s) => !s.includes('\0') && new TextEncoder().encode(s).length <= max);
 const id = z.uuid();
 const date = z.iso.date();
 const fields: Record<string, string[]> = {
   event: ['time', 'location'],
-  todo: ['list'],
+  todo: ['list', 'time', 'duration', 'task_slots', 'ongoing_completed_on', 'ongoing_completed_slot'],
   shopping: ['list', 'quantity', 'category'],
   anniversary: ['person', 'gift_ideas'],
   medication: ['dosage', 'doses_per_day', 'recurrence', 'end_date'],
@@ -78,6 +80,22 @@ export function validDetails(i: Draft) {
   if (kind === 'loan' && !validLoan(d)) return false;
   if (kind === 'anniversary' && !i.date) return false;
   if (kind === 'budget' && d.budget_type !== undefined) return validBudget(i);
+  if (kind === 'todo' && (d.time !== undefined || d.duration !== undefined)) {
+    if (!i.date || !date.safeParse(i.date).success || !d.time || !/^([01]\d|2[0-3]):[0-5]\d$/.test(d.time))
+      return false;
+    if (d.duration !== undefined && !validTaskDuration(d.duration)) return false;
+  }
+  if (kind === 'todo' && (d.task_slots !== undefined || d.ongoing_completed_on !== undefined || d.ongoing_completed_slot !== undefined)) {
+    if (i.date || d.time || d.duration || (d.task_slots !== undefined && !validateTaskSlots(d.task_slots)))
+      return false;
+    const slots = parseTaskSlots(d.task_slots);
+    if (slots.length && i.completed !== slots.every((slot) => slot.completed)) return false;
+    if (d.ongoing_completed_on !== undefined &&
+        (!i.completed || !date.safeParse(d.ongoing_completed_on).success)) return false;
+    if (d.ongoing_completed_slot !== undefined &&
+        (!i.completed || !slots.some((slot) => slot.id === d.ongoing_completed_slot && slot.completed)))
+      return false;
+  }
   if (d.direction && !['income', 'expense'].includes(d.direction)) return false;
   if (d.record_type && !['maintenance', 'repair', 'vehicle'].includes(d.record_type)) return false;
   if (d.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(d.time)) return false;
@@ -92,7 +110,7 @@ export function validDetails(i: Draft) {
   )
     return false;
   return Object.entries(d).every(
-    ([k, v]) => allowed.includes(k) && text(k === 'gift_ideas' ? 5000 : 500).safeParse(v).success
+    ([k, v]) => allowed.includes(k) && text(k === 'task_slots' ? TASK_SLOTS_MAX_BYTES : k === 'gift_ideas' ? 5000 : 500).safeParse(v).success
   );
 }
 export const draft = z
@@ -103,7 +121,7 @@ export const draft = z
     priority: z.enum(['low', 'medium', 'high']),
     notes: text(20000),
     completed: z.boolean(),
-    details: z.record(z.string(), text(5000))
+    details: z.record(z.string(), text(TASK_SLOTS_MAX_BYTES))
   })
   .refine(validDetails);
 const color = z.string().regex(/^#[0-9a-f]{6}$/i);
@@ -122,12 +140,15 @@ export const command: z.ZodType<Command> = z.discriminatedUnion('op', [
       createId: z.uuidv4().optional(),
       version: z.string().max(60).optional(),
       installment: z.number().int().positive().optional(),
+      paymentDate: date.optional(),
       keep: z.array(id).max(20)
     })
     .refine(
       (c) =>
         (!c.createId || (!c.id && !c.version)) &&
-        (!c.installment || (c.item.kind === 'loan' && !!c.id && !!c.version))
+        (c.installment
+          ? c.item.kind === 'loan' && !!c.id && !!c.version && !!c.paymentDate
+          : !c.paymentDate)
     ),
   z.strictObject({
     op: z.literal('delete'),

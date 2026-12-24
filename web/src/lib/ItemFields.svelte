@@ -1,10 +1,13 @@
 <script lang="ts">
   import { fields, petChecks } from './fields';
   import { birthdayDate } from './domain';
-  import type { Draft } from './model';
-  let { draft = $bindable(), existing }: { draft: Draft; existing: boolean } = $props();
+  import { formatDurationInput, formatMinutes, parseTaskDuration } from './time';
+  import { parseTaskSlots } from './ongoing';
+  import type { Details, Draft } from './model';
+  let { draft = $bindable(), existing, occurrenceEditing = false }: { draft: Draft; existing: boolean; occurrenceEditing?: boolean } = $props();
   const kind = $derived(draft.kind);
   const d = $derived(draft.details);
+  const scheduledOngoing = $derived(kind === 'todo' && parseTaskSlots(d.task_slots).length > 0);
   const record = $derived(d.entity_type === 'record');
   const activity = $derived(d.entity_type === 'activity');
   const originalBirthday = draft.date;
@@ -58,6 +61,43 @@
     medication: 'Medication name',
     anniversary: "Person's name"
   };
+  let duration = $state(draft.details.duration ? formatMinutes(Number(draft.details.duration)) : '');
+  let durationError = $state('');
+  let durationInput = $state<HTMLInputElement>();
+  function setTaskTime(time: string) {
+    const hadTime = !!draft.details.time;
+    const details: Details = { ...draft.details, time };
+    if (time) details.duration ||= '60';
+    else {
+      delete details.time;
+      delete details.duration;
+    }
+    draft.details = details;
+    if (!time || !hadTime) {
+      duration = details.duration ? formatMinutes(Number(details.duration)) : '';
+      durationError = '';
+      durationInput?.setCustomValidity('');
+    }
+  }
+  function updateDuration(input: HTMLInputElement) {
+    const formatted = formatDurationInput(input.value, input.selectionStart ?? input.value.length);
+    duration = formatted.value;
+    input.value = duration;
+    input.setSelectionRange(formatted.caret, formatted.caret);
+    if (!duration) {
+      delete draft.details.duration;
+      input.setCustomValidity('');
+      durationError = '';
+      return;
+    }
+    const minutes = parseTaskDuration(duration);
+    const error = minutes === undefined ? 'Enter a duration from 00:15 to 24:00.' : '';
+    input.setCustomValidity(error);
+    if (minutes !== undefined) {
+      draft.details.duration = String(minutes);
+      durationError = '';
+    } else if (durationError) durationError = error;
+  }
 </script>
 
 {#snippet priority(label = 'Priority')}
@@ -69,8 +109,8 @@
     </select>
   </label>
 {/snippet}
-{#snippet details()}
-  {#each fields(draft) as [key, label, type, min, max] (key)}
+{#snippet details(keys: (keyof Details)[] = [])}
+  {#each fields(draft).filter(([key]) => !keys.length || keys.includes(key)) as [key, label, type, min, max] (key)}
     <label>
       {label}
       {#if key === 'record_type'}
@@ -217,7 +257,7 @@
     {@render notes('Extra info')}
   </div>
 {:else}
-  <div class="form-grid">
+  <div class={['form-grid', { 'event-fields': kind === 'event' || kind === 'todo' }]}>
     <label class="full">
       {titleLabels[kind]}<input
         name="title"
@@ -232,21 +272,59 @@
       />
     </label>
     {#if kind !== 'shopping'}
-      <label>
-        {kind === 'todo' ? 'Due date' : 'Date'}<input type="date" name="date" bind:value={draft.date} />
+      {#if !occurrenceEditing}<label>
+        {kind === 'todo' ? 'Due date' : 'Date'}<input type="date" name="date" required={kind === 'todo' && !!d.time} disabled={scheduledOngoing} bind:value={draft.date} oninput={() => {
+          if (kind === 'todo' && draft.date) {
+            delete draft.details.ongoing_completed_on;
+            delete draft.details.ongoing_completed_slot;
+          }
+        }} />
+        {#if scheduledOngoing}<small>Remove the scheduled occurrences before setting a due date.</small>{/if}
       </label>
-      {#if kind !== 'budget'}{@render priority()}{/if}
-    {/if}
-    <div id="extra-fields" class="extra-fields">
-      {#if kind === 'budget'}
+      {#if kind === 'event'}{@render details(['time'])}{/if}
+      {#if kind === 'todo'}
         <label>
-          Type<select name="direction" bind:value={d.direction}>
-            <option value="expense">Expense</option><option value="income">Income</option>
-          </select>
+          Start time<input type="time" name="time" value={d.time ?? ''} disabled={scheduledOngoing} oninput={(e) => setTaskTime(e.currentTarget.value)} />
+        </label>
+      {/if}{/if}
+      {#if kind !== 'budget' && kind !== 'event'}{@render priority()}{/if}
+      {#if kind === 'todo' && !occurrenceEditing}
+        <label>
+          Duration<input
+            type="text"
+            name="duration"
+            inputmode="numeric"
+            autocomplete="off"
+            maxlength="5"
+            placeholder="--:--"
+            disabled={!d.time}
+            bind:this={durationInput}
+            value={duration}
+            aria-invalid={durationError ? 'true' : undefined}
+            aria-describedby={durationError ? 'duration-error' : 'duration-help'}
+            oninput={(e) => updateDuration(e.currentTarget)}
+            onblur={(e) => (durationError = e.currentTarget.validationMessage)}
+            oninvalid={(e) => (durationError = e.currentTarget.validationMessage)}
+          />
+          <small id="duration-help">15 minutes to 24 hours</small>
+          {#if durationError}<small id="duration-error" class="error" role="alert">{durationError}</small>{/if}
         </label>
       {/if}
-      {@render details()}
-    </div>
+    {/if}
+    {#if kind === 'event'}
+      {@render details(['location'])}
+    {:else}
+      <div id="extra-fields" class="extra-fields">
+        {#if kind === 'budget'}
+          <label>
+            Type<select name="direction" bind:value={d.direction}>
+              <option value="expense">Expense</option><option value="income">Income</option>
+            </select>
+          </label>
+        {/if}
+        {@render details()}
+      </div>
+    {/if}
     {#if kind !== 'shopping'}{@render notes(
         kind === 'todo' ? 'Task details' : kind === 'event' ? 'Details' : 'Notes',
         true

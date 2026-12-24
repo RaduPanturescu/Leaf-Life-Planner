@@ -1,4 +1,4 @@
-import { loanPrepareUpdate } from '../loans';
+import { loanPaymentEntry, loanPrepareUpdate } from '../loans';
 import { shoppingItems } from '../shopping';
 import type { Draft } from '../model';
 import { error, isHttpError } from '@sveltejs/kit';
@@ -35,6 +35,7 @@ async function save(env: Env, user: Member, c: Extract<Command, { op: 'save' }>,
   if (c.id && (!current || current.kind !== i.kind))
     error(409, 'This entry changed. Reload before editing.');
   const previousDetails = current ? (JSON.parse(current.details) as Draft['details']) : undefined;
+  let loanExpense: Draft | undefined;
   if (i.kind === 'budget') {
     if (i.details.budget_type === 'card_entry' || previousDetails?.budget_type === 'card_entry')
       error(400, 'Card ledger entries cannot be edited.');
@@ -59,7 +60,16 @@ async function save(env: Env, user: Member, c: Extract<Command, { op: 'save' }>,
         i,
         c.installment
       );
+      if (c.installment !== undefined) {
+        if (!current || !c.id || !c.paymentDate) error(400, 'Invalid installment payment.');
+        loanExpense = loanPaymentEntry(
+          { ...current, completed: !!current.completed, details: JSON.parse(current.details) },
+          c.installment,
+          c.paymentDate
+        );
+      }
     } catch (e) {
+      if (isHttpError(e)) throw e;
       error(409, (e as Error).message);
     }
   }
@@ -99,6 +109,18 @@ async function save(env: Env, user: Member, c: Extract<Command, { op: 'save' }>,
           )
           .bind(...args, id, owner, stamp)
       ];
+  if (loanExpense && c.installment !== undefined) {
+    const entry = loanExpense;
+    batch.push(
+      db.prepare('INSERT OR IGNORE INTO loan_payments(owner,loan,installment) VALUES(?,?,?)')
+        .bind(owner, id, c.installment),
+      db.prepare(
+        `INSERT INTO items(id,owner,kind,title,date,priority,notes,completed,details,created_at,updated_at)
+         SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE changes()=1`
+      ).bind(crypto.randomUUID(), owner, entry.kind, entry.title, entry.date, entry.priority,
+        entry.notes, +entry.completed, JSON.stringify(entry.details), stamp, stamp)
+    );
+  }
   // Check inside the same transaction so two tabs cannot create competing starting balances.
   if (i.kind === 'budget' && i.details.budget_type === 'net_worth') {
     batch.unshift(

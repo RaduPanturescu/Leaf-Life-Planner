@@ -16,9 +16,15 @@
     }
   }
   function edit() {
-    close();
     const item = p.data.items.find((i) => i.id === entry.item.id);
-    if (item) p.edit(item);
+    if (!item) {
+      message = 'This loan is no longer available. Reload to see the latest data.';
+      return;
+    }
+    close();
+    p.view = 'loan';
+    p.edit(item, { startEditing: true });
+    window.scrollTo(0, 0);
   }
   async function complete() {
     if (!entry.next || busy) return;
@@ -39,7 +45,7 @@
 </script>
 
 <dialog
-  class="loan-dialog"
+  class="loan-dialog loan-payment-dialog"
   bind:this={dialog}
   aria-labelledby="loan-installment-title"
   data-busy={busy || undefined}
@@ -47,16 +53,19 @@
 >
   <section class="showcase-panel">
     <h2 class="showcase-title" id="loan-installment-title">{entry.title}</h2>
-    <p>{formatDate(row.dateKey)} · {entry.completed ? 'Paid' : 'Unpaid'}</p>
-    <p>
-      Payment {euro(row.payment * 100)} · Principal {euro(row.principal * 100)} · Interest {euro(
-        row.interest * 100
-      )} · Balance after payment {euro(row.balance * 100)}
-    </p>
-    <p class="loan-error" role="alert">{message}</p>
-    <div class="showcase-actions">
+    <p class="loan-payment-status">{formatDate(row.dateKey)} · {entry.completed ? 'Paid' : 'Unpaid'}</p>
+    <dl class="loan-payment-breakdown">
+      <div class="loan-payment-total">
+        <dt>Payment</dt><dd><strong>{euro(row.payment * 100)}</strong></dd>
+      </div>
+      <div><dt>Principal</dt><dd>{euro(row.principal * 100)}</dd></div>
+      <div><dt>Interest</dt><dd>{euro(row.interest * 100)}</dd></div>
+      <div><dt>Balance after payment</dt><dd>{euro(row.balance * 100)}</dd></div>
+    </dl>
+    {#if message}<p class="loan-error" role="alert">{message}</p>{/if}
+    <div class="loan-payment-actions">
       <button
-        class="loan-button"
+        class="loan-button loan-payment-mark"
         onclick={complete}
         disabled={busy || !entry.next}
         title={entry.completed
@@ -68,7 +77,7 @@
         {entry.completed ? 'Paid' : 'Mark paid'}
       </button>
       <button class="loan-button" onclick={edit} disabled={busy}>Edit loan</button>
-      <button class="loan-button" onclick={close} disabled={busy}>Close</button>
+      <button class="loan-button loan-payment-close" onclick={close} disabled={busy}>Close</button>
     </div>
   </section>
 </dialog>

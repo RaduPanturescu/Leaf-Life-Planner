@@ -135,7 +135,9 @@
         onpointermove={drag}
         onpointerup={(e) => release(e)}
         onpointercancel={(e) => release(e, true)}
-        onlostpointercapture={(e) => release(e, true)}
+        onlostpointercapture={(e) => {
+          if (e.target === e.currentTarget) release(e, true);
+        }}
       >
         <div
           class="budget-cards-track"
@@ -200,7 +202,7 @@
       </div>
       <span class="budget-cards-status" aria-live="polite">Card {index + 1} of {cards.length}</span>
       <div class="budget-cards-summary">
-        <span>Outstanding debt {euro(debt)}</span>
+        <span class="budget-cards-debt">Outstanding debt {euro(debt)}</span>
         <span>Limit {euro(limit)}</span>
         <span>Available {euro(Math.max(0, limit - debt))}</span>
       </div>

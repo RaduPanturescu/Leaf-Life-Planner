@@ -1,8 +1,9 @@
 import { loanPrepareUpdate } from './loans';
-import { savePreviewLoan, deletePreviewLoan } from './loans-preview';
+import { savePreviewLoan, deletePreviewLoan, previewLoans, updatePreviewTransaction } from './loans-preview';
 import { listName, shoppingItems, deleteRows } from './shopping';
 import { confetti } from './motion';
-import { calendarEntries, installmentIndex, type Occurrence } from './domain';
+import { calendarEntries, installmentIndex, ongoingSlots, type Occurrence } from './domain';
+import { serializeTaskSlots, taskSlotSegment, type TaskSlot } from './ongoing';
 import { getContext, tick } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 import {
@@ -29,6 +30,33 @@ import {
 import { dayKey, day, birthdayDate } from './domain';
 import { cents } from './domain';
 import { cardBalance, cardEntry, openingCard } from './credit';
+
+export function taskCompletionState(item: Item, date: string, slotId?: string): {
+  slot?: TaskSlot;
+  completed: boolean;
+  disabled: boolean;
+  reason?: string;
+} {
+  const slots = ongoingSlots(item);
+  if (!slots.length) return slotId
+    ? { completed: item.completed, disabled: true, reason: 'This scheduled occurrence no longer exists.' }
+    : { completed: item.completed, disabled: false };
+  const matching = slots.filter((slot) => !!taskSlotSegment(slot, date));
+  const slot = slotId
+    ? slots.find((entry) => entry.id === slotId)
+    : item.completed
+      ? slots.find((entry) => entry.id === item.details.ongoing_completed_slot) ?? slots.findLast((entry) => entry.completed)
+      : matching.length === 1 ? matching[0] : undefined;
+  return {
+    slot,
+    completed: slot?.completed ?? item.completed,
+    disabled: !slot,
+    reason: slot ? undefined : matching.length
+      ? 'Complete each numbered occurrence separately.'
+      : 'Schedule this task on the selected day before completing it.'
+  };
+}
+
 /** Per-page state. Never share a mutable planner between SSR requests. */
 export class Planner {
   data = $state.raw<Snapshot>()!;
@@ -72,7 +100,7 @@ export class Planner {
   constructor(data: Snapshot) {
     this.confirmed = this.data = data;
   }
-  create(kind: Kind, date: string | null = null, parent?: Item, card = false, list?: string) {
+  create(kind: Kind, date: string | null = null, parent?: Item, card = false) {
     const d = blank(kind, date);
     if (parent) d.details = { entity_type: 'activity', parent_id: parent.id, activity_type: 'other' };
     else if (recordKinds.includes(kind)) d.date = null;
@@ -82,13 +110,13 @@ export class Planner {
         d.date = null;
       } else d.date = date || this.today;
     }
-    if (list) d.details.list = list;
     this.editor = { draft: d };
   }
-  edit(item: Item) {
+  edit(item: Item, options?: { occurrenceDate?: string; occurrenceId?: string; startEditing?: boolean }) {
     const { kind, title, date, priority, notes, completed, details } = item;
     this.editor = {
       item,
+      ...options,
       draft: { kind, title, date, priority, notes, completed, details: { ...details } }
     };
   }
@@ -258,7 +286,7 @@ export class Planner {
       await this.simulate(command, files);
       return;
     }
-    if (isPersonal(command)) {
+    if (isPersonal(command) && !(command.op === 'save' && command.installment !== undefined)) {
       this.enqueue(command, files, review);
       return;
     }
@@ -290,22 +318,111 @@ export class Planner {
       id,
       version: updated_at,
       installment,
+      paymentDate: installment === undefined ? undefined : dayKey(),
       keep: files.map((f) => f.id),
       item: { ...draft, ...patch }
     });
   }
-  async toggle(item: Item, button: HTMLButtonElement, keyboard: boolean) {
+  private async updateTaskSlots(item: Item, slots: TaskSlot[], completedOn: string, completedSlot?: string, pruneFutureOnCompletion = true) {
+    const details = { ...item.details };
+    const completed = slots.length > 0 && slots.every((slot) => slot.completed);
+    const retained = pruneFutureOnCompletion && completed && !item.completed
+      ? slots.filter((slot) => slot.date <= completedOn) : slots;
+    try {
+      if (retained.length) details.task_slots = serializeTaskSlots(retained);
+      else delete details.task_slots;
+    } catch (error) {
+      this.notice = (error as Error).message;
+      return false;
+    }
+    if (completed) {
+      details.ongoing_completed_on = completedOn;
+      const last = retained.find((slot) => slot.id === completedSlot) ?? retained.findLast((slot) => slot.completed);
+      if (last) details.ongoing_completed_slot = last.id;
+      else delete details.ongoing_completed_slot;
+    } else {
+      delete details.ongoing_completed_on;
+      delete details.ongoing_completed_slot;
+    }
+    return this.update(item, { details, completed });
+  }
+  async scheduleTask(item: Item, date: string, time: string, slotId?: string) {
+    const current = this.data.items.find((entry) => entry.id === item.id);
+    if (!current || current.kind !== 'todo' || current.date) {
+      this.notice = 'This ongoing task is no longer available.';
+      return false;
+    }
+    const slots = ongoingSlots(current);
+    if (slotId) {
+      if (!slots.some((slot) => slot.id === slotId)) {
+        this.notice = 'This scheduled occurrence no longer exists.';
+        return false;
+      }
+      return this.updateTaskSlots(current, slots.map((slot) => slot.id === slotId ? { ...slot, date, time } : slot),
+        current.details.ongoing_completed_on ?? date, current.details.ongoing_completed_slot);
+    }
+    if (current.completed) {
+      this.notice = 'Reopen this task before scheduling another occurrence.';
+      return false;
+    }
+    return this.updateTaskSlots(current, [...slots, { id: crypto.randomUUID(), date, time, duration: 60, completed: false }], date);
+  }
+  async removeTaskSlot(item: Item, slotId: string, date: string) {
+    const current = this.data.items.find((entry) => entry.id === item.id);
+    const slots = current ? ongoingSlots(current) : [];
+    if (!current || !slots.some((slot) => slot.id === slotId)) {
+      this.notice = 'This scheduled occurrence no longer exists.';
+      return false;
+    }
+    return this.updateTaskSlots(current, slots.filter((slot) => slot.id !== slotId), date, undefined, false);
+  }
+  async completeTask(item: Item, date = this.today, slotId?: string) {
+    const current = this.data.items.find((entry) => entry.id === item.id) ?? item;
+    const state = taskCompletionState(current, date, slotId);
+    if (state.disabled) {
+      this.notice = state.reason ?? 'This occurrence is no longer available.';
+      return false;
+    }
+    if (state.slot) {
+      const slots = ongoingSlots(current).map((slot) =>
+        slot.id === state.slot!.id ? { ...slot, completed: !slot.completed } : slot
+      );
+      return this.updateTaskSlots(current, slots, date, state.slot.id);
+    }
+    if (current.kind === 'todo' && !current.date) {
+      const details = { ...current.details };
+      if (current.completed) delete details.ongoing_completed_on;
+      else details.ongoing_completed_on = date;
+      return this.update(current, { completed: !current.completed, details });
+    }
+    return this.update(current, { completed: !current.completed });
+  }
+  async completeScheduled(item: Item, from: string, to: string) {
+    let completedOn = from;
+    let completedSlot: string | undefined;
+    const slots = ongoingSlots(item).map((slot) => {
+      if (slot.completed || !((slot.date >= from && slot.date <= to) ||
+        (slot.date < from && !!taskSlotSegment(slot, from)?.continuesBefore))) return slot;
+      if (slot.date > completedOn) completedOn = slot.date;
+      completedSlot = slot.id;
+      return { ...slot, completed: true };
+    });
+    return this.updateTaskSlots(item, slots, completedOn, completedSlot);
+  }
+  async toggle(item: Item, button: HTMLButtonElement, keyboard: boolean, date?: string, slotId?: string) {
     const { left, top, width, height } = button.getBoundingClientRect();
-    const ok = await this.update(item, { completed: !item.completed });
+    const before = taskCompletionState(item, date ?? this.today, slotId).completed;
+    const ok = await this.completeTask(item, date ?? this.today, slotId);
     await tick();
     if (keyboard)
       (
-        document.querySelector<HTMLButtonElement>('[data-toggle="' + item.id + '"]') ||
+        (slotId ? document.querySelector<HTMLButtonElement>('[data-slot-toggle="' + slotId + '"]') : null) ||
+        document.querySelector<HTMLButtonElement>('[data-toggle="' + item.id + '"]:not(:disabled)') ||
         document.querySelector<HTMLButtonElement>('#add-button')
       )?.focus();
     if (
       ok &&
-      !item.completed &&
+      !before &&
       item.kind === 'todo' &&
       !matchMedia('(prefers-reduced-motion: reduce)').matches
     ) {
@@ -372,10 +489,14 @@ export class Planner {
         ];
         if (c.item.kind === 'loan') {
           const item = s.items[0];
-          await savePreviewLoan(item, c.version);
-          this.data = { ...this.data, items: [item, ...this.data.items.filter((i) => i.id !== c.id)] };
+          await savePreviewLoan(item, c.version, c.installment, c.paymentDate);
+          const persisted = await previewLoans();
+          const ids = new Set(persisted.map((entry) => entry.id));
+          this.data = { ...this.data, items: [...persisted, ...this.data.items.filter((i) => !ids.has(i.id))] };
           return;
         }
+        if (c.id && c.item.kind === 'budget')
+          await updatePreviewTransaction(c.id, c.version, s.items[0]);
         break;
       }
       case 'card_create': {
@@ -431,6 +552,7 @@ export class Planner {
           this.data = { ...this.data, items: deleteRows(this.data.items, c) };
           return;
         }
+        await updatePreviewTransaction(c.id, c.version);
         s.items = deleteRows(s.items, c);
         break;
       case 'clear':

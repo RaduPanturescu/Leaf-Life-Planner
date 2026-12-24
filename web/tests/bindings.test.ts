@@ -12,6 +12,7 @@ import { cleanup } from '../src/lib/server/storage';
 import { checkPetPhotos } from './pet-bindings';
 import { checkProfilePictures } from './profile-picture-bindings';
 import { checkCreditCards } from './credit-bindings';
+import { serializeTaskSlots } from '../src/lib/ongoing';
 test('D1 and R2 with separate owners and a protected admin', async (t) => {
   const proxy = await getPlatformProxy<App.Platform['env']>({ persist: false });
   t.after(() => proxy.dispose());
@@ -105,6 +106,25 @@ test('D1 and R2 with separate owners and a protected admin', async (t) => {
   await checkPetPhotos(env, a, b);
   await checkProfilePictures(env, a, b, issuedAt + 120);
   await checkCreditCards(env, b, a);
+  const ongoing: Draft = { ...blank('todo'), title: 'Private ongoing task' };
+  await mutate(env, b, { op: 'save', item: ongoing, keep: [] });
+  const originalTask = (await planner(db, b.id)).find((item) => item.title === ongoing.title)!;
+  const scheduledTask: Draft = {
+    ...ongoing,
+    details: { task_slots: serializeTaskSlots([{
+      id: crypto.randomUUID(), date: '2026-12-24', time: '10:00', duration: 60, completed: false
+    }]) }
+  };
+  const schedule = {
+    op: 'save' as const, id: originalTask.id, version: originalTask.updated_at, item: scheduledTask, keep: []
+  };
+  await assert.rejects(mutate(env, a, schedule));
+  await mutate(env, b, schedule);
+  await assert.rejects(mutate(env, b, schedule));
+  assert.equal((await planner(db, b.id)).find((item) => item.id === originalTask.id)?.details.task_slots,
+    scheduledTask.details.task_slots);
+  assert.equal((await planner(db, a.id)).some((item) => item.id === originalTask.id), false);
+  await mutate(env, b, { op: 'delete', id: originalTask.id });
   const list = {
     op: 'shopping' as const,
     list: 'Trip',
