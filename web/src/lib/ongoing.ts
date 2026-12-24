@@ -106,18 +106,13 @@ function compareSlots(a: TaskSlot, b: TaskSlot): number {
 }
 
 export function taskSlotNumber(slots: TaskSlot[], slot: TaskSlot): number {
-  return 1 + slots.filter((other) => other.date === slot.date && compareSlots(other, slot) < 0).length;
+  return 1 + slots.filter((other) => compareSlots(other, slot) < 0).length;
 }
 
 export function taskSlotNumbers(slots: TaskSlot[]): Map<string, number> {
   const numbers = new Map<string, number>();
-  let date: string | undefined;
   let number = 0;
   for (const slot of [...slots].sort(compareSlots)) {
-    if (slot.date !== date) {
-      date = slot.date;
-      number = 0;
-    }
     numbers.set(slot.id, ++number);
   }
   return numbers;

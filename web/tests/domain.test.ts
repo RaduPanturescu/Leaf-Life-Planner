@@ -44,15 +44,48 @@ test('ongoing task occurrences project independently and participate in day clea
   assert.equal(firstDay.length, 2);
   assert.equal(firstDay.find((row) => row.slot?.id === slots[1].id)?.number, 1);
   assert.equal(firstDay.find((row) => row.slot?.id === slots[0].id)?.number, 2);
+  assert.equal(firstDay[0].total, 3);
   assert.equal(occurrenceCompleted(firstDay.find((row) => row.slot?.id === slots[0].id)!), true);
   assert.equal(occurrenceCompleted(firstDay.find((row) => row.slot?.id === slots[1].id)!), false);
-  assert.equal(calendarEntries([task], '2026-03-29')[0].continuation, true);
+  const [continuation] = calendarEntries([task], '2026-03-29');
+  assert.equal(continuation.continuation, true);
+  assert.equal(continuation.number, 2);
+  assert.equal(continuation.total, 3);
+  assert.equal(calendarEntries([task], '2026-03-30')[0].number, 3);
   assert.equal(calendarEntries([task], '2026-03-31').length, 0);
   assert.deepEqual(completable([task], '2026-03-28'), [task]);
   assert.deepEqual(completable([task], '2026-03-29'), []);
   assert.deepEqual(completable([task], '2026-03-30'), [task]);
   task.completed = true;
   assert.deepEqual(completable([task], '2026-03-30'), []);
+});
+test('ongoing occurrence indicators update across dates when slots change', () => {
+  const task = item('todo', null);
+  const slots: TaskSlot[] = Array.from({ length: 5 }, (_, i) => ({
+    id: crypto.randomUUID(), date: `2026-03-${String(25 + i).padStart(2, '0')}`,
+    time: '09:00', duration: 60, completed: i === 1
+  }));
+  const update = (entries: TaskSlot[]) => { task.details.task_slots = serializeTaskSlots(entries); };
+  update([slots[4], slots[1], slots[0], slots[3], slots[2]]);
+  for (const [index, slot] of slots.entries()) {
+    const [entry] = calendarEntries([task], slot.date);
+    assert.equal(entry.number, index + 1);
+    assert.equal(entry.total, 5);
+  }
+  update([{ ...slots[4], date: '2026-03-24' }, ...slots.slice(0, 4)]);
+  assert.equal(calendarEntries([task], '2026-03-24')[0].number, 1);
+  assert.equal(calendarEntries([task], slots[0].date)[0].number, 2);
+  update([slots[4], slots[0]]);
+  assert.deepEqual(calendarEntries([task], slots[4].date).map(({ number, total }) => [number, total]), [[2, 2]]);
+  update([slots[4]]);
+  const [single] = calendarEntries([task], slots[4].date);
+  assert.equal(single.number, undefined);
+  assert.equal(single.total, undefined);
+  update([{ ...slots[4], time: '23:30' }]);
+  const [singleContinuation] = calendarEntries([task], '2026-03-30');
+  assert.equal(singleContinuation.continuation, true);
+  assert.equal(singleContinuation.number, undefined);
+  assert.equal(singleContinuation.total, undefined);
 });
 test('server validates ongoing task schedules and completion invariants', () => {
   const task = { ...blank('todo'), title: 'Ongoing' };

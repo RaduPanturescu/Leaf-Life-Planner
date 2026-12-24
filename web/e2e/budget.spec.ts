@@ -1,5 +1,75 @@
 import { test, expect } from '@playwright/test';
 
+test('mobile transaction amounts accept both decimal separators and retain cents', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const dialog = page.getByRole('dialog');
+  const name = 'Decimal transaction ' + Date.now();
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+  await button('Menu').click();
+  await button('Budget').click();
+  const dashboard = page.locator('.budget-dashboard');
+  const before = Number(await dashboard.getAttribute('data-expense'));
+  await button('Add transaction').click();
+  await dialog.getByLabel('Transaction name').fill(name);
+  const amount = dialog.getByLabel('Amount (€)');
+  await expect(amount).toHaveAttribute('inputmode', 'decimal');
+  for (const invalid of ['', '-1', '1,234', '1.234', '1,2.3', '1,2,3', 'abc']) {
+    await amount.fill(invalid);
+    expect(await amount.evaluate((input: HTMLInputElement) => input.checkValidity()), invalid).toBe(false);
+  }
+  for (const invalid of ['0', '0,00', '1000000000,01']) {
+    await amount.fill(invalid);
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog.getByRole('alert')).toContainText('valid amounts');
+    await expect(dialog).toBeVisible();
+  }
+  await amount.fill('12,34');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(dashboard).toHaveAttribute('data-expense', String(before + 1234));
+  const transaction = page.locator('.budget-transaction').filter({ hasText: name });
+  if (await button('Show all recent transactions').isVisible()) {
+    await button('Show all recent transactions').click();
+  }
+  await expect(transaction).toContainText('€12.34');
+  await expect(page.locator('.sync-status')).toHaveCount(0);
+  await expect(page.locator('.save-errors')).toHaveCount(0);
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await button('Menu').click();
+  await button('Budget').click();
+  if (await button('Show all recent transactions').isVisible()) {
+    await button('Show all recent transactions').click();
+  }
+  await expect(transaction).toContainText('€12.34');
+  await transaction.getByRole('button', { name: 'Edit' }).click();
+  await dialog.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(amount).toHaveValue('12.34');
+  await amount.fill('0.01');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(transaction).toContainText('€0.01');
+  await expect(dashboard).toHaveAttribute('data-expense', String(before + 1));
+  await expect(page.locator('.sync-status')).toHaveCount(0);
+  await expect(page.locator('.save-errors')).toHaveCount(0);
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await button('Menu').click();
+  await button('Budget').click();
+  if (await button('Show all recent transactions').isVisible()) {
+    await button('Show all recent transactions').click();
+  }
+  await expect(transaction).toContainText('€0.01');
+  await transaction.getByRole('button', { name: 'Edit' }).click();
+  page.once('dialog', (confirmation) => confirmation.accept());
+  await dialog.locator('.showcase-delete').dispatchEvent('click');
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('.sync-status')).toHaveCount(0);
+  await expect(page.locator('.save-errors')).toHaveCount(0);
+});
+
 test('credit card charges and repayments update the ledger without double-counting transfers', async ({
   page
 }) => {

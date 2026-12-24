@@ -288,7 +288,7 @@
               aria-label={r.installment
                 ? r.title + (r.completed ? ', paid' : ', unpaid')
                 : priority
-                  ? r.title + (r.number ? ' occurrence ' + r.number : '') +
+                  ? r.title + (r.number ? ' occurrence ' + r.number + ' of ' + r.total : '') +
                     ', ' +
                     r.item.priority +
                     ' priority' +
@@ -299,7 +299,7 @@
             >
               {#if priority}<span class="priority-mark">
                   {r.item.priority === 'high' ? '!!' : r.item.priority === 'medium' ? '!' : '·'}
-                </span>{/if}<span class="calendar-entry-title">{r.title}</span>{#if r.number} <span class="occurrence-number" aria-hidden="true">{r.number}</span>{/if}{#if r.birthday || r.item.kind === 'anniversary'}<span class="birthday-cake" aria-hidden="true">🎂</span>{/if}
+                </span>{/if}<span class="calendar-entry-title">{r.title}</span>{#if r.number} <span class="occurrence-number" aria-hidden="true">{r.number}/{r.total}</span>{/if}{#if r.birthday || r.item.kind === 'anniversary'}<span class="birthday-cake" aria-hidden="true">🎂</span>{/if}
             </button>
           {/each}
           {#if cell.rows.length > 3}<button class="more-items" onclick={() => select(cell.date)}>

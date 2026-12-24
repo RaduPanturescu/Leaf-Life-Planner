@@ -125,13 +125,13 @@ test('slot segments cross years and daylight-saving transition dates without ela
   assert.equal(taskSlotSegment(slot({ duration: 1441 }), '2024-03-01'), undefined);
 });
 
-test('slot numbers are chronological, stable for ties and local to the original date', () => {
+test('slot numbers are chronological across dates and stable for ties', () => {
   const early = slot({ time: '09:00', id: '00000000-0000-4000-8000-000000000003' });
   const tieA = slot({ time: '10:00', id: '00000000-0000-4000-8000-000000000001' });
   const tieB = slot({ time: '10:00', id: '00000000-0000-4000-8000-000000000002' });
   const otherDay = slot({ date: '2024-03-01', time: '00:00' });
   const slots = [tieB, otherDay, tieA, early];
-  assert.deepEqual([early, tieA, tieB, otherDay].map((s) => taskSlotNumber(slots, s)), [1, 2, 3, 1]);
+  assert.deepEqual([early, tieA, tieB, otherDay].map((s) => taskSlotNumber(slots, s)), [1, 2, 3, 4]);
   assert.deepEqual([early, tieA, tieB].map((s) => taskSlotNumber([...slots].reverse(), s)), [1, 2, 3]);
   assert.deepEqual(slots, [tieB, otherDay, tieA, early]);
 });
@@ -144,7 +144,7 @@ test('batch slot numbers sort unsorted dates and tied times without changing the
   const nextLate = slot({ date: '2024-03-01', time: '01:00', id: '00000000-0000-4000-8000-000000000005' });
   const slots = [nextLate, tieB, nextEarly, early, tieA];
   const numbers = taskSlotNumbers(slots);
-  assert.deepEqual([early, tieA, tieB, nextEarly, nextLate].map((s) => numbers.get(s.id)), [1, 2, 3, 1, 2]);
+  assert.deepEqual([early, tieA, tieB, nextEarly, nextLate].map((s) => numbers.get(s.id)), [1, 2, 3, 4, 5]);
   for (const s of slots) assert.equal(numbers.get(s.id), taskSlotNumber(slots, s));
   assert.deepEqual(slots, [nextLate, tieB, nextEarly, early, tieA]);
   assert.deepEqual(taskSlotNumbers([]), new Map());

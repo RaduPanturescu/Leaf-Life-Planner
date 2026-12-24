@@ -86,7 +86,7 @@
         ? { budget_type: 'net_worth', amount: get('amount') }
         : {
             budget_type: 'transaction',
-            amount: get('amount'),
+            amount: get('amount').replace(',', '.'),
             category:
               get('category') === 'other' ? customCategory(get('custom_category')) : get('category'),
             direction: get('direction') as Details['direction']
@@ -246,16 +246,27 @@
                 </select>
               </label>{/if}
             <label>
-              {worth ? 'Starting net worth (€)' : 'Amount (€)'}<input
-                name="amount"
-                type="number"
-                inputmode={worth ? undefined : 'decimal'}
-                step="0.01"
-                min={worth ? -1000000000 : 0.01}
-                max="1000000000"
-                value={d.amount ?? ''}
-                required
-              />
+              {#if worth}
+                Starting net worth (€)<input
+                  name="amount"
+                  type="number"
+                  step="0.01"
+                  min="-1000000000"
+                  max="1000000000"
+                  value={d.amount ?? ''}
+                  required
+                />
+              {:else}
+                Amount (€)<input
+                  name="amount"
+                  type="text"
+                  inputmode="decimal"
+                  pattern={'[0-9]{1,10}([.,][0-9]{1,2})?'}
+                  title="Enter an amount with up to two decimal places."
+                  value={d.amount ?? ''}
+                  required
+                />
+              {/if}
             </label>
             {#if !worth}<label>
                 Category<select name="category" aria-label="Category" bind:value={selectedCategory}>

@@ -402,17 +402,20 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .day-drawer-actions .hold-button { margin-left: auto; }
 .day-drawer-filters { display: flex; flex-wrap: wrap; gap: 6px 15px; margin-top: 12px; color: var(--sub); font-size: 11px; }
 .day-drawer-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 18px 24px 52px; }
+.day-drawer-untimed { margin-bottom: 12px; }
 .day-drawer-untimed h3 { margin: 0; font-size: 13px; }
-.day-drawer-empty { margin: 12px 0; color: var(--sub); font-size: 12px; }
 .day-untimed-entry { display: flex; align-items: center; }
 .day-untimed-entry > .day-entry { flex: 1; min-width: 0; }
-.day-drag-help { margin: 18px 0 12px; color: var(--sub); font-size: 11px; }
 .day-drag-handle { flex: none; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: var(--sub); cursor: grab; font-size: 17px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .day-drag-handle:active { cursor: grabbing; }
 .day-drag-handle:focus-visible { outline: 2px solid #3263d6; outline-offset: -2px; }
 .day-timeline { position: relative; }
+.day-current-time { position: absolute; z-index: 3; left: 0; right: 0; pointer-events: none; }
+.day-current-time-label { position: absolute; left: 0; top: 0; padding: 3px 5px; border-radius: 4px; background: #4169e1; color: #fff; font-size: 11px; font-weight: 700; line-height: 14px; transform: translateY(-50%); }
+.day-current-time-line { position: absolute; left: 52px; right: 0; top: 0; border-top: 1px dashed rgb(65 105 225 / .45); }
 .day-hour { display: grid; grid-template-columns: 52px minmax(0, 1fr); height: var(--day-hour-height); }
-.day-hour-label { padding-top: 2px; color: var(--sub); font-size: 11px; }
+.day-hour-label { padding-top: 2px; color: var(--sub); font-size: 11px; line-height: 14px; }
+.day-hour-label.is-overridden { visibility: hidden; }
 .day-hour-items { position: relative; min-width: 0; border-top: 1px solid var(--line); }
 .day-timed-entry { position: absolute; z-index: 1; display: flex; align-items: flex-start; min-height: 44px; padding: 2px; border-left: 3px solid var(--calendar-event); background: var(--soft); }
 .day-timed-entry.event { align-items: center; }
@@ -422,6 +425,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .day-timed-entry .day-entry .item-content small, .day-timed-entry .day-entry .priority, .day-timed-entry .day-check-spacer { display: none; }
 .occurrence-number { display: inline-grid; min-width: 18px; height: 18px; place-items: center; padding: 0 4px; border-radius: 9px; background: var(--soft); color: var(--sub); font-size: 10px; font-weight: 700; }
 .day-timed-entry .item-content strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.day-resize-handle { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; display: grid; place-items: center; width: 100%; height: 16px; min-height: 0; padding: 0; border: 0; background: transparent; cursor: ns-resize; touch-action: none; user-select: none; -webkit-user-select: none; }
+.day-resize-handle span { align-self: end; width: 28px; height: 4px; margin-bottom: 1px; border-radius: 2px; background: var(--sub); }
+.day-resize-handle:focus-visible { outline: 2px solid #3263d6; outline-offset: -2px; }
 .day-drop-marker { position: absolute; z-index: 4; left: 52px; right: 0; border-top: 2px solid #3263d6; color: #3263d6; font-size: 11px; font-weight: 700; pointer-events: none; }
 [data-theme="dark"] .day-drawer-header { background: #171b1c; }
 @media (max-width: 700px) { .day-drawer[open] { width: 100%; } .day-drawer-header { padding: 18px 16px 12px; } .day-drawer-body { padding-inline: 16px; } }
