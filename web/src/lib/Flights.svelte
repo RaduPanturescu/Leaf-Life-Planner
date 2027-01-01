@@ -146,7 +146,7 @@
       <button class="budget-button" onclick={() => void load()}>Retry loading flights</button>
     {:else}
       <FlightStats {flights} {colors} {colorsLoaded} {colorsBusy} {colorsError} {reloadColors} {saveColors} />
-      <section aria-labelledby="flight-journal-heading">
+      <section class="flight-journal" aria-labelledby="flight-journal-heading">
         <div class="budget-panel-head"><h3 id="flight-journal-heading">Flight journal</h3></div>
         {#each ordered as flight (flight.id)}
           <article class="flight-entry">
@@ -177,6 +177,12 @@
 <style>
   .flight-heading { flex-wrap: wrap; }
   .flight-heading h2 { margin: 0; }
+  .flight-journal { position: relative; isolation: isolate; min-width: 0; padding: 8px 0; }
+  .flight-journal::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background: color-mix(in srgb, var(--budget-bg) 24%, transparent);
+    backdrop-filter: blur(7px); mask-image: linear-gradient(transparent, #000 16%, #000 84%, transparent);
+  }
   .flight-entry { display: flex; justify-content: space-between; align-items: start; gap: 16px; padding: 18px 0; border-bottom: 1px solid var(--budget-border); }
   .flight-entry-main { display: grid; gap: 5px; min-width: 0; overflow-wrap: anywhere; }
   .flight-entry-main > span { color: var(--budget-muted); font-size: .82rem; }

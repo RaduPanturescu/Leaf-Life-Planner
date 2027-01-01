@@ -7,6 +7,7 @@
   --budget-accent: #176f5b;
   color: var(--budget-ink);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
   padding-top: 20px;
 }

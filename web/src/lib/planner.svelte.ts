@@ -15,7 +15,7 @@ import {
   type Change,
   type Personal
 } from './changes';
-import type { ActionResult, EditorState } from './model';
+import type { ActionResult, EditorState, SaveReceipt } from './model';
 import { invalidateAll } from '$app/navigation';
 import {
   blank,
@@ -29,7 +29,7 @@ import {
 } from './model';
 import { dayKey, day, birthdayDate } from './domain';
 import { cents } from './domain';
-import { cardBalance, cardEntry, openingCard } from './credit';
+import { cardBalance, cardEntry, editedRepaymentBalance, openingCard, repaymentLimitVerified } from './credit';
 
 export function taskCompletionState(item: Item, date: string, slotId?: string): {
   slot?: TaskSlot;
@@ -323,6 +323,45 @@ export class Planner {
       item: { ...draft, ...patch }
     });
   }
+  /** Reminder actions need a confirmed version before recording a cross-device dismissal. */
+  async updateConfirmed(item: Item, patch: Partial<Draft>): Promise<SaveReceipt | null> {
+    if (this.busy || this.pending) {
+      this.notice = 'Wait for your planner to finish syncing first.';
+      return null;
+    }
+    if (this.data.items.find((entry) => entry.id === item.id)?.updated_at !== item.updated_at) {
+      this.notice = 'This entry changed. Reload before editing.';
+      return null;
+    }
+    if (this.data.demo) {
+      if (!(await this.update(item, patch))) return null;
+      const current = this.data.items.find((entry) => entry.id === item.id);
+      return current ? { id: current.id, updated_at: current.updated_at, added: [] } : null;
+    }
+    const { id, created_at, updated_at, files, ...draft } = item;
+    this.busy = true;
+    this.notice = '';
+    try {
+      const result = await this.request({
+        op: 'save', id, version: updated_at, keep: files.map((file) => file.id), item: { ...draft, ...patch }
+      }, []);
+      if (!result.saved || result.saved.id !== id || result.saved.added.length)
+        throw new Error('Save could not be verified. Reload before trying again.');
+      try {
+        await invalidateAll();
+      } catch {
+        this.notice = 'Saved, but refresh failed. Reload to check the latest data.';
+      }
+      return result.saved;
+    } catch (e) {
+      this.notice = e instanceof TypeError
+        ? 'Connection lost. Check the saved data before retrying.'
+        : (e as Error).message;
+      return null;
+    } finally {
+      this.busy = false;
+    }
+  }
   private async updateTaskSlots(item: Item, slots: TaskSlot[], completedOn: string, completedSlot?: string, pruneFutureOnCompletion = true) {
     const details = { ...item.details };
     const completed = slots.length > 0 && slots.every((slot) => slot.completed);
@@ -526,9 +565,9 @@ export class Planner {
         const card = s.items.find((i) => i.id === c.id && i.updated_at === c.version);
         if (!card) throw new Error('This card changed. Reload before continuing.');
         const debt = cardBalance(card, c.action, c.amount);
-        const now = new Date().toISOString();
+        const now = new Date(Math.max(Date.now(), (Date.parse(card.updated_at) || 0) + 1)).toISOString();
         card.details.debt = debt;
-        card.updated_at = crypto.randomUUID();
+        card.updated_at = now;
         const entry = cardEntry(card, c.action, c.amount, c.date);
         s.items.unshift({
           ...entry,
@@ -537,6 +576,26 @@ export class Planner {
           created_at: now,
           updated_at: now
         });
+        break;
+      }
+      case 'card_repayment_edit': {
+        const entry = s.items.find((i) => i.id === c.id && i.updated_at === c.version);
+        const card = s.items.find((i) => i.id === entry?.details.card_id);
+        if (!entry || !card) throw new Error('Repayment or card unavailable. Reload and retry.');
+        const later = s.items.filter((i) => i.id !== entry.id && i.kind === 'budget' &&
+          i.details.budget_type === 'card_entry' && i.details.card_id === card.id &&
+          i.created_at >= entry.created_at);
+        const debt = editedRepaymentBalance(card, entry, later, c.amount);
+        const now = new Date(Math.max(Date.now(), (Date.parse(card.updated_at) || 0) + 1,
+          (Date.parse(entry.updated_at) || 0) + 1)).toISOString();
+        const verified = repaymentLimitVerified(card, entry, later);
+        card.details.debt = debt;
+        card.updated_at = now;
+        entry.details.amount = c.amount;
+        entry.date = c.date;
+        if (verified) entry.details.repayment_limit_verified = entry.created_at;
+        else delete entry.details.repayment_limit_verified;
+        entry.updated_at = now;
         break;
       }
       case 'shopping':

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import LoanRow from './LoanRow.svelte';
   import Hold from './Hold.svelte';
   import { feed } from './motion';
@@ -88,7 +88,60 @@
   let dayPanel: HTMLElement;
   let colorDialog: HTMLDialogElement;
   let dayDrawerOpen = $state(false);
-  function select(date: string) {
+  let returnFocus: { element: HTMLButtonElement; date: string; more: boolean } | undefined;
+  $effect(() => {
+    if (dayDrawerOpen || !returnFocus) return;
+    const saved = returnFocus;
+    returnFocus = undefined;
+    void tick().then(() => {
+      if (dayDrawerOpen || document.querySelector('dialog[open]')) return;
+      const target = saved.element.isConnected ? saved.element :
+        document.querySelector<HTMLButtonElement>(`[data-day="${saved.date}"] ${saved.more ? '.more-items' : '.date-number'}`);
+      target?.focus({ preventScroll: true });
+    });
+  });
+  let swipe: { id: number; x: number; y: number; kind: 'month' | 'open' | 'close' } | undefined;
+  let suppressSwipeClick = false;
+  let swipeClickTimer: ReturnType<typeof setTimeout>;
+  function swipeStart(e: TouchEvent) {
+    suppressSwipeClick = false;
+    if (e.touches.length !== 1 || !matchMedia('(max-width: 700px)').matches) {
+      swipe = undefined;
+      return;
+    }
+    const target = e.target;
+    if (!(target instanceof Element)) return;
+    const touch = e.touches[0];
+    let kind: 'month' | 'open' | 'close' | undefined;
+    const interactive = target.closest('button, a, input, textarea, select, [contenteditable]');
+    if (dayDrawerOpen) {
+      if (!interactive && target.closest('.day-drawer')) kind = 'close';
+    } else if (!document.querySelector('dialog[open]') && !document.querySelector('.sidebar.open')) {
+      if (!interactive && touch.clientX >= innerWidth - 24) kind = 'open';
+      else if (touch.clientX > 24 && target.closest('.calendar-grid') && !target.closest('.calendar-entry, .more-items')) kind = 'month';
+    }
+    if (kind) swipe = { id: touch.identifier, x: touch.clientX, y: touch.clientY, kind };
+  }
+  function swipeEnd(e: TouchEvent) {
+    const start = swipe;
+    swipe = undefined;
+    if (!start || e.touches.length) return;
+    const touch = Array.from(e.changedTouches).find((t) => t.identifier === start.id);
+    if (!touch) return;
+    const dx = touch.clientX - start.x, dy = touch.clientY - start.y;
+    if (Math.abs(dx) < 70 || Math.abs(dx) <= Math.abs(dy) * 1.5) return;
+    if (start.kind === 'month') {
+      p.month = monthAt(first, dx < 0 ? 1 : -1);
+      suppressSwipeClick = true;
+      clearTimeout(swipeClickTimer);
+      swipeClickTimer = setTimeout(() => (suppressSwipeClick = false), 500);
+    } else if (start.kind === 'open' && dx < 0) dayDrawerOpen = true;
+    else if (start.kind === 'close' && dx > 0)
+      document.querySelector<HTMLButtonElement>('.day-drawer [aria-label="Close day details"]')?.click();
+  }
+  onDestroy(() => clearTimeout(swipeClickTimer));
+  function select(date: string, trigger: HTMLButtonElement) {
+    returnFocus = { element: trigger, date, more: trigger.classList.contains('more-items') };
     p.selected = date;
     dayDrawerOpen = true;
   }
@@ -175,6 +228,16 @@
 </script>
 
 <svelte:window
+  ontouchstart={swipeStart}
+  ontouchend={swipeEnd}
+  ontouchcancel={() => (swipe = undefined)}
+  onclickcapture={(e) => {
+    if (suppressSwipeClick && e.detail && e.target instanceof Element && e.target.closest('.calendar-grid')) {
+      e.preventDefault();
+      e.stopPropagation();
+      suppressSwipeClick = false;
+    }
+  }}
   onpointermove={carry}
   onpointerup={drop}
   onpointercancel={(e) => {
@@ -250,7 +313,7 @@
             class={['date-number', { 'is-today': cell.date === p.today }]}
             aria-pressed={p.selected === cell.date}
             aria-label={formatDate(cell.date, { dateStyle: 'full' })}
-            onclick={() => select(cell.date)}
+            onclick={(e) => select(cell.date, e.currentTarget)}
           >
             {day(cell.date).getDate()}
           </button>
@@ -302,7 +365,7 @@
                 </span>{/if}<span class="calendar-entry-title">{r.title}</span>{#if r.number} <span class="occurrence-number" aria-hidden="true">{r.number}/{r.total}</span>{/if}{#if r.birthday || r.item.kind === 'anniversary'}<span class="birthday-cake" aria-hidden="true">🎂</span>{/if}
             </button>
           {/each}
-          {#if cell.rows.length > 3}<button class="more-items" onclick={() => select(cell.date)}>
+          {#if cell.rows.length > 3}<button class="more-items" onclick={(e) => select(cell.date, e.currentTarget)}>
               + {cell.rows.length - 3} more
             </button>{/if}
         </div>
@@ -393,7 +456,7 @@
     </div>
   </section>
   <aside class="right-column">
-    <section class="side-card day-card" bind:this={dayPanel}>
+    <section class={['side-card', 'day-card', { 'today-backdrop': p.selected === p.today }]} bind:this={dayPanel}>
       <div class="side-heading">
         <h3 id="day-title">
           {p.selected === p.today ? 'Today' : formatDate(p.selected, { weekday: 'long' })}

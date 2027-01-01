@@ -1,7 +1,7 @@
 import { dev } from '$app/environment';
 import { env } from '$env/dynamic/private';
 import { error, type Handle, type HandleServerError } from '@sveltejs/kit';
-import { address, authenticate, identity } from '$lib/server/auth';
+import { address, authenticate, identity, recordActivity } from '$lib/server/auth';
 import { defaultColors } from '$lib/model';
 const accountReads = new Set([
   '/flight-settings', '/flights', '/flight-colors', '/investments', '/watchlist', '/investment-history'
@@ -35,6 +35,7 @@ export const handle: Handle = async ({ event, resolve }) => {
     if ((request.method === 'POST' || (['GET', 'HEAD'].includes(request.method) && accountReads.has(url.pathname))) &&
         request.headers.get('x-leaf-account') !== locals.user.id)
       error(409, 'The signed-in account changed. Reload before continuing.');
+    await recordActivity(bindings.DB, locals.user, who.subject, who.issuedAt);
   }
   const response = await resolve(event);
   response.headers.set('cache-control', 'private, no-store');

@@ -11,6 +11,7 @@
     "lsp:ts": "typescript-language-server --stdio",
     "db:seed": "wrangler d1 execute DB --local --file=scripts/dev.sql",
     "build": "vite build && node scripts/audit-build.mjs",
+    "test:worker-build": "node scripts/test-worker-build.mjs",
     "format": "prettier --write src tests scripts e2e *.ts svelte.config.js tsconfig.json package.json",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "db:test": "wrangler d1 migrations apply DB --local --persist-to .wrangler/browser-db && wrangler d1 execute DB --local --persist-to .wrangler/browser-db --file=scripts/dev.sql",
@@ -25,6 +26,7 @@
     "@sveltejs/kit": "^2.70.4",
     "@sveltejs/vite-plugin-svelte": "^6.2.4",
     "@types/node": "^24.19.5",
+    "esbuild": "^0.28.2",
     "prettier": "^3.10.3",
     "prettier-plugin-svelte": "^4.2.0",
     "svelte": "^5.63.0",
@@ -37,6 +39,7 @@
     "wrangler": "^4.176.0"
   },
   "dependencies": {
+    "@block65/webcrypto-web-push": "^2.0.0",
     "@lucide/svelte": "^1.94.0",
     "drizzle-orm": "^0.45.4",
     "jose": "^6.3.1",

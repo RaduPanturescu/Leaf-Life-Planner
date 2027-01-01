@@ -11,6 +11,7 @@
   let action = $state<CardAction>();
   let message = $state('');
   let saving = $state(false);
+  let amount = $state('');
   onMount(() => dialog.showModal());
 
   async function submit(form: HTMLFormElement) {
@@ -24,7 +25,7 @@
         id: card.id,
         version: card.updated_at,
         action,
-        amount: String(data.get('amount') ?? ''),
+        amount: String(data.get('amount') ?? '').replace(',', '.'),
         date: String(data.get('date') ?? '')
       });
       p.budgetMonth = String(data.get('date'));
@@ -73,14 +74,23 @@
           <label>
             Amount (€)<input
               name="amount"
-              type="number"
+              type="text"
               inputmode="decimal"
-              min="0.01"
-              max="1000000000"
-              step="0.01"
+              pattern={'[0-9]{1,10}([.,][0-9]{1,2})?'}
+              title="Enter an amount with up to two decimal places."
+              bind:value={amount}
               required
             />
           </label>
+          {#if action === 'repay'}
+            <button
+              type="button"
+              class="budget-button"
+              onclick={() => (amount = ((cents(card.details.debt) ?? 0) / 100).toFixed(2))}
+            >
+              Max
+            </button>
+          {/if}
           <label>Date<input name="date" type="date" value={p.today} required /></label>
         </div>
         <div class="budget-dialog-actions">

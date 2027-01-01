@@ -2,6 +2,7 @@ import { drizzle } from 'drizzle-orm/d1';
 import { sql } from 'drizzle-orm';
 import { storageRate } from '../domain';
 import type { Item, Member, AdminData, Account, Attachment } from '../model';
+import { missingActivityColumn } from './auth';
 /** Attachment IDs also serve as private object keys. Every download requires an owner check. */
 export async function planner(db: D1Database, owner: string): Promise<Item[]> {
   const orm = drizzle(db);
@@ -31,9 +32,18 @@ export async function administration(
 ): Promise<AdminData | undefined> {
   if (!user.admin) return;
   const orm = drizzle(env.DB);
-  const accounts = await orm.all<Account>(
-    sql`SELECT u.id,u.email,u.admin,u.allowed,u.active,u.subject IS NOT NULL enrolled,coalesce(sum(f.bytes),0) bytes FROM users u LEFT JOIN files f ON f.owner=u.id GROUP BY u.id ORDER BY email`
+  const loadAccounts = (activity: ReturnType<typeof sql>) => orm.all<Account>(
+    sql`SELECT u.id,u.email,u.admin,u.allowed,u.active,u.subject IS NOT NULL enrolled,${activity} AS lastActivity,coalesce(sum(f.bytes),0) bytes FROM users u LEFT JOIN files f ON f.owner=u.id GROUP BY u.id ORDER BY email`
   );
+  let activityAvailable = true;
+  let accounts: Account[];
+  try {
+    accounts = await loadAccounts(sql`u.last_activity`);
+  } catch (error) {
+    if (!missingActivityColumn(error)) throw error;
+    activityAvailable = false;
+    accounts = await loadAccounts(sql`NULL`);
+  }
   const s = await orm.get<{
     registration: number;
     cap: number;
@@ -46,12 +56,16 @@ export async function administration(
  coalesce(writes,0) writes, coalesce(reads,0) reads FROM settings LEFT JOIN operations ON month=strftime('%Y-%m','now') WHERE id=1`);
   const { registration, ...usage } = s;
   return {
+    activityAvailable,
     accounts: accounts.map((a) => ({
-      ...a,
+      id: a.id,
+      email: a.email,
       admin: !!a.admin,
       active: !!a.active,
       allowed: !!a.allowed,
-      enrolled: !!a.enrolled
+      enrolled: !!a.enrolled,
+      lastActivity: a.lastActivity,
+      bytes: a.bytes
     })),
     registration: !!registration,
     usage: {

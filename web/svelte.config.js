@@ -4,6 +4,7 @@ export default {
   preprocess: vitePreprocess(),
   kit: {
     adapter: adapter({
+      config: 'wrangler.adapter.jsonc',
       platformProxy: process.env.LEAF_E2E === '1' ? { persist: { path: '.wrangler/browser-db/v3' } } : {}
     }),
     csrf: { trustedOrigins: [] },

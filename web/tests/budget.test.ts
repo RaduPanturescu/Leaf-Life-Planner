@@ -202,4 +202,15 @@ test('card charges affect spending and net worth while repayments are transfers'
     }).success,
     false
   );
+  const repaymentEdit = {
+    op: 'card_repayment_edit', id: repay.id, version: 'v', amount: '10', date: '2024-02-29'
+  };
+  assert.equal(command.safeParse(repaymentEdit).success, true);
+  for (const date of ['', '2026-02-29', '2026-13-01', '2026-01-32', 'not-a-date']) {
+    assert.equal(command.safeParse({ ...repaymentEdit, date }).success, false);
+    assert.equal(command.safeParse({
+      op: 'card_action', id: card.id, version: 'v', action: 'repay', amount: '10', date
+    }).success, false);
+  }
+  assert.equal(command.safeParse({ ...repaymentEdit, date: undefined }).success, false);
 });

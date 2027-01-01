@@ -6,6 +6,7 @@
   import { listName } from '$lib/shopping';
   import TodayTicker from '$lib/TodayTicker.svelte';
   import OverviewStats from '$lib/OverviewStats.svelte';
+  import OverduePrompt from '$lib/OverduePrompt.svelte';
   import LoanSync from '$lib/LoanSync.svelte';
   import ShoppingDialog from '$lib/ShoppingDialog.svelte';
 
@@ -32,6 +33,32 @@
   let dark = $state(false),
     menu = $state(false),
     hydrated = $state(false);
+  let mobile = $state(false);
+  let menuSwipe: { id: number; x: number; y: number; opening: boolean } | undefined;
+  function menuSwipeStart(e: TouchEvent) {
+    if (!mobile || e.touches.length !== 1 || document.querySelector('dialog[open]')) {
+      menuSwipe = undefined;
+      return;
+    }
+    const target = e.target;
+    if (!(target instanceof Element) || target.closest('button, a, input, textarea, select, [contenteditable]')) return;
+    const touch = e.touches[0];
+    if (menu ? !target.closest('.sidebar') : touch.clientX > 24) return;
+    menuSwipe = { id: touch.identifier, x: touch.clientX, y: touch.clientY, opening: !menu };
+  }
+  function menuSwipeEnd(e: TouchEvent) {
+    const start = menuSwipe;
+    menuSwipe = undefined;
+    if (!start || e.touches.length) return;
+    const touch = Array.from(e.changedTouches).find((t) => t.identifier === start.id);
+    if (!touch) return;
+    const dx = touch.clientX - start.x, dy = touch.clientY - start.y;
+    if (Math.abs(dx) >= 70 && Math.abs(dx) > Math.abs(dy) * 1.5 && (start.opening ? dx > 0 : dx < 0)) {
+      menu = start.opening;
+      if (!menu && document.getElementById('sidebar')?.contains(document.activeElement))
+        document.getElementById('menu-button')?.focus();
+    }
+  }
   let flightEnabled = $state(false),
     flightSettingLoaded = $state(false),
     flightSettingBusy = $state(false),
@@ -131,6 +158,10 @@
   }
   onMount(() => {
     hydrated = true;
+    const media = matchMedia('(max-width: 700px)');
+    const updateMobile = () => { mobile = media.matches; };
+    updateMobile();
+    media.addEventListener('change', updateMobile);
     p.today = p.month = p.selected = dayKey();
     const cleanup = backdrop();
     const cleanupKeyboard = mobileKeyboard();
@@ -149,6 +180,7 @@
     return () => {
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', midnight);
+      media.removeEventListener('change', updateMobile);
       cleanup();
       cleanupKeyboard();
       p.dispose();
@@ -157,6 +189,9 @@
 </script>
 
 <svelte:window
+  ontouchstart={menuSwipeStart}
+  ontouchend={menuSwipeEnd}
+  ontouchcancel={() => (menuSwipe = undefined)}
   onbeforeunload={(e) => {
     if (p.pending) {
       e.preventDefault();
@@ -173,7 +208,7 @@
 {#if menu}<button class="scrim" aria-label="Close navigation" onclick={() => (menu = false)}
   ></button>{/if}
 <div class="app" id="app" inert={!hydrated}>
-  <aside class={['sidebar', { open: menu }]} id="sidebar">
+  <aside class={['sidebar', { open: menu }]} id="sidebar" inert={mobile && !menu}>
     <button class="brand brand-button" aria-label="Animate Leaf logo" onclick={(e) => animateLogo(e.currentTarget)}>
       <svg class="brand-icon" viewBox="0 0 48 48" aria-hidden="true">
         <path class="brand-leaf-left" d="M22.8 45C7.2 43.4 1.8 32.7 3.2 17.4 15.8 18.6 22.6 28 22.8 45Z" fill="#a0ebd5"></path>
@@ -426,6 +461,7 @@
             ×
           </button>
         </div>{/if}
+      <OverduePrompt />
       {#key p.view}
         {#if p.view === 'calendar'}<div id="overview"><Calendar /></div>
         {:else if p.view === 'profile'}<Profile {flightEnabled} {flightSettingLoaded} {flightSettingBusy} {flightSettingError} {flightSetting} />

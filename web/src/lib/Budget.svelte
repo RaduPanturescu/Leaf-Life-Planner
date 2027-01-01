@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { tick } from 'svelte';
   import { planner } from './planner.svelte';
+  import { slidePill } from './motion';
   import { cents, euro, formatDate, isTransaction, monthAt, totals } from './domain';
   import { categoryLabel, worthSeries } from './budget';
   import BudgetFlow from './BudgetFlow.svelte';
@@ -36,47 +36,6 @@
     ['Spending', 'expense', 'spend']
   ] as const;
 
-  /** Stretch a transient marker across old and new bounds without replacing focused controls. */
-  async function slide(button: HTMLButtonElement, change: () => void) {
-    const group = button.parentElement!;
-    const old = group.querySelector('.is-active');
-    if (old === button) return;
-    const before = old?.getBoundingClientRect();
-    change();
-    if (!before || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    await tick();
-    if (!button.isConnected) return;
-    const after = button.getBoundingClientRect(),
-      parent = group.getBoundingClientRect();
-    const left = Math.min(before.left, after.left),
-      right = Math.max(before.right, after.right);
-    const marker = document.createElement('span');
-    group.querySelector('.budget-pill-marker')?.remove();
-    marker.setAttribute('aria-hidden', 'true');
-    marker.className = 'budget-pill-marker';
-    marker.style.top = after.top - parent.top + 'px';
-    marker.style.height = after.height + 'px';
-    group.appendChild(marker);
-    group.classList.add('is-pill-moving');
-    const frame = (x: number, width: number, offset: number) => ({
-      left: x - parent.left + 'px',
-      width: width + 'px',
-      offset
-    });
-    const animation = marker.animate(
-      [
-        frame(before.left, before.width, 0),
-        frame(left, right - left, 0.48),
-        frame(after.left, after.width, 1)
-      ],
-      { duration: 360, easing: 'cubic-bezier(.2,.7,.2,1)' }
-    );
-    animation.onfinish = animation.oncancel = () => {
-      if (!marker.isConnected) return;
-      group.classList.remove('is-pill-moving');
-      marker.remove();
-    };
-  }
 </script>
 
 <div
@@ -145,7 +104,7 @@
             <button
               class={['budget-chart-switch-button', { 'is-active': ui.worth === worth }]}
               aria-pressed={ui.worth === worth}
-              onclick={(e) => slide(e.currentTarget, () => (ui.worth = worth))}
+              onclick={(e) => slidePill(e.currentTarget, () => (ui.worth = worth))}
             >
               {worth ? 'Net worth' : 'Monthly flow'}
             </button>
@@ -158,7 +117,7 @@
                 class={['budget-range-button', { 'is-active': p.budgetRange === range }]}
                 aria-pressed={p.budgetRange === range}
                 aria-label={'Show ' + range + ' months'}
-                onclick={(e) => slide(e.currentTarget, () => (p.budgetRange = range))}
+                onclick={(e) => slidePill(e.currentTarget, () => (p.budgetRange = range))}
               >
                 {range}
               </button>
@@ -209,7 +168,7 @@
                   ? '−'
                   : ''}{euro(cents(i.details.amount, !i.details.budget_type)!)}
             </strong>
-            {#if i.details.budget_type !== 'card_entry'}<button
+            {#if i.details.budget_type !== 'card_entry' || i.details.direction === 'transfer'}<button
                 class="budget-link"
                 onclick={() => p.edit(i)}
               >

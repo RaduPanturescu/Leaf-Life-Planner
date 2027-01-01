@@ -106,15 +106,41 @@ test('credit card charges and repayments update the ledger without double-counti
   expect(await worth()).toBeCloseTo(beforeWorth - 25);
   await button('Actions for Ledger card').click();
   await dialog.getByRole('button', { name: 'Repay Debt' }).click();
+  await dialog.getByRole('button', { name: 'Max' }).click();
+  await expect(dialog.getByLabel('Amount')).toHaveValue('25.00');
   await dialog.getByLabel('Amount').fill('26');
   await dialog.getByRole('button', { name: 'Repay Debt' }).click();
   await expect(dialog.getByRole('alert')).toContainText('exceeds');
-  await dialog.getByLabel('Amount').fill('7');
+  await dialog.getByLabel('Amount').fill('7.25');
   await dialog.getByRole('button', { name: 'Repay Debt' }).click();
-  await expect(page.locator('.budget-cards-summary')).toContainText('Outstanding debt €18.00');
+  await expect(page.locator('.budget-cards-summary')).toContainText('Outstanding debt €17.75');
   await expect(page.locator('.budget-recent-panel')).toContainText('Debt Repaid');
   await expect(page.locator('.budget-recent-panel')).toContainText('Transfer');
   expect(await expense()).toBe(beforeExpense + 2500);
+  expect(await worth()).toBeCloseTo(beforeWorth - 25);
+  const repayment = page.locator('.budget-transaction').filter({ hasText: 'Debt Repaid' }).first();
+  await repayment.getByRole('button', { name: 'Edit' }).click();
+  const dateInput = dialog.getByLabel('Date');
+  const previousDate = await dateInput.inputValue();
+  const editedDate = previousDate.slice(0, 8) + (previousDate.endsWith('-01') ? '02' : '01');
+  await dateInput.fill(editedDate);
+  await dialog.getByLabel('Amount').fill('8,50');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('.budget-cards-summary')).toContainText('Outstanding debt €16.50');
+  await expect(repayment).toContainText('€8.50');
+  await expect(repayment).toContainText(editedDate);
+  expect(await worth()).toBeCloseTo(beforeWorth - 25);
+  await button('Actions for Ledger card').click();
+  await dialog.getByRole('button', { name: 'Repay Debt' }).click();
+  await dialog.getByLabel('Amount').fill('1,25');
+  await dialog.getByRole('button', { name: 'Repay Debt' }).click();
+  await expect(page.locator('.budget-cards-summary')).toContainText('Outstanding debt €15.25');
+  await button('Actions for Ledger card').click();
+  await dialog.getByRole('button', { name: 'Repay Debt' }).click();
+  await dialog.getByRole('button', { name: 'Max' }).click();
+  await expect(dialog.getByLabel('Amount')).toHaveValue('15.25');
+  await dialog.getByRole('button', { name: 'Repay Debt' }).click();
+  await expect(page.locator('.budget-cards-summary')).toContainText('Outstanding debt €0.00');
   expect(await worth()).toBeCloseTo(beforeWorth - 25);
 });
 
@@ -151,6 +177,25 @@ test('credit card actions persist with local bindings', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Repay Debt' }).click();
   await expect(page.locator('.budget-cards-summary')).toContainText('Outstanding debt €30.00');
   await expect(page.locator('.budget-recent-panel')).toContainText('Debt Repaid');
+  const repayment = page.locator('.budget-transaction').filter({ hasText: 'Debt Repaid' }).filter({ hasText: name });
+  if (await button('Show all recent transactions').isVisible())
+    await button('Show all recent transactions').click();
+  await repayment.getByRole('button', { name: 'Edit' }).click();
+  const dateInput = dialog.getByLabel('Date');
+  const previousDate = await dateInput.inputValue();
+  const editedDate = previousDate.slice(0, 8) + (previousDate.endsWith('-01') ? '02' : '01');
+  await dateInput.fill(editedDate);
+  await dialog.getByLabel('Amount').fill('3,50');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('.budget-cards-summary')).toContainText('Outstanding debt €31.50');
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await button('Budget').click();
+  if (await button('Show all recent transactions').isVisible())
+    await button('Show all recent transactions').click();
+  await expect(repayment).toContainText('€3.50');
+  await expect(repayment).toContainText(editedDate);
+  await expect(page.locator('.budget-cards-summary')).toContainText('Outstanding debt €31.50');
 });
 
 test('budget history, expandable feeds, card navigation and edit showcases', async ({ page }) => {
@@ -269,8 +314,10 @@ test('budget history, expandable feeds, card navigation and edit showcases', asy
   await page.mouse.up();
   await expect(page.locator('.budget-cards-slide.is-active')).toContainText('Travel');
   await expect(carousel).not.toHaveClass(/is-transitioning/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await button('Show card 1: Shopping').click();
   await expect(page.locator('.budget-cards-slide.is-active')).toContainText('Shopping');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await page.screenshot({ path: '.wrangler/budget-mobile-card.png' });
   expect(errors).toEqual([]);
 });

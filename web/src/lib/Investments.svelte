@@ -3,6 +3,7 @@
   import { onMount } from 'svelte';
   import { dayKey, formatDate } from './domain';
   import { planner } from './planner.svelte';
+  import { slidePill } from './motion';
   import { awaitInvestmentWrites, investmentWrite } from './investment-write';
   import { displayValue, investmentFormatter, marketKey, retryWait, type Holding, type MarketData, type Stock, type WatchStock } from './investments';
   import InvestmentChart from './InvestmentChart.svelte';
@@ -352,8 +353,8 @@
   {:else}
     <div class="investments-toolbar">
       <div class="investments-currency" role="group" aria-label="Display currency">
-        <button type="button" aria-pressed={currency === 'USD'} onclick={() => currency = 'USD'}>USD</button>
-        <button type="button" aria-pressed={currency === 'EUR'} onclick={() => currency = 'EUR'}>EUR</button>
+        <button type="button" aria-pressed={currency === 'USD'} onclick={(e) => slidePill(e.currentTarget, () => currency = 'USD')}>USD</button>
+        <button type="button" aria-pressed={currency === 'EUR'} onclick={(e) => slidePill(e.currentTarget, () => currency = 'EUR')}>EUR</button>
       </div>
       <div class="investments-toolbar-actions">
         <button class="budget-button" onclick={() => refreshing ? refreshControl?.abort() : void refresh()} disabled={loading || (!refreshing && !holdings.length && !watchlist.length)}>{refreshing ? 'Stop refreshing' : 'Refresh prices'}</button>

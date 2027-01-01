@@ -171,6 +171,13 @@ export const command: z.ZodType<Command> = z.discriminatedUnion('op', [
     date
   }),
   z.strictObject({
+    op: z.literal('card_repayment_edit'),
+    id,
+    version: z.string().min(1).max(60),
+    amount: text(32),
+    date
+  }),
+  z.strictObject({
     op: z.literal('shopping'),
     list: z.string().trim().min(1).pipe(text(500)),
     rows: z

@@ -16,6 +16,7 @@
   let message = $state('');
   let itemInput = $state<HTMLInputElement>();
   let categoryInput = $state<HTMLInputElement>();
+  let addItemButton = $state<HTMLButtonElement>();
   const rows = $derived(entries.filter((e) => !e.details.entity_type));
   const categories = $derived(
     [...new Set(entries.flatMap((e) =>
@@ -37,6 +38,12 @@
     message = '';
     await tick();
     categoryInput?.focus();
+  }
+  async function closeItem() {
+    adding = false;
+    message = '';
+    await tick();
+    addItemButton?.focus();
   }
   async function addItem(event: SubmitEvent) {
     event.preventDefault();
@@ -95,16 +102,7 @@
       <p><Odometer value={rows.filter((item) => !item.completed).length} /> left to pick up</p>
     </div>
     <div class="shopping-actions">
-      <button type="button" class="shopping-add" onclick={() => openItem()}>+ Add item</button>
       <button type="button" class="shopping-add" onclick={openCategory}>+ Add category</button>
-      <Hold
-        label={rows.length ? 'delete all' : 'delete list'}
-        class="shopping-clear"
-        disabled={p.busy}
-        confirmation={'Delete "' + name + '" and its ' + rows.length + ' items? This cannot be undone.'}
-        ariaLabel={'Hold to delete ' + name + ' and its items, or activate for a confirmation prompt'}
-        action={() => p.act({ op: 'clear', list: name, ids: entries.map((e) => e.id) })}
-      />
     </div>
   </div>
   {#snippet itemRow(item: Item)}
@@ -137,6 +135,9 @@
       {/each}
     </ul>
   {/each}
+  {#if !adding}
+    <button type="button" class="shopping-add shopping-add-item" bind:this={addItemButton} aria-label={'Add item to ' + name} onclick={() => openItem()}>+</button>
+  {/if}
   {#if addingCategory}
     <form class="shopping-inline" onsubmit={addCategory}>
       <label>Category name<input bind:this={categoryInput} bind:value={categoryName} maxlength="200" required /></label>
@@ -158,9 +159,19 @@
       </div>
       <div class="shopping-inline-actions">
         <button type="submit" class="shopping-add" disabled={p.busy}>Add item</button>
-        <button type="button" class="shopping-clear" onclick={() => { adding = false; message = ''; }}>Done</button>
+        <button type="button" class="shopping-clear" onclick={closeItem}>Done</button>
       </div>
     </form>
   {/if}
   {#if message}<p role="alert" class="error">{message}</p>{/if}
+  <div class="shopping-board-footer">
+    <Hold
+      label={rows.length ? 'delete all' : 'delete list'}
+      class="shopping-clear"
+      disabled={p.busy}
+      confirmation={'Delete "' + name + '" and its ' + rows.length + ' items? This cannot be undone.'}
+      ariaLabel={'Hold to delete ' + name + ' and its items, or activate for a confirmation prompt'}
+      action={() => p.act({ op: 'clear', list: name, ids: entries.map((e) => e.id) })}
+    />
+  </div>
 </section>

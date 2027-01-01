@@ -48,7 +48,7 @@ test('named shopping lists keep empty markers and toggle through the details pan
   await button('Save list').click();
   const emptyBoard = page.locator('.shopping-board').filter({ hasText: empty });
   await expect(emptyBoard).toContainText('0 left to pick up');
-  await emptyBoard.getByRole('button', { name: '+ Add item' }).click();
+  await emptyBoard.getByRole('button', { name: 'Add item to ' + empty }).click();
   await emptyBoard.getByLabel('Item', { exact: true }).fill('Tea');
   await emptyBoard.getByRole('button', { name: 'Add item', exact: true }).click();
   await emptyBoard.getByRole('button', { name: 'Done' }).click();
@@ -57,6 +57,72 @@ test('named shopping lists keep empty markers and toggle through the details pan
   await expect(emptyBoard).toContainText('0 left to pick up');
   await expect(page.locator('.sync-status')).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
+test('shopping search keeps whole lists and bottom controls work on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const id = Date.now();
+  const first = 'Search market ' + id;
+  const second = 'Search bakery ' + id;
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const dialog = page.getByRole('dialog');
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+  await button('Menu').click();
+  await button('Shopping').click();
+  for (const [name, title, category] of [[first, 'Papaya', 'Fruit'], [second, 'Baguette', 'Bread']]) {
+    await button('Add shopping list').click();
+    await dialog.getByLabel('Shopping list name').fill(name);
+    await dialog.getByLabel('Item', { exact: true }).fill(title);
+    await dialog.getByLabel('Category (optional)').fill(category);
+    await button('Save list').click();
+  }
+  const board = page.locator('.shopping-board').filter({ hasText: first });
+  const plus = board.getByRole('button', { name: 'Add item to ' + first });
+  const clear = board.getByRole('button', { name: 'Hold to delete ' + first + ' and its items, or activate for a confirmation prompt' });
+  await expect(board).toHaveCSS('background-color', 'rgb(44, 42, 34)');
+  await expect(board).toHaveCSS('border-top-width', '1px');
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+  await expect(board).toHaveCSS('background-color', 'rgb(255, 252, 239)');
+  await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+  await expect(board.locator('.shopping-board-header').getByRole('button', { name: /Add item|delete/i })).toHaveCount(0);
+  await expect(board.locator('.shopping-board-footer')).toContainText('Hold to delete all');
+  await plus.click();
+  await expect(board.getByLabel('Item', { exact: true })).toBeFocused();
+  await board.getByLabel('Item', { exact: true }).fill('Pears');
+  await board.getByRole('button', { name: 'Add item', exact: true }).click();
+  await board.getByRole('button', { name: 'Done' }).click();
+  await expect(plus).toBeFocused();
+  const search = page.getByRole('searchbox', { name: 'Search shopping lists' });
+  await search.fill('papa');
+  await expect(board).toBeVisible();
+  await expect(board).toContainText('Pears');
+  await expect(page.locator('.shopping-board').filter({ hasText: second })).toHaveCount(0);
+  await search.fill('fruit');
+  await expect(board).toBeVisible();
+  await search.fill('nothing-matches-' + id);
+  await expect(page.getByRole('status').filter({ hasText: 'No matching shopping lists' })).toBeVisible();
+  await search.fill(first.toUpperCase());
+  await clear.click();
+  await expect(board).toBeVisible();
+  page.once('dialog', (prompt) => prompt.dismiss());
+  await clear.evaluate((element: HTMLButtonElement) => element.click());
+  await expect(board).toBeVisible();
+  await clear.focus();
+  await page.keyboard.down('Space');
+  await page.waitForTimeout(1400);
+  await page.keyboard.up('Space');
+  await expect(board).toHaveCount(0);
+  await search.fill('');
+  await expect(page.locator('.shopping-board').filter({ hasText: second })).toBeVisible();
+  await expect(page.locator('.sync-status')).toHaveCount(0);
+  await page.reload();
+  await page.waitForLoadState('networkidle');
+  await button('Menu').click();
+  await button('Shopping').click();
+  await expect(board).toHaveCount(0);
+  await expect(page.locator('.shopping-board').filter({ hasText: second })).toBeVisible();
 });
 
 test('shopping categories and inline rows persist with legacy uncategorized items', async ({ page }) => {
