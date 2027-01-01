@@ -187,6 +187,11 @@
 .budget-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 20px 0; }
 .budget-form-grid label { display: grid; gap: 6px; font-size: .83rem; font-weight: 700; }
 .budget-form-grid :is(input, select) { width: 100%; min-width: 0; padding: 10px; border: 1px solid var(--budget-border); border-radius: 10px; background: var(--budget-bg); color: var(--budget-ink); font: inherit; }
+.budget-amount-row { display: flex; grid-column: 1 / -1; align-items: end; gap: 8px; }
+.budget-amount-row label { flex: 0 1 calc((100% - 14px) / 2); }
+.budget-amount-row input, .budget-amount-row .budget-max-button { height: 42px; }
+.budget-dialog .budget-max-button { flex: none; padding: 10px 14px; border-color: #79bbaa; background: #e4f5ed; color: #176f5b; }
+.budget-dialog .budget-max-button:hover:not(:disabled) { border-color: #176f5b; background: #d3eee2; color: #115c4b; }
 .budget-dialog-actions { justify-content: flex-end; flex-wrap: wrap; }
 .budget-delete { margin-right: auto; color: #bc304e; }
 .budget-error { color: #c02546; font-size: .85rem; }
@@ -197,6 +202,8 @@
 }
 [data-theme="dark"] .budget-primary { background: #edf0f0; border-color: #edf0f0; color: #171b1c; }
 [data-theme="dark"] .budget-primary:hover:not(:disabled) { background: #d7dddd; color: #171b1c; }
+[data-theme="dark"] .budget-dialog .budget-max-button { border-color: #25866f; background: #173c30; color: #a4e7d0; }
+[data-theme="dark"] .budget-dialog .budget-max-button:hover:not(:disabled) { border-color: #79d8bb; background: #205040; color: #d2f6e8; }
 [data-theme="dark"] .budget-range-button.is-active { color: #171b1c; }
 [data-theme="dark"] .budget-income strong, [data-theme="dark"] .budget-positive { color: #79d8bb; }
 [data-theme="dark"] .budget-progress-fill { background: rgba(121, 216, 187, .28); }
@@ -226,6 +233,7 @@
   .budget-chart-switch-button { padding-inline: 4px; font-size: .625rem; }
   .budget-range-button { min-width: 27px; padding-inline: 3px; }
   .budget-form-grid { grid-template-columns: 1fr; }
+  .budget-amount-row label { flex: 1; }
   .budget-transaction { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) {

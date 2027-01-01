@@ -67,6 +67,7 @@ export interface Details {
   parent_id?: string;
   activity_type?: string;
   vehicle?: string;
+  vehicle_type?: 'car' | 'motorcycle';
   make?: string;
   model?: string;
   registration?: string;

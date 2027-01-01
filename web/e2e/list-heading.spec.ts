@@ -78,11 +78,12 @@ test('heading counts update without counting shopping rows or record activities'
 
   await button('Vehicles').click();
   await button('Add vehicle').click();
+  await dialog.getByRole('radio', { name: 'Car', exact: true }).click();
   await dialog.getByLabel('Vehicle name', { exact: true }).fill('My vehicle');
   await button('Save').click();
   await expect(count).toHaveText('1 record');
   await page.locator('.records-card').filter({ hasText: 'My vehicle' })
-    .getByRole('button', { name: 'Add element to car' }).click();
+    .getByRole('button', { name: 'Add element to vehicle' }).click();
   await dialog.getByLabel('Element name').fill('Service');
   await button('Save').click();
   await expect(count).toHaveText('1 record');

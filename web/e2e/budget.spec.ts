@@ -144,6 +144,40 @@ test('credit card charges and repayments update the ledger without double-counti
   expect(await worth()).toBeCloseTo(beforeWorth - 25);
 });
 
+test('repayment Max is compact, aligned and highlighted across themes and sizes', async ({ page }) => {
+  const dialog = page.getByRole('dialog');
+  await page.goto('/?preview=1');
+  await page.getByRole('button', { name: 'Budget', exact: true }).click();
+  await page.getByRole('button', { name: 'Add card', exact: true }).click();
+  await dialog.getByLabel('Card nickname').fill('Max layout');
+  await dialog.getByLabel('Expiry month (MM)').fill('02');
+  await dialog.getByLabel('Expiry year (YYYY)').fill('2028');
+  await dialog.getByLabel('Credit limit').fill('100');
+  await dialog.getByLabel('Outstanding debt').fill('24.75');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('button', { name: 'Actions for Max layout' }).click();
+  await dialog.getByRole('button', { name: 'Repay Debt', exact: true }).click();
+  const amount = dialog.getByLabel('Amount');
+  const max = dialog.getByRole('button', { name: 'Max', exact: true });
+  for (const width of [320, 375, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+      const inputBox = await amount.boundingBox();
+      const buttonBox = await max.boundingBox();
+      expect(inputBox && buttonBox).toBeTruthy();
+      expect(Math.abs(inputBox!.y - buttonBox!.y)).toBeLessThan(1);
+      expect(Math.abs(inputBox!.height - buttonBox!.height)).toBeLessThan(1);
+      expect(buttonBox!.x).toBeGreaterThanOrEqual(inputBox!.x + inputBox!.width);
+      expect(buttonBox!.width).toBeLessThan(90);
+      expect(buttonBox!.x + buttonBox!.width).toBeLessThanOrEqual(width);
+      await expect(max).toHaveCSS('color', theme === 'dark' ? 'rgb(164, 231, 208)' : 'rgb(23, 111, 91)');
+    }
+  }
+  await max.click();
+  await expect(amount).toHaveValue('24.75');
+});
+
 test('credit card actions persist with local bindings', async ({ page }) => {
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const dialog = page.getByRole('dialog');

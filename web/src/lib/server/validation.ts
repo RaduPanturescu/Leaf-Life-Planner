@@ -22,7 +22,7 @@ const fields: Record<string, string[]> = {
   budget: ['amount', 'direction']
 };
 const profiles: Record<string, string[]> = {
-  vehicle: ['vehicle', 'make', 'model', 'registration', 'year', 'mileage'],
+  vehicle: ['vehicle', 'vehicle_type', 'make', 'model', 'registration', 'year', 'mileage'],
   document: ['document_type', 'reference', 'issued_date', 'expiry_date', 'reminder_days'],
   pet: ['pet_name', 'birthday', 'species', 'breed', 'color', 'neutered', 'chipped']
 };
@@ -97,6 +97,7 @@ export function validDetails(i: Draft) {
       return false;
   }
   if (d.direction && !['income', 'expense'].includes(d.direction)) return false;
+  if (d.vehicle_type !== undefined && !['car', 'motorcycle'].includes(d.vehicle_type)) return false;
   if (d.record_type && !['maintenance', 'repair', 'vehicle'].includes(d.record_type)) return false;
   if (d.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(d.time)) return false;
   for (const value of [d.issued_date, d.expiry_date, d.birthday])

@@ -149,6 +149,16 @@ test('vehicle profile details show only the four ordered vehicle facts', () => {
   legacy.details = { vehicle: 'Legacy car' };
   assert.ok(showcaseFacts(legacy, true).some(([label]) => label === 'Vehicle'));
 });
+test('vehicle profile types accept legacy records and reject invalid or misplaced types', () => {
+  const vehicle = { ...blank('vehicle'), title: 'Vehicle', details: { entity_type: 'record' } };
+  for (const vehicle_type of [undefined, 'car', 'motorcycle']) {
+    const details = vehicle_type ? { ...vehicle.details, vehicle_type } : vehicle.details;
+    assert.equal(draft.safeParse({ ...vehicle, details }).success, true);
+  }
+  assert.equal(draft.safeParse({ ...vehicle, details: { ...vehicle.details, vehicle_type: 'plane' } }).success, false);
+  assert.equal(draft.safeParse({ ...blank('vehicle'), title: 'Old entry', details: { vehicle_type: 'car' } }).success, false);
+  assert.equal(draft.safeParse({ ...blank('pet'), title: 'Pet', details: { entity_type: 'record', vehicle_type: 'car' } }).success, false);
+});
 test('pet profiles show only pet facts and project annual birthdays into the calendar', () => {
   const pet = item('pet', null);
   pet.title = 'Blacky';

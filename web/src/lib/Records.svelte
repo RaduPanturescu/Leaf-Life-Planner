@@ -3,6 +3,7 @@
   import { recordNames, recordFacts } from './fields';
   import type { Item } from './model';
   import Odometer from './Odometer.svelte';
+  import VehicleIcon from './VehicleIcon.svelte';
   import { matchesListSearch } from './list-search';
   const p = planner();
   const noun = $derived(recordNames[p.view as keyof typeof recordNames]);
@@ -91,6 +92,7 @@
       {#if parent.kind === 'pet' && parent.files[0]}
         <img class="records-pet-avatar" src={p.src(parent.files[0].id)} alt="" loading="lazy" />
       {/if}
+      {#if parent.kind === 'vehicle'}<VehicleIcon type={parent.details.vehicle_type} />{/if}
       <strong>{parent.title}</strong>
       <span class="records-muted">
         <Odometer value={count} />

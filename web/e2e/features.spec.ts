@@ -16,6 +16,8 @@ test('saved finances, birthday image and linked profile activities', async ({ pa
   await editor.getByLabel('Transaction name').fill('Food ' + id);
   await editor.getByLabel('Amount').fill('13.59');
   await save();
+  const allTransactions = page.getByRole('button', { name: 'Show all recent transactions' });
+  if (await allTransactions.isVisible()) await allTransactions.click();
   await expect(page.getByText('Food ' + id)).toBeVisible();
   await expect(page.locator('.sync-status')).toHaveCount(0);
   await page.screenshot({ path: '.wrangler/budget.png' });
@@ -40,6 +42,7 @@ test('saved finances, birthday image and linked profile activities', async ({ pa
   await expect(page.getByText('Friend ' + id)).toBeVisible();
   await btn('Vehicles').click();
   await btn('Add vehicle').click();
+  await editor.getByRole('radio', { name: 'Car', exact: true }).click();
   await editor.getByLabel('Vehicle name', { exact: true }).fill('Car ' + id);
   await expect(editor.getByLabel('Mileage')).toHaveAttribute('inputmode', 'numeric');
   await editor.getByLabel('Mileage').fill('2400');
@@ -47,7 +50,7 @@ test('saved finances, birthday image and linked profile activities', async ({ pa
   await page
     .locator('details.records-card')
     .filter({ hasText: 'Car ' + id })
-    .getByRole('button', { name: 'Add element to car' })
+    .getByRole('button', { name: 'Add element to vehicle' })
     .click();
   await editor.getByLabel('Element name', { exact: true }).fill('Oil ' + id);
   await save();

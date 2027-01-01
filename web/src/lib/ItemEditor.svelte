@@ -8,6 +8,7 @@
   import Hold from './Hold.svelte';
   import Attachments from './Attachments.svelte';
   import ItemFields from './ItemFields.svelte';
+  import VehicleIcon from './VehicleIcon.svelte';
   import { TASK_SLOTS_MAX_BYTES, parseTaskSlots, serializeTaskSlots } from './ongoing';
   import { formatDurationInput, formatMinutes, parseTaskDuration } from './time';
   let { editor }: { editor: EditorState } = $props();
@@ -35,6 +36,7 @@
   const medication = kind === 'medication';
   const record = untrack(() => draft.details.entity_type === 'record');
   const activity = untrack(() => draft.details.entity_type === 'activity');
+  const vehicleWizard = record && kind === 'vehicle' && !source;
   const generic = !record && !activity && !birthday && !medication;
   const noun = recordNames[kind as keyof typeof recordNames];
   const parent = $derived(
@@ -89,6 +91,7 @@
   let working = $state(false);
   let saving = $state(false);
   let message = $state('');
+  let vehicleStep = $state(0);
   let photoChanged = false;
   const locked = $derived(saving || p.busy || working);
 
@@ -118,6 +121,12 @@
     dialog
       .querySelector<HTMLButtonElement>(next ? '.showcase-back' : '.showcase-actions .showcase-edit')
       ?.focus({ preventScroll: true });
+  }
+  async function showVehicleStep(step: number) {
+    vehicleStep = step;
+    message = '';
+    await tick();
+    dialog.querySelector<HTMLElement>(step ? 'input[name="name"]' : 'input[name="vehicle_type"]')?.focus();
   }
   function close() {
     dialog.close();
@@ -168,6 +177,11 @@
     event.preventDefault();
     if (locked || !editing) return;
     message = '';
+    if (vehicleWizard && vehicleStep === 0) {
+      if (!draft.details.vehicle_type) message = 'Choose a vehicle type.';
+      else await showVehicleStep(1);
+      return;
+    }
     const item = $state.snapshot(draft);
     item.title = item.title.trim();
     if (!item.date) item.date = null;
@@ -273,7 +287,10 @@
   id={generic ? 'item-dialog' : undefined}
   class={{
     'has-showcase': !!source,
-    'records-dialog': record || activity || medication,
+    'records-dialog': (record || activity || medication) && !vehicleWizard,
+    'loan-dialog': vehicleWizard,
+    'loan-wizard': vehicleWizard,
+    'vehicle-wizard': vehicleWizard,
     'medication-dialog': medication,
     'birthday-dialog': birthday
   }}
@@ -308,6 +325,47 @@
       aria-busy={saving}
       onsubmit={submit}
     >
+      {#if vehicleWizard}
+        <div class="loan-dialog-heading" id="dialog-title">Add vehicle</div>
+        <p class="loan-wizard-progress" aria-live="polite">Step {vehicleStep + 1} of 2</p>
+        <progress class="loan-wizard-bar" aria-label="Vehicle setup progress" max="2" value={vehicleStep + 1}></progress>
+        <div class="loan-wizard-content">
+          <h2 class="loan-wizard-title">{vehicleStep === 0 ? 'What kind of vehicle?' : 'Vehicle details'}</h2>
+          {#if vehicleStep === 0}
+            <fieldset class="loan-wizard-choices">
+              <legend>Vehicle type</legend>
+              {#each [['car', 'Car'], ['motorcycle', 'Motorcycle / scooter']] as [value, label]}
+                <label class="loan-wizard-choice">
+                  <input type="radio" name="vehicle_type" {value}
+                    checked={draft.details.vehicle_type === value}
+                    onclick={() => {
+                      if (value === 'car' || value === 'motorcycle') draft.details.vehicle_type = value;
+                      void showVehicleStep(1);
+                    }} />
+                  <span aria-hidden="true"><VehicleIcon type={value === 'car' ? 'car' : 'motorcycle'} /></span>
+                  <span><strong>{label}</strong></span>
+                </label>
+              {/each}
+            </fieldset>
+          {:else}
+            <fieldset class="records-fieldset" disabled={saving || p.busy}>
+              <ItemFields bind:draft existing={false} />
+            </fieldset>
+          {/if}
+        </div>
+        {#if message}<p class="loan-error" role="alert">{message}</p>{/if}
+        <div class="loan-dialog-actions">
+          <button type="button" class="loan-button" disabled={locked} onclick={close}>Cancel</button>
+          <div class="loan-wizard-navigation">
+            {#if vehicleStep > 0}
+              <button type="button" class="loan-button" disabled={locked} onclick={() => showVehicleStep(0)}>Back</button>
+            {/if}
+            <button type="submit" class="loan-button loan-primary" disabled={locked}>
+              {vehicleStep === 0 ? 'Next' : saving ? 'Saving…' : 'Save'}
+            </button>
+          </div>
+        </div>
+      {:else}
       {#if source}
         <button type="button" class="showcase-back" disabled={locked} onclick={() => showEditor(false)}>
           ← Back to details
@@ -395,6 +453,7 @@
                     : 'Save'}
         </button>
       </div>
+      {/if}
     </form>
   </div>
 </dialog>

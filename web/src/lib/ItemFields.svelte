@@ -160,6 +160,20 @@
             : 'Document name'}
       <input type="text" name="name" maxlength="200" required bind:value={draft.title} />
     </label>
+    {#if record && kind === 'vehicle' && existing}
+      <label>
+        Vehicle type
+        <select name="vehicle_type" value={d.vehicle_type ?? ''} onchange={(event) => {
+          const value = event.currentTarget.value;
+          if (value === 'car' || value === 'motorcycle') d.vehicle_type = value;
+          else delete d.vehicle_type;
+        }}>
+          <option value="">Not specified</option>
+          <option value="car">Car</option>
+          <option value="motorcycle">Motorcycle / scooter</option>
+        </select>
+      </label>
+    {/if}
     {#if activity}
       <label>
         Type<select name="activity_type" bind:value={d.activity_type}>

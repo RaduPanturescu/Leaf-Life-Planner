@@ -71,26 +71,28 @@
       {#if message}<p class="budget-error" role="alert">{message}</p>{/if}
       <fieldset class="budget-editor-fieldset" disabled={saving}>
         <div class="budget-form-grid">
-          <label>
-            Amount (€)<input
-              name="amount"
-              type="text"
-              inputmode="decimal"
-              pattern={'[0-9]{1,10}([.,][0-9]{1,2})?'}
-              title="Enter an amount with up to two decimal places."
-              bind:value={amount}
-              required
-            />
-          </label>
-          {#if action === 'repay'}
-            <button
-              type="button"
-              class="budget-button"
-              onclick={() => (amount = ((cents(card.details.debt) ?? 0) / 100).toFixed(2))}
-            >
-              Max
-            </button>
-          {/if}
+          <div class={{ 'budget-amount-row': action === 'repay' }}>
+            <label>
+              Amount (€)<input
+                name="amount"
+                type="text"
+                inputmode="decimal"
+                pattern={'[0-9]{1,10}([.,][0-9]{1,2})?'}
+                title="Enter an amount with up to two decimal places."
+                bind:value={amount}
+                required
+              />
+            </label>
+            {#if action === 'repay'}
+              <button
+                type="button"
+                class="budget-button budget-max-button"
+                onclick={() => (amount = ((cents(card.details.debt) ?? 0) / 100).toFixed(2))}
+              >
+                Max
+              </button>
+            {/if}
+          </div>
           <label>Date<input name="date" type="date" value={p.today} required /></label>
         </div>
         <div class="budget-dialog-actions">

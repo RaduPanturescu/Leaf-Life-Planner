@@ -171,6 +171,7 @@ test('vehicle information shows the four requested facts without removing editab
   await page.getByRole('button', { name: 'Vehicles', exact: true }).click();
   await page.getByRole('button', { name: 'Add vehicle' }).click();
   const dialog = page.getByRole('dialog');
+  await dialog.getByRole('radio', { name: 'Car', exact: true }).click();
   await dialog.getByLabel('Vehicle name', { exact: true }).fill('My car');
   await dialog.getByLabel('Brand').fill('Peugeot');
   await dialog.getByLabel('Model').fill('206');
@@ -179,12 +180,86 @@ test('vehicle information shows the four requested facts without removing editab
   await dialog.getByLabel('Registration').fill('ABC123');
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   const record = page.locator('.records-card').filter({ hasText: 'My car' });
-  await record.getByRole('button', { name: 'View car info' }).click();
+  await record.getByRole('button', { name: 'View vehicle info' }).click();
   const facts = dialog.locator('.showcase-fact');
   await expect(facts.locator('dt')).toHaveText(['Brand', 'Model', 'Year', 'Mileage']);
   await expect(facts.locator('dd')).toHaveText(['Peugeot', '206', '2025', '26000']);
   await dialog.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(dialog.getByLabel('Registration')).toHaveValue('ABC123');
+});
+
+test('vehicle wizard saves types, shows matching icons and lets older records be classified', async ({ page }) => {
+  const suffix = Date.now();
+  const legacy = `Unclassified vehicle ${suffix}`;
+  const car = `City car ${suffix}`;
+  const motorcycle = `Scooter ${suffix}`;
+  const dialog = page.getByRole('dialog');
+  const accountRequest = page.waitForRequest((request) => request.url().includes('/overdue-prompts?'));
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+  const account = (await accountRequest).headers()['x-leaf-account'];
+  expect(account).toBeTruthy();
+  const created = await page.evaluate(async ({ title, account }) => {
+    const form = new FormData();
+    form.set('command', JSON.stringify({
+      op: 'save', item: { kind: 'vehicle', title, date: null, priority: 'low',
+        completed: false, notes: '', details: { entity_type: 'record', vehicle: title } }, keep: []
+    }));
+    return (await fetch('/action', { method: 'POST', body: form, headers: { 'x-leaf-account': account } })).ok;
+  }, { title: legacy, account });
+  expect(created).toBe(true);
+  await page.reload();
+  await page.getByRole('button', { name: 'Vehicles', exact: true }).click();
+  const legacyCard = page.locator('.records-card').filter({ hasText: legacy });
+  await expect(legacyCard.locator('.records-summary .vehicle-icon')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Add vehicle' }).click();
+  await expect(dialog.getByText('Step 1 of 2')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Next' }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('Choose a vehicle type.');
+  await dialog.getByRole('radio', { name: 'Car', exact: true }).click();
+  await expect(dialog.getByText('Step 2 of 2')).toBeVisible();
+  await dialog.getByLabel('Vehicle name', { exact: true }).fill(car);
+  await dialog.getByLabel('Brand').fill('Example');
+  await dialog.getByRole('button', { name: 'Back' }).click();
+  await dialog.getByRole('radio', { name: 'Car', exact: true }).click();
+  await expect(dialog.getByLabel('Vehicle name', { exact: true })).toHaveValue(car);
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+
+  await page.getByRole('button', { name: 'Add vehicle' }).click();
+  await dialog.getByRole('radio', { name: 'Motorcycle / scooter' }).click();
+  await dialog.getByLabel('Vehicle name', { exact: true }).fill(motorcycle);
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.reload();
+  await page.getByRole('button', { name: 'Vehicles', exact: true }).click();
+  const carCard = page.locator('.records-card').filter({ hasText: car });
+  const motorcycleCard = page.locator('.records-card').filter({ hasText: motorcycle });
+  await expect(carCard.locator('summary').first().getByRole('img', { name: 'Car' })).toBeVisible();
+  await expect(motorcycleCard.locator('summary').first().getByRole('img', { name: 'Motorcycle or scooter' })).toBeVisible();
+  for (const width of [1280, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+      for (const card of [carCard, motorcycleCard]) {
+        const summary = card.locator('summary').first();
+        const icon = await summary.locator('.vehicle-icon').boundingBox();
+        const name = await summary.locator('strong').boundingBox();
+        expect(icon && name && icon.x + icon.width <= name.x).toBe(true);
+      }
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  if (!(await legacyCard.evaluate((element: HTMLDetailsElement) => element.open)))
+    await legacyCard.locator('summary').first().click();
+  await legacyCard.getByRole('button', { name: 'View vehicle info' }).click();
+  await dialog.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(dialog.getByLabel('Vehicle type')).toHaveValue('');
+  await dialog.getByLabel('Vehicle type').selectOption('motorcycle');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(legacyCard.locator('summary').first().getByRole('img', { name: 'Motorcycle or scooter' })).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'Vehicles', exact: true }).click();
+  await expect(legacyCard.locator('summary').first().getByRole('img', { name: 'Motorcycle or scooter' })).toBeVisible();
 });
 
 test('pet birthdays appear annually in the calendar without adding an anniversary', async ({ page }) => {
