@@ -124,7 +124,41 @@ test('D1 and R2 with separate owners and a protected admin', async (t) => {
   assert.equal((await planner(db, b.id)).find((item) => item.id === originalTask.id)?.details.task_slots,
     scheduledTask.details.task_slots);
   assert.equal((await planner(db, a.id)).some((item) => item.id === originalTask.id), false);
+  await mutate(env, b, { op: 'save', item: { ...scheduledTask, title: 'Second ongoing task' }, keep: [] });
+  const tasks = (await planner(db, b.id)).filter((item) => [ongoing.title, 'Second ongoing task'].includes(item.title));
+  assert.equal(tasks.length, 2);
+  const changes = tasks.map(({ id, updated_at, created_at, files, ...item }) => ({
+    id, version: updated_at, item: { ...item, notes: 'must not be changed' }
+  }));
+  const taskSchedule = tasks.map(({ id, updated_at }) => ({ id, version: updated_at }));
+  const replacement = serializeTaskSlots([{
+    id: crypto.randomUUID(), date: '2026-12-24', time: '11:30', duration: 1, completed: false
+  }]);
+  for (const change of changes) change.item.details = { task_slots: replacement };
+  await assert.rejects(mutate(env, b, { op: 'task_adjust', items: changes, schedule: taskSchedule }));
+  await db.prepare('INSERT INTO time_sensitive_settings(owner,enabled) VALUES(?,1)').bind(b.id).run();
+  await assert.rejects(mutate(env, a, { op: 'task_adjust', items: changes, schedule: taskSchedule }));
+  await assert.rejects(mutate(env, b, {
+    op: 'task_adjust', items: [changes[0], { ...changes[1], version: 'stale' }], schedule: taskSchedule
+  }));
+  await assert.rejects(mutate(env, b, { op: 'task_adjust', items: changes, schedule: taskSchedule.slice(0, 1) }));
+  assert.equal((await planner(db, b.id)).find((item) => item.id === changes[0].id)?.details.task_slots,
+    scheduledTask.details.task_slots);
+  await mutate(env, b, { op: 'task_adjust', items: changes, schedule: taskSchedule });
+  const adjustedTasks = (await planner(db, b.id)).filter((item) => changes.some((change) => change.id === item.id));
+  assert.equal(adjustedTasks.every((item) => item.details.task_slots === replacement), true);
+  assert.equal(adjustedTasks.every((item) => item.notes !== 'must not be changed'), true);
+  const guarded = adjustedTasks[0];
+  const { id: guardedId, updated_at: guardedVersion, created_at: guardedCreated, files: guardedFiles, ...guardedDraft } = guarded;
+  const guardedSave = {
+    op: 'save' as const, id: guardedId, version: guardedVersion, item: guardedDraft,
+    keep: guardedFiles.map((file) => file.id), requireAdjusterDisabled: true
+  };
+  await assert.rejects(mutate(env, b, guardedSave));
+  await db.prepare('UPDATE time_sensitive_settings SET enabled=0 WHERE owner=?').bind(b.id).run();
+  await mutate(env, b, guardedSave);
   await mutate(env, b, { op: 'delete', id: originalTask.id });
+  await mutate(env, b, { op: 'delete', id: tasks.find((item) => item.id !== originalTask.id)!.id });
   const list = {
     op: 'shopping' as const,
     list: 'Trip',

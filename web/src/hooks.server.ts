@@ -4,7 +4,7 @@ import { error, type Handle, type HandleServerError } from '@sveltejs/kit';
 import { address, authenticate, identity, recordActivity } from '$lib/server/auth';
 import { defaultColors } from '$lib/model';
 const accountReads = new Set([
-  '/flight-settings', '/flights', '/flight-colors', '/investments', '/watchlist', '/investment-history'
+  '/flight-settings', '/time-sensitive-settings', '/flights', '/flight-colors', '/investments', '/watchlist', '/investment-history'
 ]);
 export const handle: Handle = async ({ event, resolve }) => {
   const { request, url, platform, locals } = event;

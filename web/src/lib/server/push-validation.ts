@@ -34,5 +34,7 @@ export const pushSettingsSchema = z.strictObject({
   eventEnabled: z.boolean(),
   todoEnabled: z.boolean(),
   eventTime: time,
-  todoTime: time
+  todoTime: time,
+  birthdayEnabled: z.boolean().optional(),
+  birthdayTime: time.optional()
 });

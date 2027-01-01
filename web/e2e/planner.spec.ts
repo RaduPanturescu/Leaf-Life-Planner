@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
+import { documentWizard } from './record-wizard';
 test('account, calendar, task, files and admin work with local bindings', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => console.error(e.message));
@@ -18,10 +19,6 @@ test('account, calendar, task, files and admin work with local bindings', async 
   const t = 'Read ' + Date.now();
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const edit = page.getByRole('dialog');
-  const save = async () => {
-    await button('Save').click();
-    await expect(edit).not.toBeVisible();
-  };
   await page.goto('/');
   await page.waitForLoadState('networkidle');
   await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
@@ -49,17 +46,23 @@ test('account, calendar, task, files and admin work with local bindings', async 
   await expect(button('Mark incomplete ' + t)).toBeVisible();
   await button('Documents').click();
   await button('Add document').click();
-  await edit.getByLabel('Document name').fill(t + ' document');
-  await edit.getByLabel('Expiry date').fill('2028-03-01');
   const pdf = await PDFDocument.create();
   pdf.addPage();
-  await edit.locator('input[type=file]').setInputFiles({
-    name: 'file.pdf',
-    mimeType: 'application/pdf',
-    buffer: Buffer.from(await pdf.save({ useObjectStreams: false }))
+  const buffer = Buffer.from(await pdf.save({ useObjectStreams: false }));
+  await documentWizard(edit, {
+    name: t + ' document',
+    expiry: '2028-03-01',
+    attach: async () => {
+      await edit.locator('input[type=file]').setInputFiles({
+        name: 'file.pdf', mimeType: 'application/pdf', buffer
+      });
+      await expect(edit.getByText('Preview PDF')).toBeVisible({ timeout: 15000 });
+      await edit.getByRole('button', { name: 'Back', exact: true }).click();
+      await edit.getByRole('button', { name: 'Next', exact: true }).click();
+      await expect(edit.getByText('Preview PDF')).toBeVisible();
+    }
   });
-  await expect(edit.getByText('Preview PDF')).toBeVisible({ timeout: 15000 });
-  await save();
+  await expect(edit).not.toBeVisible();
   const doc = page.locator('details.records-card').filter({ hasText: t + ' document' });
   await expect(doc.locator('a')).toBeVisible();
   await expect(doc.locator('a')).toHaveAttribute('href', /^\/file\//);

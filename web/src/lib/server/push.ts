@@ -1,10 +1,12 @@
 import { buildPushPayload } from '@block65/webcrypto-web-push';
 import { parseTaskSlots } from '../ongoing';
+import { birthdayDate, birthdayOccurrence, shift } from '../domain';
 import { validPushEndpoint } from './push-validation';
 
 type Subscription = {
   id: string; owner: string; endpoint: string; p256dh: string; auth: string;
-  timezone: string; event_enabled: number; todo_enabled: number; event_time: string; todo_time: string;
+  timezone: string; event_enabled: number; todo_enabled: number; birthday_enabled: number;
+  event_time: string; todo_time: string; birthday_time: string;
 };
 type Item = { id: string; kind: string; date: string | null; completed: number; details: string };
 type Delivery = { id: string; item: string; day: string; slot: string };
@@ -29,21 +31,43 @@ function slots(item: Item, day: string): string[] {
       .map((slot) => slot.id);
   } catch { return []; }
 }
+function birthdayTomorrow(item: Item, day: string) {
+  let date: string | null | undefined;
+  if (item.kind === 'anniversary') date = item.date;
+  else if (item.kind === 'pet') {
+    try {
+      const details = JSON.parse(item.details) as { entity_type?: string; birthday?: string };
+      if (details.entity_type === 'record') date = details.birthday;
+    } catch { return false; }
+  }
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+      !birthdayDate(date.slice(5, 7), date.slice(8))) return false;
+  const tomorrow = shift(day, 1);
+  return birthdayOccurrence(date, tomorrow.slice(0, 4)) === tomorrow;
+}
 
-export async function deliveryIsCurrent(db: D1Database, owner: string, deliveryId: string) {
+export async function deliveryKind(db: D1Database, owner: string, deliveryId: string): Promise<'birthday' | 'reminder' | null> {
   const row = await db.prepare(
     `SELECT d.id,d.item,d.day,d.slot,i.kind,i.date,i.completed,i.details,
-            s.event_enabled,s.todo_enabled,s.timezone
+            s.event_enabled,s.todo_enabled,s.birthday_enabled,s.timezone
      FROM push_deliveries d JOIN push_subscriptions s ON s.id=d.subscription
      JOIN users u ON u.id=s.owner JOIN items i ON i.id=d.item AND i.owner=s.owner
      WHERE d.id=? AND s.owner=? AND u.active=1 AND u.allowed=1`
-  ).bind(deliveryId, owner).first<Delivery & Item & { event_enabled: number; todo_enabled: number; timezone: string }>();
-  if (!row) return false;
-  try { if (localTime(Date.now(), row.timezone).day !== row.day) return false; }
-  catch { return false; }
-  if (row.kind === 'event') return !!row.event_enabled && !row.slot && row.date === row.day;
-  if (row.kind !== 'todo' || !row.todo_enabled || row.completed) return false;
-  return row.slot ? slots(row, row.day).includes(row.slot) : row.date === row.day;
+  ).bind(deliveryId, owner).first<Delivery & Item & {
+    event_enabled: number; todo_enabled: number; birthday_enabled: number; timezone: string;
+  }>();
+  if (!row) return null;
+  try { if (localTime(Date.now(), row.timezone).day !== row.day) return null; }
+  catch { return null; }
+  if (row.slot === 'birthday')
+    return row.birthday_enabled && birthdayTomorrow(row, row.day) ? 'birthday' : null;
+  if (row.kind === 'event')
+    return row.event_enabled && !row.slot && row.date === row.day ? 'reminder' : null;
+  if (row.kind !== 'todo' || !row.todo_enabled || row.completed) return null;
+  return (row.slot ? slots(row, row.day).includes(row.slot) : row.date === row.day) ? 'reminder' : null;
+}
+export async function deliveryIsCurrent(db: D1Database, owner: string, deliveryId: string) {
+  return (await deliveryKind(db, owner, deliveryId)) !== null;
 }
 
 async function send(db: D1Database, sub: Subscription, item: Item, day: string, slot: string,
@@ -103,7 +127,7 @@ export async function runScheduledPush(env: App.Platform['env'], scheduledTime: 
   const now = Date.now();
   if (Math.abs(now - scheduledTime) > 5 * 60000) return;
   const query = `FROM push_subscriptions s JOIN users u ON u.id=s.owner
-     WHERE u.active=1 AND u.allowed=1 AND (s.event_enabled=1 OR s.todo_enabled=1)`;
+     WHERE u.active=1 AND u.allowed=1 AND (s.event_enabled=1 OR s.todo_enabled=1 OR s.birthday_enabled=1)`;
   if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY || !env.VAPID_SUBJECT) {
     let active;
     try { active = await env.DB.prepare(`SELECT 1 ${query} LIMIT 1`).first(); }
@@ -121,17 +145,20 @@ export async function runScheduledPush(env: App.Platform['env'], scheduledTime: 
     catch { failed = true; continue; }
     const events = !!sub.event_enabled && due(sub.event_time, local.minute);
     const todos = !!sub.todo_enabled && due(sub.todo_time, local.minute);
-    if (!events && !todos) continue;
+    const birthdays = !!sub.birthday_enabled && due(sub.birthday_time, local.minute);
+    if (!events && !todos && !birthdays) continue;
     let items: D1Result<Item>;
     try {
       items = await env.DB.prepare(
         `SELECT id,kind,date,completed,details FROM items
-         WHERE owner=? AND ((kind='event' AND date=?) OR (kind='todo' AND completed=0 AND (date=? OR date IS NULL)))`
-      ).bind(sub.owner, local.day, local.day).all<Item>();
+         WHERE owner=? AND ((kind='event' AND date=?) OR (kind='todo' AND completed=0 AND (date=? OR date IS NULL))
+           OR (?=1 AND (kind='anniversary' OR kind='pet')))`
+      ).bind(sub.owner, local.day, local.day, Number(birthdays)).all<Item>();
     } catch { failed = true; continue; }
     for (const item of items.results) {
       const occurrences = item.kind === 'event' ? (events ? [''] : []) :
-        todos ? (item.date === local.day ? [''] : slots(item, local.day)) : [];
+        item.kind === 'todo' ? (todos ? (item.date === local.day ? [''] : slots(item, local.day)) : []) :
+        birthdays && birthdayTomorrow(item, local.day) ? ['birthday'] : [];
       for (const slot of occurrences) {
         try {
           failed = await send(env.DB, sub, item, local.day, slot, Date.now(), {

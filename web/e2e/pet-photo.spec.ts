@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { petWizard } from './record-wizard';
 
 test('pet portrait uploads, replaces and survives edits and reload', async ({ page }) => {
   const name = 'Pet ' + Date.now();
@@ -7,8 +8,7 @@ test('pet portrait uploads, replaces and survives edits and reload', async ({ pa
   await page.waitForLoadState('networkidle');
   await page.getByRole('button', { name: 'Pets', exact: true }).click();
   await page.getByRole('button', { name: 'Add pet' }).click();
-  await dialog.getByLabel('Pet name').fill(name);
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await petWizard(dialog, { name });
   const card = page.locator('.records-card').filter({ hasText: name });
   const portrait = card.locator('summary .records-pet-avatar');
   await expect(portrait).toHaveCount(0);
@@ -65,8 +65,7 @@ test('a failed pet photo save preserves the old photo and can be reviewed', asyn
   await page.waitForLoadState('networkidle');
   await page.getByRole('button', { name: 'Pets', exact: true }).click();
   await page.getByRole('button', { name: 'Add pet' }).click();
-  await dialog.getByLabel('Pet name').fill(name);
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await petWizard(dialog, { name });
   await expect(page.locator('.sync-status')).toHaveCount(0);
   const card = page.locator('.records-card').filter({ hasText: name });
   await card.getByRole('button', { name: 'View pet info' }).click();

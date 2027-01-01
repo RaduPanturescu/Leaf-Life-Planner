@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { vehicleWizard } from './record-wizard';
 test('saved finances, birthday image and linked profile activities', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -42,11 +43,8 @@ test('saved finances, birthday image and linked profile activities', async ({ pa
   await expect(page.getByText('Friend ' + id)).toBeVisible();
   await btn('Vehicles').click();
   await btn('Add vehicle').click();
-  await editor.getByRole('radio', { name: 'Car', exact: true }).click();
-  await editor.getByLabel('Vehicle name', { exact: true }).fill('Car ' + id);
-  await expect(editor.getByLabel('Mileage')).toHaveAttribute('inputmode', 'numeric');
-  await editor.getByLabel('Mileage').fill('2400');
-  await save();
+  await vehicleWizard(editor, { name: 'Car ' + id, mileage: '2400' });
+  await expect(editor).toBeHidden();
   await page
     .locator('details.records-card')
     .filter({ hasText: 'Car ' + id })

@@ -1,3 +1,11 @@
+self.addEventListener('install', (event) => {
+  event.waitUntil(self.skipWaiting());
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
 function database() {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open('leaf-push-shown', 1);
@@ -35,9 +43,14 @@ self.addEventListener('push', (event) => {
       const response = await fetch('/push/delivery?id=' + encodeURIComponent(data.id), {
         headers: { 'x-leaf-account': data.account }, credentials: 'same-origin', cache: 'no-store', redirect: 'error'
       });
-      if (!response.ok || !(await response.json()).current || !await claim(data.id)) return;
+      if (!response.ok) return;
+      const delivery = await response.json();
+      if (!delivery.current || !await claim(data.id)) return;
       await self.registration.showNotification('Leaf', {
-        body: 'You have a reminder in Leaf.', tag: data.id, icon: '/icon-192.png'
+        body: delivery.type === 'birthday'
+          ? 'A birthday is coming up tomorrow. Open Leaf for details.'
+          : 'You have a reminder in Leaf.',
+        tag: data.id, icon: '/icon-192.png'
       });
     } catch { /* Fail closed if the current account cannot be checked. */ }
   })());

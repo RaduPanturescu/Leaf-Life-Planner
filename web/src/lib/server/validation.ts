@@ -142,11 +142,13 @@ export const command: z.ZodType<Command> = z.discriminatedUnion('op', [
       version: z.string().max(60).optional(),
       installment: z.number().int().positive().optional(),
       paymentDate: date.optional(),
+      requireAdjusterDisabled: z.literal(true).optional(),
       keep: z.array(id).max(20)
     })
     .refine(
       (c) =>
         (!c.createId || (!c.id && !c.version)) &&
+        (!c.requireAdjusterDisabled || (c.item.kind === 'todo' && c.item.date === null && !!c.id && !!c.version)) &&
         (c.installment
           ? c.item.kind === 'loan' && !!c.id && !!c.version && !!c.paymentDate
           : !c.paymentDate)
@@ -178,6 +180,17 @@ export const command: z.ZodType<Command> = z.discriminatedUnion('op', [
     amount: text(32),
     date
   }),
+  z.strictObject({
+    op: z.literal('task_adjust'),
+    items: z.array(z.strictObject({
+      id,
+      version: z.string().min(1).max(60),
+      item: draft.refine((item) => item.kind === 'todo' && item.date === null)
+    })).min(1).max(1000),
+    schedule: z.array(z.strictObject({ id, version: z.string().min(1).max(60) })).max(10000)
+  }).refine((value) =>
+    new Set(value.items.map((item) => item.id)).size === value.items.length &&
+    new Set(value.schedule.map((item) => item.id)).size === value.schedule.length),
   z.strictObject({
     op: z.literal('shopping'),
     list: z.string().trim().min(1).pipe(text(500)),

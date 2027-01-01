@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { vehicleWizard } from './record-wizard';
 
 for (const width of [1440, 375, 320]) {
   test(`list counts sit beside the page title at ${width}px`, async ({ page }) => {
@@ -78,9 +79,7 @@ test('heading counts update without counting shopping rows or record activities'
 
   await button('Vehicles').click();
   await button('Add vehicle').click();
-  await dialog.getByRole('radio', { name: 'Car', exact: true }).click();
-  await dialog.getByLabel('Vehicle name', { exact: true }).fill('My vehicle');
-  await button('Save').click();
+  await vehicleWizard(dialog, { name: 'My vehicle' });
   await expect(count).toHaveText('1 record');
   await page.locator('.records-card').filter({ hasText: 'My vehicle' })
     .getByRole('button', { name: 'Add element to vehicle' }).click();

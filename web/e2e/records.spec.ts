@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { next, skip, petWizard, vehicleWizard } from './record-wizard';
 
 test('named shopping lists keep empty markers and toggle through the details panel', async ({
   page
@@ -171,14 +172,9 @@ test('vehicle information shows the four requested facts without removing editab
   await page.getByRole('button', { name: 'Vehicles', exact: true }).click();
   await page.getByRole('button', { name: 'Add vehicle' }).click();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('radio', { name: 'Car', exact: true }).click();
-  await dialog.getByLabel('Vehicle name', { exact: true }).fill('My car');
-  await dialog.getByLabel('Brand').fill('Peugeot');
-  await dialog.getByLabel('Model').fill('206');
-  await dialog.getByLabel('Year').fill('2025');
-  await dialog.getByLabel('Mileage').fill('26000');
-  await dialog.getByLabel('Registration').fill('ABC123');
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await vehicleWizard(dialog, {
+    name: 'My car', brand: 'Peugeot', model: '206', plate: 'ABC123', year: '2025', mileage: '26000'
+  });
   const record = page.locator('.records-card').filter({ hasText: 'My car' });
   await record.getByRole('button', { name: 'View vehicle info' }).click();
   const facts = dialog.locator('.showcase-fact');
@@ -214,22 +210,32 @@ test('vehicle wizard saves types, shows matching icons and lets older records be
   await expect(legacyCard.locator('.records-summary .vehicle-icon')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Add vehicle' }).click();
-  await expect(dialog.getByText('Step 1 of 2')).toBeVisible();
+  await expect(dialog.getByText('Step 1 of 7')).toBeVisible();
   await dialog.getByRole('button', { name: 'Next' }).click();
   await expect(dialog.getByRole('alert')).toHaveText('Choose a vehicle type.');
   await dialog.getByRole('radio', { name: 'Car', exact: true }).click();
-  await expect(dialog.getByText('Step 2 of 2')).toBeVisible();
+  await expect(dialog.getByText('Step 2 of 7')).toBeVisible();
   await dialog.getByLabel('Vehicle name', { exact: true }).fill(car);
+  await next(dialog);
   await dialog.getByLabel('Brand').fill('Example');
   await dialog.getByRole('button', { name: 'Back' }).click();
-  await dialog.getByRole('radio', { name: 'Car', exact: true }).click();
   await expect(dialog.getByLabel('Vehicle name', { exact: true })).toHaveValue(car);
+  await next(dialog);
+  await expect(dialog.getByLabel('Brand')).toHaveValue('Example');
+  await next(dialog);
+  await skip(dialog);
+  await skip(dialog);
+  await skip(dialog);
+  const mileage = dialog.getByLabel('Mileage (km)', { exact: true });
+  await mileage.fill('-1');
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(mileage).toBeVisible();
+  expect(await mileage.evaluate((input: HTMLInputElement) => input.validity.rangeUnderflow)).toBe(true);
+  await mileage.fill('1200');
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
 
   await page.getByRole('button', { name: 'Add vehicle' }).click();
-  await dialog.getByRole('radio', { name: 'Motorcycle / scooter' }).click();
-  await dialog.getByLabel('Vehicle name', { exact: true }).fill(motorcycle);
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await vehicleWizard(dialog, { type: 'Motorcycle / scooter', name: motorcycle });
   await page.reload();
   await page.getByRole('button', { name: 'Vehicles', exact: true }).click();
   const carCard = page.locator('.records-card').filter({ hasText: car });
@@ -270,12 +276,9 @@ test('pet birthdays appear annually in the calendar without adding an anniversar
   const dialog = page.getByRole('dialog');
   await button('Pets').click();
   await button('Add pet').click();
-  await dialog.getByLabel('Pet name').fill('Birthday pet');
-  await dialog.getByLabel('Breed').fill('Tabby');
-  await dialog.getByLabel('Color').fill('Black');
-  await dialog.getByLabel('Birthday').fill('2024-02-29');
-  await dialog.getByLabel('Chipped').check();
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await petWizard(dialog, {
+    name: 'Birthday pet', breed: 'Tabby', color: 'Black', birthday: '2024-02-29', chipped: true
+  });
   const record = page.locator('.records-card').filter({ hasText: 'Birthday pet' });
   await record.getByRole('button', { name: 'View pet info' }).click();
   const facts = dialog.locator('.showcase-fact');
@@ -329,10 +332,7 @@ test('pet status and daily medication reminders survive a reload', async ({ page
     .evaluateAll((cells) => cells.map((c) => c.getAttribute('data-day')!));
   await button('Pets').click();
   await button('Add pet').click();
-  await dialog.getByLabel('Pet name').fill(name);
-  await dialog.getByLabel('Color').fill('Ginger');
-  await dialog.getByLabel('Chipped').check();
-  await button('Save').click();
+  await petWizard(dialog, { name, color: 'Ginger', chipped: true });
   const record = page.locator('.records-card').filter({ hasText: name });
   await expect(record).toContainText('Ginger');
   await record.getByRole('button', { name: 'View pet info' }).click();

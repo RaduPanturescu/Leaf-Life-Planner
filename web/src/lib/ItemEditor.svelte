@@ -9,6 +9,7 @@
   import Attachments from './Attachments.svelte';
   import ItemFields from './ItemFields.svelte';
   import VehicleIcon from './VehicleIcon.svelte';
+  import { recordWizardSteps, type RecordWizardStep } from './record-wizard';
   import { TASK_SLOTS_MAX_BYTES, parseTaskSlots, serializeTaskSlots } from './ongoing';
   import { formatDurationInput, formatMinutes, parseTaskDuration } from './time';
   let { editor }: { editor: EditorState } = $props();
@@ -26,7 +27,7 @@
     const formatted = formatDurationInput(input.value, input.selectionStart ?? input.value.length);
     slotDuration = input.value = formatted.value;
     input.setSelectionRange(formatted.caret, formatted.caret);
-    const error = parseTaskDuration(slotDuration) === undefined ? 'Enter a duration from 00:15 to 24:00.' : '';
+    const error = parseTaskDuration(slotDuration, 1) === undefined ? 'Enter a duration from 00:01 to 24:00.' : '';
     input.setCustomValidity(error);
     if (!error) slotDurationError = '';
     else if (slotDurationError) slotDurationError = error;
@@ -36,7 +37,7 @@
   const medication = kind === 'medication';
   const record = untrack(() => draft.details.entity_type === 'record');
   const activity = untrack(() => draft.details.entity_type === 'activity');
-  const vehicleWizard = record && kind === 'vehicle' && !source;
+  const recordWizard = record && !source && (kind === 'vehicle' || kind === 'pet' || kind === 'document');
   const generic = !record && !activity && !birthday && !medication;
   const noun = recordNames[kind as keyof typeof recordNames];
   const parent = $derived(
@@ -91,7 +92,9 @@
   let working = $state(false);
   let saving = $state(false);
   let message = $state('');
-  let vehicleStep = $state(0);
+  let wizardIndex = $state(0);
+  const wizardSteps = $derived(recordWizard ? recordWizardSteps(draft, kind === 'pet' && editor.uploads !== undefined) : []);
+  const wizardStep = $derived(wizardSteps[wizardIndex]);
   let photoChanged = false;
   const locked = $derived(saving || p.busy || working);
 
@@ -122,11 +125,40 @@
       .querySelector<HTMLButtonElement>(next ? '.showcase-back' : '.showcase-actions .showcase-edit')
       ?.focus({ preventScroll: true });
   }
-  async function showVehicleStep(step: number) {
-    vehicleStep = step;
+  async function showWizardStep(step: number) {
+    wizardIndex = step;
     message = '';
     await tick();
-    dialog.querySelector<HTMLElement>(step ? 'input[name="name"]' : 'input[name="vehicle_type"]')?.focus();
+    dialog.scrollTop = 0;
+    dialog.querySelector<HTMLElement>('[data-wizard-input]')?.focus({ preventScroll: true });
+  }
+  function wizardError(step: RecordWizardStep) {
+    if (step.kind === 'vehicle_type' && !draft.details.vehicle_type) return 'Choose a vehicle type.';
+    if (step.kind === 'name') {
+      if (!draft.title.trim()) return 'Please enter a name.';
+      if (new TextEncoder().encode(draft.title.trim()).length > 200) return 'Name must be at most 200 bytes.';
+    }
+    if (step.kind === 'detail') {
+      const value = draft.details[step.field[0]]?.trim() ?? '';
+      if (new TextEncoder().encode(value).length > 500) return 'This field must be at most 500 bytes.';
+      if (step.field[0] === 'reminder_days' && draft.details.expiry_date && !value)
+        return 'Set reminder days to 0 to disable the reminder.';
+    }
+    return '';
+  }
+  async function skipWizardStep() {
+    if (locked || !wizardStep?.optional) return;
+    if (wizardStep.kind === 'detail') {
+      const key = wizardStep.field[0];
+      if (key === 'reminder_days' && draft.details.expiry_date) draft.details.reminder_days = '0';
+      else delete draft.details[key];
+    } else if (wizardStep.kind === 'pet_checks') {
+      for (const [key] of petChecks) draft.details[key] = 'false';
+    } else if (wizardStep.kind === 'priority') {
+      draft.priority = 'medium';
+    }
+    if (wizardIndex < wizardSteps.length - 1) await showWizardStep(wizardIndex + 1);
+    else dialog.querySelector<HTMLFormElement>('form')?.requestSubmit();
   }
   function close() {
     dialog.close();
@@ -153,6 +185,15 @@
         if (value === undefined) delete draft.details[key];
         else draft.details[key] = value;
       }
+      const slot = editor.occurrenceId
+        ? parseTaskSlots(updated.details.task_slots).find((entry) => entry.id === editor.occurrenceId)
+        : undefined;
+      if (slot) {
+        slotDate = slot.date;
+        slotTime = slot.time;
+        slotDuration = formatMinutes(slot.duration);
+        slotDurationError = '';
+      }
     }
   }
   async function removeOccurrence() {
@@ -177,10 +218,13 @@
     event.preventDefault();
     if (locked || !editing) return;
     message = '';
-    if (vehicleWizard && vehicleStep === 0) {
-      if (!draft.details.vehicle_type) message = 'Choose a vehicle type.';
-      else await showVehicleStep(1);
-      return;
+    if (recordWizard) {
+      message = wizardError(wizardStep);
+      if (message) return;
+      if (wizardIndex < wizardSteps.length - 1) {
+        await showWizardStep(wizardIndex + 1);
+        return;
+      }
     }
     const item = $state.snapshot(draft);
     item.title = item.title.trim();
@@ -192,7 +236,7 @@
         message = 'This scheduled occurrence no longer exists.';
         return;
       }
-      const duration = parseTaskDuration(slotDuration);
+      const duration = parseTaskDuration(slotDuration, 1);
       if (!slotDate || !slotTime || duration === undefined) {
         message = 'Enter a valid date, start time and duration for this occurrence.';
         return;
@@ -287,10 +331,10 @@
   id={generic ? 'item-dialog' : undefined}
   class={{
     'has-showcase': !!source,
-    'records-dialog': (record || activity || medication) && !vehicleWizard,
-    'loan-dialog': vehicleWizard,
-    'loan-wizard': vehicleWizard,
-    'vehicle-wizard': vehicleWizard,
+    'records-dialog': (record || activity || medication) && !recordWizard,
+    'loan-dialog': recordWizard,
+    'loan-wizard': recordWizard,
+    'record-wizard': recordWizard,
     'medication-dialog': medication,
     'birthday-dialog': birthday
   }}
@@ -325,43 +369,79 @@
       aria-busy={saving}
       onsubmit={submit}
     >
-      {#if vehicleWizard}
-        <div class="loan-dialog-heading" id="dialog-title">Add vehicle</div>
-        <p class="loan-wizard-progress" aria-live="polite">Step {vehicleStep + 1} of 2</p>
-        <progress class="loan-wizard-bar" aria-label="Vehicle setup progress" max="2" value={vehicleStep + 1}></progress>
+      {#if recordWizard && wizardStep}
+        <div class="loan-dialog-heading" id="dialog-title">{title}</div>
+        <p class="loan-wizard-progress" aria-live="polite">
+          Step {wizardIndex + 1} of {wizardSteps.length}{wizardStep.optional ? ' · Optional' : ''}
+        </p>
+        <progress class="loan-wizard-bar" aria-label={noun + ' setup progress'} max={wizardSteps.length} value={wizardIndex + 1}></progress>
         <div class="loan-wizard-content">
-          <h2 class="loan-wizard-title">{vehicleStep === 0 ? 'What kind of vehicle?' : 'Vehicle details'}</h2>
-          {#if vehicleStep === 0}
+          <h2 class="loan-wizard-title" id="record-wizard-step-title">{wizardStep.title}</h2>
+          {#if wizardStep.kind === 'vehicle_type'}
             <fieldset class="loan-wizard-choices">
               <legend>Vehicle type</legend>
               {#each [['car', 'Car'], ['motorcycle', 'Motorcycle / scooter']] as [value, label]}
                 <label class="loan-wizard-choice">
-                  <input type="radio" name="vehicle_type" {value}
+                  <input type="radio" name="vehicle_type" {value} data-wizard-input
                     checked={draft.details.vehicle_type === value}
                     onclick={() => {
                       if (value === 'car' || value === 'motorcycle') draft.details.vehicle_type = value;
-                      void showVehicleStep(1);
+                      void showWizardStep(wizardIndex + 1);
                     }} />
                   <span aria-hidden="true"><VehicleIcon type={value === 'car' ? 'car' : 'motorcycle'} /></span>
                   <span><strong>{label}</strong></span>
                 </label>
               {/each}
             </fieldset>
-          {:else}
-            <fieldset class="records-fieldset" disabled={saving || p.busy}>
-              <ItemFields bind:draft existing={false} />
+          {:else if wizardStep.kind === 'name'}
+            <label>{wizardStep.title}
+              <input type="text" name="name" maxlength="200" required data-wizard-input bind:value={draft.title} />
+            </label>
+          {:else if wizardStep.kind === 'detail'}
+            {const [key, , type, min, max] = $derived(wizardStep.field)}
+            <label>{wizardStep.title}
+              <input type={type || 'text'} name={key} {min} {max}
+                step={type === 'number' ? 1 : undefined}
+                inputmode={type === 'number' ? 'numeric' : undefined}
+                maxlength={type ? undefined : 500}
+                value={draft.details[key] ?? ''} data-wizard-input
+                oninput={(event) => (draft.details = { ...draft.details, [key]: event.currentTarget.value })} />
+            </label>
+          {:else if wizardStep.kind === 'pet_checks'}
+            <div class="records-pet-checks" role="group" aria-labelledby="record-wizard-step-title">
+              {#each petChecks as [key, label]}
+                <label class="record-wizard-checkbox">
+                  <input type="checkbox" name={key} data-wizard-input checked={draft.details[key] === 'true'}
+                    onchange={(event) => (draft.details[key] = event.currentTarget.checked ? 'true' : 'false')} />
+                  {label}
+                </label>
+              {/each}
+            </div>
+          {:else if wizardStep.kind === 'priority'}
+            <label>Expiry priority
+              <select name="priority" aria-label="Expiry priority" data-wizard-input bind:value={draft.priority}>
+                <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
+              </select>
+            </label>
+          {/if}
+          {#if kind === 'document' || (kind === 'pet' && editor.uploads !== undefined)}
+            <fieldset class="records-fieldset" hidden={wizardStep.kind !== 'attachments'} disabled={locked}>
+              <Attachments photo={kind === 'pet'} existing={[]} bind:files bind:working bind:keep />
             </fieldset>
           {/if}
         </div>
         {#if message}<p class="loan-error" role="alert">{message}</p>{/if}
-        <div class="loan-dialog-actions">
+        <div class="loan-dialog-actions record-wizard-actions">
           <button type="button" class="loan-button" disabled={locked} onclick={close}>Cancel</button>
           <div class="loan-wizard-navigation">
-            {#if vehicleStep > 0}
-              <button type="button" class="loan-button" disabled={locked} onclick={() => showVehicleStep(0)}>Back</button>
+            {#if wizardIndex > 0}
+              <button type="button" class="loan-button" disabled={locked} onclick={() => showWizardStep(wizardIndex - 1)}>Back</button>
+            {/if}
+            {#if wizardStep.optional && (wizardStep.kind !== 'attachments' || files.length === 0)}
+              <button type="button" class="loan-button" disabled={locked} onclick={skipWizardStep}>Skip</button>
             {/if}
             <button type="submit" class="loan-button loan-primary" disabled={locked}>
-              {vehicleStep === 0 ? 'Next' : saving ? 'Saving…' : 'Save'}
+              {wizardIndex < wizardSteps.length - 1 ? 'Next' : saving ? 'Saving…' : 'Save'}
             </button>
           </div>
         </div>
@@ -405,7 +485,7 @@
               oninput={(event) => updateSlotDuration(event.currentTarget)}
               onblur={(event) => (slotDurationError = event.currentTarget.validationMessage)}
               oninvalid={(event) => (slotDurationError = event.currentTarget.validationMessage)} />
-              <small id="slot-duration-help">15 minutes to 24 hours</small>
+              <small id="slot-duration-help">1 minute to 24 hours</small>
               {#if slotDurationError}<small id="slot-duration-error" class="error" role="alert">{slotDurationError}</small>{/if}
             </label>
           </div>

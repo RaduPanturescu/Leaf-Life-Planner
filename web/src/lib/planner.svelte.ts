@@ -4,6 +4,8 @@ import { listName, shoppingItems, deleteRows } from './shopping';
 import { confetti } from './motion';
 import { calendarEntries, installmentIndex, ongoingSlots, type Occurrence } from './domain';
 import { serializeTaskSlots, taskSlotSegment, type TaskSlot } from './ongoing';
+import { taskAdjustment } from './task-adjuster';
+import { taskAdjusterSetting } from './task-adjuster-setting';
 import { getContext, tick } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 import {
@@ -57,6 +59,25 @@ export function taskCompletionState(item: Item, date: string, slotId?: string): 
   };
 }
 
+function taskSlotsPatch(item: Item, slots: TaskSlot[], completedOn: string, completedSlot?: string, pruneFutureOnCompletion = true) {
+  const details = { ...item.details };
+  const completed = slots.length > 0 && slots.every((slot) => slot.completed);
+  const retained = pruneFutureOnCompletion && completed && !item.completed
+    ? slots.filter((slot) => slot.date <= completedOn) : slots;
+  if (retained.length) details.task_slots = serializeTaskSlots(retained);
+  else delete details.task_slots;
+  if (completed) {
+    details.ongoing_completed_on = completedOn;
+    const last = retained.find((slot) => slot.id === completedSlot) ?? retained.findLast((slot) => slot.completed);
+    if (last) details.ongoing_completed_slot = last.id;
+    else delete details.ongoing_completed_slot;
+  } else {
+    delete details.ongoing_completed_on;
+    delete details.ongoing_completed_slot;
+  }
+  return { details, completed };
+}
+
 /** Per-page state. Never share a mutable planner between SSR requests. */
 export class Planner {
   data = $state.raw<Snapshot>()!;
@@ -67,6 +88,7 @@ export class Planner {
   budgetMonth = $state(dayKey());
   busy = $state(false);
   notice = $state('');
+  timeAdjusterEnabled = $state(false);
   editor = $state.raw<EditorState | null>(null);
   pending = $state(0);
   failures = $state.raw<{ message: string; draft?: EditorState }[]>([]);
@@ -311,7 +333,7 @@ export class Planner {
       return false;
     }
   }
-  async update(item: Item, patch: Partial<Draft>, installment?: number) {
+  async update(item: Item, patch: Partial<Draft>, installment?: number, requireAdjusterDisabled?: boolean) {
     const { id, created_at, updated_at, files, ...draft } = item;
     return await this.act({
       op: 'save',
@@ -319,6 +341,7 @@ export class Planner {
       version: updated_at,
       installment,
       paymentDate: installment === undefined ? undefined : dayKey(),
+      requireAdjusterDisabled,
       keep: files.map((f) => f.id),
       item: { ...draft, ...patch }
     });
@@ -362,28 +385,13 @@ export class Planner {
       this.busy = false;
     }
   }
-  private async updateTaskSlots(item: Item, slots: TaskSlot[], completedOn: string, completedSlot?: string, pruneFutureOnCompletion = true) {
-    const details = { ...item.details };
-    const completed = slots.length > 0 && slots.every((slot) => slot.completed);
-    const retained = pruneFutureOnCompletion && completed && !item.completed
-      ? slots.filter((slot) => slot.date <= completedOn) : slots;
+  private async updateTaskSlots(item: Item, slots: TaskSlot[], completedOn: string, completedSlot?: string, pruneFutureOnCompletion = true, requireAdjusterDisabled?: boolean) {
     try {
-      if (retained.length) details.task_slots = serializeTaskSlots(retained);
-      else delete details.task_slots;
+      return this.update(item, taskSlotsPatch(item, slots, completedOn, completedSlot, pruneFutureOnCompletion), undefined, requireAdjusterDisabled);
     } catch (error) {
       this.notice = (error as Error).message;
       return false;
     }
-    if (completed) {
-      details.ongoing_completed_on = completedOn;
-      const last = retained.find((slot) => slot.id === completedSlot) ?? retained.findLast((slot) => slot.completed);
-      if (last) details.ongoing_completed_slot = last.id;
-      else delete details.ongoing_completed_slot;
-    } else {
-      delete details.ongoing_completed_on;
-      delete details.ongoing_completed_slot;
-    }
-    return this.update(item, { details, completed });
   }
   async scheduleTask(item: Item, date: string, time: string, slotId?: string) {
     const current = this.data.items.find((entry) => entry.id === item.id);
@@ -416,17 +424,97 @@ export class Planner {
     return this.updateTaskSlots(current, slots.filter((slot) => slot.id !== slotId), date, undefined, false);
   }
   async completeTask(item: Item, date = this.today, slotId?: string) {
-    const current = this.data.items.find((entry) => entry.id === item.id) ?? item;
-    const state = taskCompletionState(current, date, slotId);
+    const completedAt = new Date();
+    let current = this.data.items.find((entry) => entry.id === item.id) ?? item;
+    let state = taskCompletionState(current, date, slotId);
     if (state.disabled) {
       this.notice = state.reason ?? 'This occurrence is no longer available.';
       return false;
     }
     if (state.slot) {
+      if (!state.slot.completed && !this.data.demo) {
+        if (this.busy) {
+          this.notice = 'Please wait for the current save.';
+          return false;
+        }
+        this.busy = true;
+        try {
+          this.timeAdjusterEnabled = await taskAdjusterSetting(this.data.user.id);
+        } catch (error) {
+          this.notice = error instanceof TypeError
+            ? 'Could not check the task adjuster setting. Check your connection and retry.'
+            : (error as Error).message;
+          return false;
+        } finally {
+          this.busy = false;
+        }
+        const latest = this.data.items.find((entry) => entry.id === item.id);
+        if (!latest) {
+          this.notice = 'This task is no longer available.';
+          return false;
+        }
+        current = latest;
+        state = taskCompletionState(current, date, slotId);
+        if (state.disabled || !state.slot || state.slot.completed) {
+          this.notice = 'This occurrence changed. Reload and retry.';
+          return false;
+        }
+      }
+      if (this.timeAdjusterEnabled && !state.slot.completed) {
+        try {
+          const adjustment = taskAdjustment(this.data.items, current, state.slot, completedAt);
+          if (adjustment.kind === 'too_long') {
+            const slots = ongoingSlots(current).map((slot) =>
+              slot.id === state.slot!.id ? { ...slot, completed: true } : slot
+            );
+            const saved = await this.updateTaskSlots(current, slots, date, state.slot.id);
+            if (saved) this.notice = 'Completed without adjusting: elapsed time exceeds 24 hours.';
+            return saved;
+          }
+          if (adjustment.kind === 'adjusted') {
+            if (this.busy || this.pending) {
+              this.notice = 'Wait for your planner to finish syncing first.';
+              return false;
+            }
+            const items = [...adjustment.slots].map(([id, slots]) => {
+              const entry = this.data.items.find((candidate) => candidate.id === id);
+              if (!entry) throw new Error('A scheduled task is no longer available.');
+              const { id: entryId, created_at, updated_at, files, ...draft } = entry;
+              return {
+                id,
+                version: updated_at,
+                item: { ...draft, ...taskSlotsPatch(entry, slots, adjustment.date, id === current.id ? state.slot!.id : undefined) }
+              };
+            });
+            const schedule = this.data.items
+              .filter((entry) => entry.kind === 'todo' && !entry.date && entry.details.task_slots !== undefined)
+              .map((entry) => ({ id: entry.id, version: entry.updated_at }));
+            this.busy = true;
+            this.notice = '';
+            try {
+              await this.request({ op: 'task_adjust', items, schedule }, []);
+              try {
+                await invalidateAll();
+              } catch {
+                this.notice = 'Saved, but refresh failed. Reload to check the latest data.';
+              }
+              return true;
+            } finally {
+              this.busy = false;
+            }
+          }
+        } catch (error) {
+          this.notice = error instanceof TypeError
+            ? 'Connection lost. Check the saved data before retrying.'
+            : (error as Error).message;
+          return false;
+        }
+      }
       const slots = ongoingSlots(current).map((slot) =>
         slot.id === state.slot!.id ? { ...slot, completed: !slot.completed } : slot
       );
-      return this.updateTaskSlots(current, slots, date, state.slot.id);
+      return this.updateTaskSlots(current, slots, date, state.slot.id, true,
+        !this.data.demo && !this.timeAdjusterEnabled && !state.slot.completed ? true : undefined);
     }
     if (current.kind === 'todo' && !current.date) {
       const details = { ...current.details };

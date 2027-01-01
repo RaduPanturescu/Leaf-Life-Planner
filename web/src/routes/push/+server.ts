@@ -14,14 +14,16 @@ export const GET: RequestHandler = async ({ request, locals, platform, url }) =>
   const env = account(request, locals, platform);
   const id = url.searchParams.get('id') ?? '';
   const row = await env.DB.prepare(
-    `SELECT event_enabled, todo_enabled, event_time, todo_time, timezone
+    `SELECT event_enabled, todo_enabled, event_time, todo_time, birthday_enabled, birthday_time, timezone
      FROM push_subscriptions WHERE id=? AND owner=?`
   ).bind(id, locals.user.id).first<{
-    event_enabled: number; todo_enabled: number; event_time: string; todo_time: string; timezone: string;
+    event_enabled: number; todo_enabled: number; event_time: string; todo_time: string;
+    birthday_enabled: number; birthday_time: string; timezone: string;
   }>();
   return json({ publicKey: env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT ? env.VAPID_PUBLIC_KEY || null : null, settings: row ? {
     eventEnabled: !!row.event_enabled, todoEnabled: !!row.todo_enabled,
-    eventTime: row.event_time, todoTime: row.todo_time, timezone: row.timezone
+    eventTime: row.event_time, todoTime: row.todo_time,
+    birthdayEnabled: !!row.birthday_enabled, birthdayTime: row.birthday_time, timezone: row.timezone
   } : null }, { headers });
 };
 
@@ -62,14 +64,18 @@ export const POST: RequestHandler = async ({ request, locals, platform }) => {
       AND NOT EXISTS (SELECT 1 FROM push_subscriptions WHERE id=? AND owner<>?)`)
       .bind(s.endpoint, s.id, s.id, locals.user.id),
     env.DB.prepare(
-      `INSERT INTO push_subscriptions(id,owner,endpoint,p256dh,auth,timezone,event_enabled,todo_enabled,event_time,todo_time)
-       VALUES(?,?,?,?,?,?,?,?,?,?)
+      `INSERT INTO push_subscriptions(id,owner,endpoint,p256dh,auth,timezone,event_enabled,todo_enabled,event_time,todo_time,birthday_enabled,birthday_time)
+       VALUES(?,?,?,?,?,?,?,?,?,?,COALESCE(?,0),COALESCE(?,'09:00'))
        ON CONFLICT(id) DO UPDATE SET endpoint=excluded.endpoint,p256dh=excluded.p256dh,
        auth=excluded.auth,timezone=excluded.timezone,event_enabled=excluded.event_enabled,
-       todo_enabled=excluded.todo_enabled,event_time=excluded.event_time,todo_time=excluded.todo_time
+       todo_enabled=excluded.todo_enabled,event_time=excluded.event_time,todo_time=excluded.todo_time,
+       birthday_enabled=COALESCE(?,push_subscriptions.birthday_enabled),
+       birthday_time=COALESCE(?,push_subscriptions.birthday_time)
        WHERE owner=excluded.owner`
     ).bind(s.id, locals.user.id, s.endpoint, s.p256dh, s.auth, s.timezone,
-      Number(s.eventEnabled), Number(s.todoEnabled), s.eventTime, s.todoTime)
+      Number(s.eventEnabled), Number(s.todoEnabled), s.eventTime, s.todoTime,
+      s.birthdayEnabled === undefined ? null : Number(s.birthdayEnabled), s.birthdayTime ?? null,
+      s.birthdayEnabled === undefined ? null : Number(s.birthdayEnabled), s.birthdayTime ?? null)
   ]);
   if (!result[1].meta.changes) error(409, 'Device belongs to another account.');
   return json({ ok: true }, { headers });

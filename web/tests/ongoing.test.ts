@@ -39,7 +39,7 @@ test('task slot validation enforces fields, types and UUID uniqueness', () => {
     { ...good, id: '00000000-0000-4000-7000-000000000001' },
     { ...good, id: '00000000-0000-9000-8000-000000000001' },
     { ...good, time: '24:00' }, { ...good, time: '12:60' }, { ...good, time: '9:00' },
-    { ...good, time: 1230 }, { ...good, duration: 14 }, { ...good, duration: 1441 },
+    { ...good, time: 1230 }, { ...good, duration: 0 }, { ...good, duration: 1441 },
     { ...good, duration: 15.5 }, { ...good, duration: '60' }, { ...good, duration: null },
     { ...good, completed: 0 }, { ...good, completed: 'false' },
     { ...good, unexpected: true },

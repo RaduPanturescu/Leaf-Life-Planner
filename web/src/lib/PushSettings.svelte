@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   let { account, demo }: { account: string; demo: boolean } = $props();
-  let eventEnabled = $state(false), todoEnabled = $state(false);
-  let eventTime = $state('09:00'), todoTime = $state('09:00');
+  let eventEnabled = $state(false), todoEnabled = $state(false), birthdayEnabled = $state(false);
+  let eventTime = $state('09:00'), todoTime = $state('09:00'), birthdayTime = $state('09:00');
   let publicKey = $state<string | null>(null), id = $state(''), active = $state(false);
   let busy = $state(false), loaded = $state(false), message = $state('');
   const headers = () => ({ 'x-leaf-account': account });
@@ -27,14 +27,17 @@
     const result = await (await check(await fetch('/push?id=' + encodeURIComponent(id), {
       headers: headers(), cache: 'no-store'
     }))).json() as { publicKey: string | null; settings: null | {
-      eventEnabled: boolean; todoEnabled: boolean; eventTime: string; todoTime: string; timezone: string;
+      eventEnabled: boolean; todoEnabled: boolean; birthdayEnabled?: boolean;
+      eventTime: string; todoTime: string; birthdayTime?: string; timezone: string;
     } };
     publicKey = result.publicKey;
     if (result.settings) {
       eventEnabled = result.settings.eventEnabled;
       todoEnabled = result.settings.todoEnabled;
+      birthdayEnabled = result.settings.birthdayEnabled ?? false;
       eventTime = result.settings.eventTime;
       todoTime = result.settings.todoTime;
+      birthdayTime = result.settings.birthdayTime ?? '09:00';
       const registration = 'serviceWorker' in navigator
         ? await navigator.serviceWorker.getRegistration('/') : undefined;
       const subscription = await registration?.pushManager.getSubscription();
@@ -55,7 +58,8 @@
     await check(await fetch('/push', {
       method: 'POST', headers: { ...headers(), 'content-type': 'application/json' },
       body: JSON.stringify({ id, endpoint: json.endpoint, p256dh: json.keys.p256dh, auth: json.keys.auth,
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, eventEnabled, todoEnabled, eventTime, todoTime })
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        eventEnabled, todoEnabled, birthdayEnabled, eventTime, todoTime, birthdayTime })
     }));
   }
   async function enable() {
@@ -64,7 +68,9 @@
       message = 'Push is unavailable here. On iPhone or iPad, add Leaf to the Home Screen and open it there.';
       return;
     }
-    if (!eventEnabled && !todoEnabled) { message = 'Choose events or tasks first.'; return; }
+    if (!eventEnabled && !todoEnabled && !birthdayEnabled) {
+      message = 'Choose events, tasks, or birthdays first.'; return;
+    }
     if (!publicKey) { message = 'Reminders are not configured on this server.'; return; }
     // Permission must be requested directly from the user gesture, especially on iOS.
     const permission = Notification.requestPermission();
@@ -89,10 +95,11 @@
     try {
       const registration = await navigator.serviceWorker.getRegistration('/');
       const subscription = await registration?.pushManager.getSubscription();
-      if (!subscription) {
+      if (!registration || !subscription) {
         active = false;
         throw new Error('Browser subscription missing. Enable reminders again.');
       }
+      if (birthdayEnabled) await registration.update();
       await save(subscription);
       message = 'Reminder settings saved.';
     } catch (e) { message = (e as Error).message || 'Could not save settings.'; }
@@ -106,7 +113,7 @@
       const subscription = await registration?.pushManager.getSubscription();
       await subscription?.unsubscribe();
       localStorage.removeItem('leaf-push-device');
-      active = false; id = ''; eventEnabled = false; todoEnabled = false;
+      active = false; id = ''; eventEnabled = false; todoEnabled = false; birthdayEnabled = false;
       message = 'Reminders disabled on this device.';
     } catch (e) { message = (e as Error).message || 'Could not disable reminders.'; }
     finally { busy = false; }
@@ -115,7 +122,7 @@
 
 <section class="profile-card">
   <h2>Browser reminders</h2>
-  <p class="profile-settings-hint">On the day, in this device's time zone.</p>
+  <p class="profile-settings-hint">Events and tasks on the day; people and pet birthdays one day in advance, in this device's time zone.</p>
   <div class="profile-settings-list">
     <div class="profile-setting-row profile-reminder-row">
       <label for="event-reminders">Event reminders</label>
@@ -126,6 +133,11 @@
       <label for="task-reminders">Task reminders</label>
       <input type="time" aria-label="Task reminder time" bind:value={todoTime} disabled={busy || demo} />
       <input id="task-reminders" class="profile-toggle" type="checkbox" bind:checked={todoEnabled} disabled={busy || demo} />
+    </div>
+    <div class="profile-setting-row profile-reminder-row">
+      <label for="birthday-reminders">Birthday reminders</label>
+      <input type="time" aria-label="Birthday reminder time" bind:value={birthdayTime} disabled={busy || demo} />
+      <input id="birthday-reminders" class="profile-toggle" type="checkbox" bind:checked={birthdayEnabled} disabled={busy || demo} />
     </div>
   </div>
   <div class="profile-settings-actions">
