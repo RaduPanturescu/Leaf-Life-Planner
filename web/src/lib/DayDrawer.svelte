@@ -205,7 +205,7 @@
 
   function taskDuration(entry: Occurrence) {
     const duration = entry.slot?.duration ?? Number(entry.item.details.duration);
-    return Number.isInteger(duration) && duration >= 15 && duration <= 1440 ? duration : 15;
+    return Number.isInteger(duration) && duration >= 1 && duration <= 1440 ? duration : 15;
   }
 
   function resizeDuration(duration: number, delta: number) {
@@ -472,7 +472,7 @@
         {/each}
       </section>
     {/if}
-    <p class="sr-only" id="day-interaction-help">Use arrow keys in 15-minute steps, or hold Shift for one hour. Hold a resize at the bottom to extend past midnight. Durations range from 15 minutes to 24 hours.</p>
+    <p class="sr-only" id="day-interaction-help">Use arrow keys in 15-minute steps, or hold Shift for one hour. Hold a resize at the bottom to extend past midnight. Resizing uses a 15-minute minimum; ongoing occurrences can be edited down to one minute.</p>
     <p class="sr-only" role="status">{announcement}</p>
     <section class="day-timeline" aria-label="Hourly schedule" bind:this={timeline}
       style:--day-hour-height={hourHeight + 'px'}

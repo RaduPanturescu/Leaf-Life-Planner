@@ -9,7 +9,7 @@ test('profile requires an explicit gesture and saves per-device reminder choices
         keys: { p256dh: 'synthetic', auth: 'synthetic' } }),
       unsubscribe: async () => true
     };
-    const registration = { scope: location.origin + '/', pushManager: {
+    const registration = { scope: location.origin + '/', update: async () => {}, pushManager: {
       getSubscription: async () => null, subscribe: async () => subscription
     } };
     Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: {
@@ -42,13 +42,19 @@ test('profile requires an explicit gesture and saves per-device reminder choices
   await page.getByRole('button', { name: 'Open account profile' }).click();
   await expect(page.getByLabel('Event reminder time')).toHaveValue('09:00');
   await expect(page.getByLabel('Task reminder time')).toHaveValue('09:00');
+  await expect(page.getByLabel('Birthday reminder time')).toHaveValue('09:00');
+  await expect(page.getByLabel('Birthday reminders')).not.toBeChecked();
+  await expect(page.getByText(/people and pet birthdays one day in advance/)).toBeVisible();
   expect(await page.evaluate(() => (window as any).__leafPermissionRequests || 0)).toBe(0);
   await page.getByLabel('Event reminders').check();
   await page.getByLabel('Event reminder time').fill('08:15');
   await page.getByRole('button', { name: 'Enable reminders', exact: true }).click();
   await expect(page.getByText('Reminders enabled on this device.')).toBeVisible();
   expect(requests).toBe(1);
-  expect(saved).toMatchObject({ eventEnabled: true, todoEnabled: false, eventTime: '08:15', todoTime: '09:00' });
+  expect(saved).toMatchObject({
+    eventEnabled: true, todoEnabled: false, birthdayEnabled: false,
+    eventTime: '08:15', todoTime: '09:00', birthdayTime: '09:00'
+  });
   expect(await page.evaluate(() => (window as any).__leafPermissionRequests)).toBe(1);
   await page.getByRole('button', { name: 'Turn off reminders' }).click();
   await expect(page.getByText('Reminders disabled on this device.')).toBeVisible();
@@ -60,7 +66,7 @@ test('a missing browser subscription can be re-enabled without losing settings',
       toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/synthetic',
         keys: { p256dh: 'synthetic', auth: 'synthetic' } })
     };
-    const registration = { scope: location.origin + '/', pushManager: {
+    const registration = { scope: location.origin + '/', update: async () => {}, pushManager: {
       getSubscription: async () => sessionStorage.getItem('mock-subscription') ? subscription : null,
       subscribe: async () => {
         sessionStorage.setItem('mock-subscription', 'active');
@@ -80,13 +86,15 @@ test('a missing browser subscription can be re-enabled without losing settings',
   await page.route('**/push*', async (route) => {
     if (route.request().method() === 'GET') return route.fulfill({ json: {
       publicKey: 'BA', settings: {
-        eventEnabled: true, todoEnabled: false, eventTime: '08:15', todoTime: '09:00',
+        eventEnabled: true, todoEnabled: false, birthdayEnabled: true,
+        eventTime: '08:15', todoTime: '09:00', birthdayTime: '07:30',
         timezone: 'UTC'
       }
     } });
     saves++;
     expect(route.request().postDataJSON()).toMatchObject({
-      eventEnabled: true, todoEnabled: false, eventTime: '08:15', todoTime: '09:00'
+      eventEnabled: true, todoEnabled: false, birthdayEnabled: true,
+      eventTime: '08:15', todoTime: '09:00', birthdayTime: '07:30'
     });
     return route.fulfill({ json: { ok: true } });
   });
@@ -94,6 +102,8 @@ test('a missing browser subscription can be re-enabled without losing settings',
   await page.getByRole('button', { name: 'Open account profile' }).click();
   await expect(page.getByText('Browser subscription missing. Enable reminders again.')).toBeVisible();
   await expect(page.getByLabel('Event reminders')).toBeChecked();
+  await expect(page.getByLabel('Birthday reminders')).toBeChecked();
+  await expect(page.getByLabel('Birthday reminder time')).toHaveValue('07:30');
   await page.getByRole('button', { name: 'Enable reminders', exact: true }).click();
   await expect(page.getByText('Reminders enabled on this device.')).toBeVisible();
   expect(saves).toBe(1);
@@ -106,12 +116,120 @@ test('a missing browser subscription can be re-enabled without losing settings',
   expect(saves).toBe(2);
 });
 
+test('birthday-only reminders can be enabled, loaded, updated and disabled', async ({ page }) => {
+  await page.addInitScript(() => {
+    const subscription = {
+      toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/synthetic',
+        keys: { p256dh: 'synthetic', auth: 'synthetic' } }),
+      unsubscribe: async () => { sessionStorage.removeItem('mock-subscription'); return true; }
+    };
+    const registration = { scope: location.origin + '/', update: async () => {}, pushManager: {
+      getSubscription: async () => sessionStorage.getItem('mock-subscription') ? subscription : null,
+      subscribe: async () => { sessionStorage.setItem('mock-subscription', 'active'); return subscription; }
+    } };
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: {
+      register: async () => registration, getRegistration: async () => registration,
+      ready: Promise.resolve(registration)
+    } });
+    Object.defineProperty(window, 'PushManager', { configurable: true, value: class {} });
+    Object.defineProperty(window, 'Notification', { configurable: true, value: class {
+      static async requestPermission() { return 'granted'; }
+    } });
+  });
+  let saved: Record<string, unknown> | null = null;
+  let failSave = false;
+  await page.route('**/push*', async (route) => {
+    const request = route.request();
+    if (request.method() === 'GET') return route.fulfill({ json: { publicKey: 'BA', settings: saved } });
+    if (request.method() === 'POST' && failSave) return route.fulfill({ status: 500 });
+    saved = request.method() === 'POST' ? request.postDataJSON() : null;
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.goto('/');
+  const openProfile = async () => {
+    const menu = page.getByRole('button', { name: 'Menu', exact: true });
+    if (await menu.isVisible()) await menu.click();
+    await page.getByRole('button', { name: 'Open account profile' }).click();
+  };
+  await openProfile();
+  await page.getByRole('button', { name: 'Enable reminders', exact: true }).click();
+  await expect(page.getByText('Choose events, tasks, or birthdays first.')).toBeVisible();
+  await page.getByLabel('Birthday reminders').check();
+  await page.getByLabel('Birthday reminder time').fill('07:45');
+  await page.getByRole('button', { name: 'Enable reminders', exact: true }).click();
+  await expect(page.getByText('Reminders enabled on this device.')).toBeVisible();
+  expect(saved).toMatchObject({
+    eventEnabled: false, todoEnabled: false, birthdayEnabled: true,
+    eventTime: '09:00', todoTime: '09:00', birthdayTime: '07:45'
+  });
+
+  await page.reload();
+  await openProfile();
+  await expect(page.getByLabel('Birthday reminders')).toBeChecked();
+  await expect(page.getByLabel('Birthday reminder time')).toHaveValue('07:45');
+  await page.getByLabel('Birthday reminder time').fill('06:30');
+  failSave = true;
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(page.getByText('Could not save reminder settings. Please try again.')).toBeVisible();
+  expect(saved).toMatchObject({ birthdayEnabled: true, birthdayTime: '07:45' });
+  failSave = false;
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(page.getByText('Reminder settings saved.')).toBeVisible();
+  expect(saved).toMatchObject({ birthdayEnabled: true, birthdayTime: '06:30' });
+  await page.getByLabel('Birthday reminders').uncheck();
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(page.getByText('Reminder settings saved.')).toBeVisible();
+  expect(saved).toMatchObject({
+    eventEnabled: false, todoEnabled: false, birthdayEnabled: false, birthdayTime: '06:30'
+  });
+  await page.getByLabel('Birthday reminders').check();
+  await page.getByRole('button', { name: 'Turn off reminders' }).click();
+  await expect(page.getByText('Reminders disabled on this device.')).toBeVisible();
+  await expect(page.getByLabel('Birthday reminders')).not.toBeChecked();
+  expect(saved).toBeNull();
+});
+
+test('older settings default birthdays off when updating the device time zone', async ({ page }) => {
+  await page.addInitScript(() => {
+    const subscription = {
+      toJSON: () => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/synthetic',
+        keys: { p256dh: 'synthetic', auth: 'synthetic' } })
+    };
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: {
+      getRegistration: async () => ({ pushManager: { getSubscription: async () => subscription } })
+    } });
+  });
+  let saved: Record<string, unknown> | null = null;
+  await page.route('**/push*', async (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: {
+      publicKey: 'BA', settings: {
+        eventEnabled: true, todoEnabled: false, eventTime: '08:15', todoTime: '09:00',
+        timezone: 'different-timezone'
+      }
+    } });
+    saved = route.request().postDataJSON();
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.goto('/');
+  const menu = page.getByRole('button', { name: 'Menu', exact: true });
+  if (await menu.isVisible()) await menu.click();
+  await page.getByRole('button', { name: 'Open account profile' }).click();
+  await expect(page.getByRole('button', { name: 'Save changes' })).toBeVisible();
+  await expect(page.getByLabel('Birthday reminders')).not.toBeChecked();
+  await expect(page.getByLabel('Birthday reminder time')).toHaveValue('09:00');
+  await expect.poll(() => saved).toMatchObject({
+    eventEnabled: true, todoEnabled: false, birthdayEnabled: false,
+    eventTime: '08:15', todoTime: '09:00', birthdayTime: '09:00'
+  });
+});
+
 test('profile settings stay aligned and keyboard accessible across themes and sizes', async ({ page }) => {
   await page.route('**/push?*', (route) => route.fulfill({ json: { publicKey: null, settings: null } }));
   await page.goto('/');
   await page.getByRole('button', { name: 'Open account profile' }).click();
   const events = page.getByRole('checkbox', { name: 'Event reminders' });
   const tasks = page.getByRole('checkbox', { name: 'Task reminders' });
+  const birthdays = page.getByRole('checkbox', { name: 'Birthday reminders' });
   const flight = page.getByRole('checkbox', { name: 'Flight Tracker' });
   await expect(flight).toBeEnabled();
 
@@ -121,7 +239,8 @@ test('profile settings stay aligned and keyboard accessible across themes and si
       await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
       for (const [toggle, time] of [
         [events, page.getByLabel('Event reminder time')],
-        [tasks, page.getByLabel('Task reminder time')]
+        [tasks, page.getByLabel('Task reminder time')],
+        [birthdays, page.getByLabel('Birthday reminder time')]
       ] as const) {
         const row = toggle.locator('..');
         const [rowBox, toggleBox, timeBox] = await Promise.all([
@@ -145,6 +264,9 @@ test('profile settings stay aligned and keyboard accessible across themes and si
   await expect(events).toBeChecked();
   await page.keyboard.press('Space');
   await expect(events).not.toBeChecked();
+  await birthdays.focus();
+  await page.keyboard.press('Space');
+  await expect(birthdays).toBeChecked();
 });
 
 test('profile sections follow the requested layout and share a blurred backdrop', async ({ page }) => {
@@ -216,7 +338,8 @@ test('more than three features can be expanded and controlled', async ({ page })
   await expect(fixture.getByRole('checkbox', { name: 'Example 4' })).toBeHidden();
 });
 
-test('real service worker drops a push for a stale account', async ({ page, context }) => {
+test('real service worker drops a push for a stale account', async ({ page, context, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Push injection uses the Chrome DevTools Protocol.');
   await context.grantPermissions(['notifications']);
   await page.goto('/');
   const cdp = await context.newCDPSession(page);

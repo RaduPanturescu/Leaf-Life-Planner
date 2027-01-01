@@ -213,6 +213,7 @@ export type Command =
       version?: string;
       installment?: number;
       paymentDate?: string;
+      requireAdjusterDisabled?: boolean;
       keep: string[];
     }
   | { op: 'delete'; id: string; version?: string; emptyListId?: string }
@@ -226,6 +227,8 @@ export type Command =
       date: string;
     }
   | { op: 'card_repayment_edit'; id: string; version: string; amount: string; date: string }
+  | { op: 'task_adjust'; items: { id: string; version: string; item: Draft }[];
+      schedule: { id: string; version: string }[] }
   | { op: 'shopping'; list: string; rows: { title: string; quantity: string; category?: string }[] }
   | { op: 'clear'; ids: string[]; list: string }
   | { op: 'profile'; name: string }

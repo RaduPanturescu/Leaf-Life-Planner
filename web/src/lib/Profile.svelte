@@ -5,12 +5,18 @@
   import PushSettings from './PushSettings.svelte';
   import ProfileFeatures from './ProfileFeatures.svelte';
   import type { ProfileFeature } from './profile-features';
-  let { flightEnabled, flightSettingLoaded, flightSettingBusy, flightSettingError, flightSetting }: {
+  let { flightEnabled, flightSettingLoaded, flightSettingBusy, flightSettingError, flightSetting,
+    timeAdjusterEnabled, timeAdjusterSettingLoaded, timeAdjusterSettingBusy, timeAdjusterSettingError, timeAdjusterSetting }: {
     flightEnabled: boolean;
     flightSettingLoaded: boolean;
     flightSettingBusy: boolean;
     flightSettingError: string;
     flightSetting: (enabled?: boolean) => Promise<void>;
+    timeAdjusterEnabled: boolean;
+    timeAdjusterSettingLoaded: boolean;
+    timeAdjusterSettingBusy: boolean;
+    timeAdjusterSettingError: string;
+    timeAdjusterSetting: (enabled?: boolean) => Promise<void>;
   } = $props();
   const p = planner();
   const features = $derived<ProfileFeature[]>([{
@@ -24,6 +30,17 @@
     error: flightSettingError,
     retry: !flightSettingLoaded ? () => flightSetting() : undefined,
     retryDisabled: flightSettingBusy
+  }, {
+    id: 'time-adjuster',
+    title: 'Time-sensitive task adjuster',
+    description: 'Adjust time-sensitive tasks automatically',
+    enabled: timeAdjusterEnabled,
+    disabled: p.data.demo || !timeAdjusterSettingLoaded || timeAdjusterSettingBusy,
+    change: timeAdjusterSetting,
+    help: p.data.demo ? 'Sign in to use the time-sensitive task adjuster.' : undefined,
+    error: timeAdjusterSettingError,
+    retry: !timeAdjusterSettingLoaded ? () => timeAdjusterSetting() : undefined,
+    retryDisabled: timeAdjusterSettingBusy
   }]);
   let attachments = $derived(
     p.data.items

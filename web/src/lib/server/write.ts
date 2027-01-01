@@ -109,6 +109,13 @@ async function save(env: Env, user: Member, c: Extract<Command, { op: 'save' }>,
           )
           .bind(...args, id, owner, stamp)
       ];
+  if (c.requireAdjusterDisabled) {
+    batch.unshift(
+      db.prepare(`INSERT INTO write_guard SELECT 'conflict' WHERE EXISTS (
+        SELECT 1 FROM time_sensitive_settings WHERE owner=? AND enabled=1
+      )`).bind(owner)
+    );
+  }
   if (loanExpense && c.installment !== undefined) {
     const entry = loanExpense;
     batch.push(
@@ -393,6 +400,35 @@ export async function mutate(env: Env, user: Member, c: Command, uploads: File[]
         return await cardMutation(env, user, c);
       case 'card_repayment_edit':
         return await editCardRepayment(env, user, c);
+      case 'task_adjust': {
+        const scheduled = JSON.stringify(c.schedule);
+        const statements: D1PreparedStatement[] = [
+          db.prepare(`INSERT INTO write_guard SELECT 'conflict' WHERE NOT EXISTS (
+            SELECT 1 FROM time_sensitive_settings WHERE owner=? AND enabled=1
+          )`).bind(user.id),
+          db.prepare(`
+          INSERT INTO write_guard SELECT 'conflict' WHERE EXISTS (
+            SELECT id,updated_at FROM items WHERE owner=? AND kind='todo' AND date IS NULL
+              AND json_extract(details,'$.task_slots') IS NOT NULL
+            EXCEPT SELECT json_extract(value,'$.id'),json_extract(value,'$.version') FROM json_each(?)
+          ) OR EXISTS (
+            SELECT json_extract(value,'$.id'),json_extract(value,'$.version') FROM json_each(?)
+            EXCEPT SELECT id,updated_at FROM items WHERE owner=? AND kind='todo' AND date IS NULL
+              AND json_extract(details,'$.task_slots') IS NOT NULL
+          )`).bind(user.id, scheduled, scheduled, user.id)
+        ];
+        for (const { id, version, item } of c.items) {
+          const stamp = new Date(Math.max(Date.now(), (Date.parse(version) || 0) + 1)).toISOString();
+          statements.push(
+            db.prepare(`UPDATE items SET details=?,completed=?,updated_at=?
+              WHERE owner=? AND id=? AND updated_at=? AND kind='todo' AND date IS NULL`)
+              .bind(JSON.stringify(item.details), +item.completed, stamp, user.id, id, version),
+            db.prepare("INSERT INTO write_guard SELECT 'conflict' WHERE changes()=0")
+          );
+        }
+        await db.batch(statements);
+        return;
+      }
       case 'profile_picture':
         return await profilePicture(env, user, c, uploads);
       case 'shopping': {

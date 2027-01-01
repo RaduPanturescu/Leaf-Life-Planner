@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { documentWizard, petWizard, vehicleWizard } from './record-wizard';
 
 test('tasks and birthdays filter incrementally without saving search state', async ({ page }) => {
   await page.goto('/?preview=1');
@@ -50,10 +51,7 @@ test('life admin searches displayed facts and linked activities', async ({ page 
   const dialog = page.getByRole('dialog');
   await button('Vehicles').click();
   await button('Add vehicle').click();
-  await dialog.getByRole('radio', { name: 'Car', exact: true }).click();
-  await dialog.getByLabel('Vehicle name', { exact: true }).fill('Family car');
-  await dialog.getByLabel('Brand').fill('Peugeot');
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await vehicleWizard(dialog, { name: 'Family car', brand: 'Peugeot' });
   const car = page.locator('.records-card').filter({ hasText: 'Family car' });
   await car.getByRole('button', { name: 'Add element to vehicle' }).click();
   await dialog.getByLabel('Element name').fill('Oil service');
@@ -70,17 +68,13 @@ test('life admin searches displayed facts and linked activities', async ({ page 
 
   await button('Pets').click();
   await button('Add pet').click();
-  await dialog.getByLabel('Pet name').fill('Mochi');
-  await dialog.getByLabel('Breed').fill('Tabby');
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await petWizard(dialog, { name: 'Mochi', breed: 'Tabby' });
   await page.getByRole('searchbox', { name: 'Search pets' }).fill('TABBY');
   await expect(page.locator('.records-card')).toContainText(['Mochi']);
 
   await button('Documents').click();
   await button('Add document').click();
-  await dialog.getByLabel('Document name').fill('Passport');
-  await dialog.getByLabel('Reference').fill('XY-123');
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await documentWizard(dialog, { name: 'Passport', reference: 'XY-123' });
   await page.getByRole('searchbox', { name: 'Search documents' }).fill('xy-123');
   await expect(page.locator('.records-card')).toContainText(['Passport']);
 
@@ -120,9 +114,7 @@ test('record search restores parent and past expansion after rapid search change
   await button('Vehicles').click();
   for (const name of ['Open car', 'Closed car']) {
     await button('Add vehicle').click();
-    await dialog.getByRole('radio', { name: 'Car', exact: true }).click();
-    await dialog.getByLabel('Vehicle name', { exact: true }).fill(name);
-    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await vehicleWizard(dialog, { name });
   }
   const open = page.locator('.records-card').filter({ hasText: 'Open car' });
   const closed = page.locator('.records-card').filter({ hasText: 'Closed car' });

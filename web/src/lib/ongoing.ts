@@ -49,7 +49,7 @@ function validSlots(value: unknown): value is TaskSlot[] {
     if (keys.length !== fields.length || !fields.every((field) => keys.includes(field))) return false;
     if (typeof slot.id !== 'string' || !uuid.test(slot.id) || ids.has(slot.id.toLowerCase()) ||
         !civilDay(slot.date) || typeof slot.time !== 'string' || !time.test(slot.time) ||
-        !Number.isInteger(slot.duration) || slot.duration < 15 || slot.duration > 1440 ||
+        !Number.isInteger(slot.duration) || slot.duration < 1 || slot.duration > 1440 ||
         typeof slot.completed !== 'boolean') return false;
     ids.add(slot.id.toLowerCase());
   }
@@ -87,7 +87,7 @@ export function serializeTaskSlots(slots: TaskSlot[]): string {
 export function taskSlotSegment(slot: TaskSlot, date: string):
   { start: number; end: number; continuesBefore: boolean; continuesAfter: boolean } | undefined {
   if (!civilDay(slot.date) || !civilDay(date) || !time.test(slot.time) ||
-      !Number.isInteger(slot.duration) || slot.duration < 15 || slot.duration > 1440) return;
+      !Number.isInteger(slot.duration) || slot.duration < 1 || slot.duration > 1440) return;
   const start = Number(slot.time.slice(0, 2)) * 60 + Number(slot.time.slice(3));
   const end = start + slot.duration;
   if (date === slot.date)

@@ -3,6 +3,7 @@
   import { setContext, onMount, untrack } from 'svelte';
   import { animateLogo, glide, magnetic, feed, backdrop } from '$lib/motion';
   import { mobileKeyboard } from '$lib/mobile-keyboard';
+  import { taskAdjusterSetting } from '$lib/task-adjuster-setting';
   import { listName } from '$lib/shopping';
   import TodayTicker from '$lib/TodayTicker.svelte';
   import OverviewStats from '$lib/OverviewStats.svelte';
@@ -63,6 +64,9 @@
     flightSettingLoaded = $state(false),
     flightSettingBusy = $state(false),
     flightSettingError = $state('');
+  let timeAdjusterSettingLoaded = $state(false),
+    timeAdjusterSettingBusy = $state(false),
+    timeAdjusterSettingError = $state('');
   const nav = {
     calendar: '▦',
     todo: '☑',
@@ -156,6 +160,19 @@
       flightSettingBusy = false;
     }
   }
+  async function timeAdjusterSetting(enabled?: boolean) {
+    if (timeAdjusterSettingBusy || p.data.demo) return;
+    timeAdjusterSettingBusy = true;
+    timeAdjusterSettingError = '';
+    try {
+      p.timeAdjusterEnabled = await taskAdjusterSetting(p.data.user.id, enabled);
+      timeAdjusterSettingLoaded = true;
+    } catch (error) {
+      timeAdjusterSettingError = error instanceof Error ? error.message : 'Could not load the time-sensitive task adjuster setting.';
+    } finally {
+      timeAdjusterSettingBusy = false;
+    }
+  }
   onMount(() => {
     hydrated = true;
     const media = matchMedia('(max-width: 700px)');
@@ -173,13 +190,20 @@
       next.setHours(24, 0, 0, 0);
       timer = setTimeout(midnight, Math.max(1, next.getTime() - Date.now()));
     }
+    function visibility() {
+      midnight();
+      if (document.visibilityState === 'visible' && !p.data.demo) void timeAdjusterSetting();
+    }
     midnight();
-    document.addEventListener('visibilitychange', midnight);
+    document.addEventListener('visibilitychange', visibility);
     theme(document.documentElement.dataset.theme === 'dark');
-    if (!p.data.demo) void flightSetting();
+    if (!p.data.demo) {
+      void flightSetting();
+      void timeAdjusterSetting();
+    }
     return () => {
       clearTimeout(timer);
-      document.removeEventListener('visibilitychange', midnight);
+      document.removeEventListener('visibilitychange', visibility);
       media.removeEventListener('change', updateMobile);
       cleanup();
       cleanupKeyboard();
@@ -464,7 +488,8 @@
       <OverduePrompt />
       {#key p.view}
         {#if p.view === 'calendar'}<div id="overview"><Calendar /></div>
-        {:else if p.view === 'profile'}<Profile {flightEnabled} {flightSettingLoaded} {flightSettingBusy} {flightSettingError} {flightSetting} />
+        {:else if p.view === 'profile'}<Profile {flightEnabled} {flightSettingLoaded} {flightSettingBusy} {flightSettingError} {flightSetting}
+          timeAdjusterEnabled={p.timeAdjusterEnabled} {timeAdjusterSettingLoaded} {timeAdjusterSettingBusy} {timeAdjusterSettingError} {timeAdjusterSetting} />
         {:else if p.view === 'investments'}<Investments />
         {:else if p.view === 'flights'}<Flights />
         {:else if p.view === 'admin'}

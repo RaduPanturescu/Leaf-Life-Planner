@@ -181,6 +181,18 @@
 .loan-wizard-choice span { display: grid; gap: 5px; }
 .loan-wizard-choice strong { color: var(--loan-ink); font-size: .9rem; }
 .loan-wizard-choice small { font-weight: 400; }
+.loan-dialog.record-wizard { width: min(560px, calc(100% - 24px)); }
+.record-wizard .loan-wizard-content { min-width: 0; }
+.record-wizard .records-upload { margin: 0 0 12px; }
+.record-wizard .records-gallery-grid { max-height: min(28dvh, 220px); overflow: auto; }
+.loan-dialog.record-wizard .record-wizard-checkbox { display: flex; align-items: center; gap: 10px; font-size: .95rem; }
+.loan-dialog.record-wizard .record-wizard-checkbox input { width: 20px; height: 20px; accent-color: var(--loan-green); }
+.loan-dialog.record-wizard .record-wizard-actions { flex-wrap: wrap; gap: 8px; }
+.record-wizard .loan-wizard-navigation { margin-left: auto; }
+@media (max-width: 600px) {
+  .loan-dialog.record-wizard :is(input, select) { font-size: 16px; }
+  .record-wizard .loan-dialog-actions .loan-button { padding-inline: 10px; }
+}
 [data-theme="dark"] .loan-dashboard, [data-theme="dark"] .loan-dialog {
   --loan-ink: #edf0f0;
   --loan-muted: #a6b0b1;
