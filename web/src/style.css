@@ -9,6 +9,8 @@
 @import './theme/budget.css';
 @import './theme/budget-net-worth.css';
 @import './theme/budget-cards.css';
+@import './theme/investments.css';
+@import './theme/investment-drawer.css';
 @import './theme/loans.css';
 @import './theme/profile.css';
 @import './theme/showcase.css';

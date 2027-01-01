@@ -12,7 +12,7 @@ export const labels = {
   loan: 'Loans & mortgage'
 } as const;
 export type Kind = keyof typeof labels;
-export type View = Kind | 'calendar' | 'profile' | 'admin' | 'investments';
+export type View = Kind | 'calendar' | 'profile' | 'admin' | 'investments' | 'flights';
 export const recordKinds: Kind[] = ['document', 'vehicle', 'pet'];
 export const categories = {
   food: 'Food & dining',

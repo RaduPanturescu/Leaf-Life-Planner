@@ -17,6 +17,8 @@
   import Records from '$lib/Records.svelte';
   import Loans from '$lib/Loans.svelte';
   import Budget from '$lib/Budget.svelte';
+  import Investments from '$lib/Investments.svelte';
+  import Flights from '$lib/Flights.svelte';
   import Editor from '$lib/Editor.svelte';
   import Admin from '$lib/Admin.svelte';
   import Profile from '$lib/Profile.svelte';
@@ -30,6 +32,10 @@
   let dark = $state(false),
     menu = $state(false),
     hydrated = $state(false);
+  let flightEnabled = $state(false),
+    flightSettingLoaded = $state(false),
+    flightSettingBusy = $state(false),
+    flightSettingError = $state('');
   const nav = {
     calendar: '▦',
     todo: '☑',
@@ -39,12 +45,13 @@
     vehicle: '',
     medication: '✚',
     pet: '♧',
+    flights: '✈',
     budget: '€',
     loan: '',
     investments: '',
     admin: '⚙'
   };
-  const names = { ...labels, calendar: 'Overview', profile: 'Profile', admin: 'Admin', investments: 'Investments' };
+  const names = { ...labels, calendar: 'Overview', profile: 'Profile', admin: 'Admin', investments: 'Investments', flights: 'Flight Tracker' };
   const groups = {
     document: 'Life admin',
     budget: 'Your finances',
@@ -67,10 +74,10 @@
       e.currentTarget.focus({ preventScroll: true });
     if (view === 'shopping') p.shoppingOpen = true;
     else if (view === 'calendar') p.create('event', p.selected || p.today);
-    else if (view !== 'profile' && view !== 'admin' && view !== 'investments') p.create(view);
+    else if (view !== 'profile' && view !== 'admin' && view !== 'investments' && view !== 'flights') p.create(view);
   }
   const recordList = $derived(p.view === 'document' || p.view === 'pet' || p.view === 'vehicle');
-  const showListCount = $derived(!['calendar', 'profile', 'admin', 'budget', 'loan', 'investments'].includes(p.view));
+  const showListCount = $derived(!['calendar', 'profile', 'admin', 'budget', 'loan', 'investments', 'flights'].includes(p.view));
   let count = $derived.by(() => {
     const items = p.data.items.filter((i) => i.kind === p.view);
     if (recordList) return items.filter((item) => item.details.entity_type === 'record').length;
@@ -92,6 +99,36 @@
       ?.setAttribute('content', value ? '#141718' : '#ffffff');
     document.documentElement.dataset.theme = value ? 'dark' : 'light';
   }
+  async function flightSetting(enabled?: boolean) {
+    if (flightSettingBusy || p.data.demo) return;
+    flightSettingBusy = true;
+    flightSettingError = '';
+    try {
+      const response = await fetch('/flight-settings', enabled === undefined ? {
+        headers: { accept: 'application/json', 'x-leaf-account': p.data.user.id }
+      } : {
+        method: 'POST',
+        headers: { accept: 'application/json', 'content-type': 'application/json', 'x-leaf-account': p.data.user.id },
+        body: JSON.stringify({ enabled })
+      });
+      if (!response.headers.get('content-type')?.includes('application/json'))
+        throw new Error('Session expired. Reload to sign in again.');
+      const data: unknown = await response.json();
+      if (!response.ok) {
+        throw new Error(data && typeof data === 'object' && 'message' in data && typeof data.message === 'string'
+          ? data.message : 'Could not update the Flight Tracker setting.');
+      }
+      if (!data || typeof data !== 'object' || !('enabled' in data) || typeof data.enabled !== 'boolean')
+        throw new Error('The Flight Tracker setting returned an invalid response.');
+      flightEnabled = data.enabled;
+      flightSettingLoaded = true;
+      if (!flightEnabled && p.view === 'flights') navigate('profile');
+    } catch (error) {
+      flightSettingError = error instanceof Error ? error.message : 'Could not load the Flight Tracker setting.';
+    } finally {
+      flightSettingBusy = false;
+    }
+  }
   onMount(() => {
     hydrated = true;
     p.today = p.month = p.selected = dayKey();
@@ -108,6 +145,7 @@
     midnight();
     document.addEventListener('visibilitychange', midnight);
     theme(document.documentElement.dataset.theme === 'dark');
+    if (!p.data.demo) void flightSetting();
     return () => {
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', midnight);
@@ -145,7 +183,7 @@
     <p class="nav-label">WORKSPACE</p>
     <nav id="nav" aria-label="Main navigation">
       {#each keys as key}
-        {#if key !== 'admin' || user.admin}
+        {#if (key !== 'admin' || user.admin) && (key !== 'flights' || flightEnabled)}
           {#if key in groups}<p class={['nav-label', { 'nav-section': key !== 'calendar' }]}>
               {groups[key as keyof typeof groups].toUpperCase()}
             </p>{/if}
@@ -310,7 +348,7 @@
               </span>
             {/if}
           </div>
-          {#if p.view !== 'loan' && p.view !== 'investments'}<p id="heading-subtitle" class="muted">
+          {#if p.view !== 'loan' && p.view !== 'investments' && p.view !== 'flights'}<p id="heading-subtitle" class="muted">
               {p.view === 'calendar'
                 ? 'Your plans, all in one place.'
                 : p.view === 'admin'
@@ -344,7 +382,7 @@
               + Add card
             </button>
           </div>
-        {:else if p.view !== 'admin' && p.view !== 'profile' && p.view !== 'investments'}
+        {:else if p.view !== 'admin' && p.view !== 'profile' && p.view !== 'investments' && p.view !== 'flights'}
           <button
             class="primary magnetic"
             id="add-button"
@@ -390,8 +428,9 @@
         </div>{/if}
       {#key p.view}
         {#if p.view === 'calendar'}<div id="overview"><Calendar /></div>
-        {:else if p.view === 'profile'}<Profile />
-        {:else if p.view === 'investments'}<div id="investments-view"></div>
+        {:else if p.view === 'profile'}<Profile {flightEnabled} {flightSettingLoaded} {flightSettingBusy} {flightSettingError} {flightSetting} />
+        {:else if p.view === 'investments'}<Investments />
+        {:else if p.view === 'flights'}<Flights />
         {:else if p.view === 'admin'}
           {#if p.data.admin}<section
               id="admin-view"

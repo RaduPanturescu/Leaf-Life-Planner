@@ -3,6 +3,9 @@ import { env } from '$env/dynamic/private';
 import { error, type Handle, type HandleServerError } from '@sveltejs/kit';
 import { address, authenticate, identity } from '$lib/server/auth';
 import { defaultColors } from '$lib/model';
+const accountReads = new Set([
+  '/flight-settings', '/flights', '/flight-colors', '/investments', '/watchlist', '/investment-history'
+]);
 export const handle: Handle = async ({ event, resolve }) => {
   const { request, url, platform, locals } = event;
   if (!['GET', 'HEAD'].includes(request.method) && request.headers.get('origin') !== url.origin)
@@ -29,7 +32,8 @@ export const handle: Handle = async ({ event, resolve }) => {
           bindings.ACCESS_AUD
         );
     locals.user = await authenticate(bindings.DB, who.email, who.subject, who.issuedAt);
-    if (request.method === 'POST' && request.headers.get('x-leaf-account') !== locals.user.id)
+    if ((request.method === 'POST' || (['GET', 'HEAD'].includes(request.method) && accountReads.has(url.pathname))) &&
+        request.headers.get('x-leaf-account') !== locals.user.id)
       error(409, 'The signed-in account changed. Reload before continuing.');
   }
   const response = await resolve(event);
