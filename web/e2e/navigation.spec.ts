@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 for (const mobile of [false, true]) {
-  test(`investments placeholder and pet icon on ${mobile ? 'mobile' : 'desktop'}`, async ({ page }) => {
+  test(`investments preview and pet icon on ${mobile ? 'mobile' : 'desktop'}`, async ({ page }) => {
     await page.setViewportSize(mobile ? { width: 375, height: 812 } : { width: 1280, height: 800 });
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
@@ -24,7 +24,7 @@ for (const mobile of [false, true]) {
     await investments.click();
     if (mobile) await expect(menu).toHaveAttribute('aria-expanded', 'false');
     await expect(page.getByRole('heading', { name: 'Investments', level: 1 })).toBeVisible();
-    await expect(page.locator('#investments-view')).toBeEmpty();
+    await expect(page.locator('#investments-view')).toContainText('Sign in to manage your portfolio.');
     await expect(page.locator('#list-count, #add-button, #heading-subtitle, #list-view')).toHaveCount(0);
 
     if (mobile) await menu.click();

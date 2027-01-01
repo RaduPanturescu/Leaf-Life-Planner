@@ -9,6 +9,7 @@ declare global {
         ACCESS_TEAM: string;
         ACCESS_AUD: string;
         R2_SUBSCRIBED_BEFORE_2027?: string;
+        TWELVE_DATA_API_KEY?: string;
       };
     }
     interface Locals {

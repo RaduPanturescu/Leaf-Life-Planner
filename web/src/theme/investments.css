@@ -1,0 +1,66 @@
+.investments { gap: 12px; }
+.investments-toolbar, .investments-toolbar-actions, .investments-currency {
+  display: flex; align-items: center; gap: 8px;
+}
+.investments-toolbar { justify-content: space-between; flex-wrap: wrap; margin-top: -6px; }
+.investments-currency { padding: 3px; border: 1px solid var(--budget-border); border-radius: 12px; }
+.investments-currency button {
+  border: 0; border-radius: 9px; padding: 8px 14px; background: transparent;
+  color: inherit; cursor: pointer; font: inherit; font-weight: 650;
+}
+.investments-currency button[aria-pressed="true"] { background: #16856f; color: white; }
+.investments .investments-find { position: relative; overflow: hidden; isolation: isolate; background: #16856f; border-color: #16856f; color: white; }
+.investments .investments-find:hover:not(:disabled) { color: white; background: #116b59; }
+.investments-find::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(110deg, transparent 35%, #ffffff50 50%, transparent 65%);
+  transform: translateX(150%); animation: investment-find-shine 6s ease-in-out infinite;
+}
+@keyframes investment-find-shine {
+  0%, 12% { transform: translateX(150%); }
+  45%, 100% { transform: translateX(-150%); }
+}
+.investments-totals { display: flex; flex-wrap: wrap; gap: 16px 36px; padding: 4px 0; }
+.investments-totals > div { display: grid; grid-template-rows: auto auto auto; align-content: start; gap: 5px; }
+.investments-totals > div > span, .investments-totals small, .investment-row small, .investments-note {
+  color: var(--budget-muted); font-size: .82rem;
+}
+.investments-totals strong { font-size: clamp(1.7rem, 3vw, 2.5rem); letter-spacing: -.04em; }
+.investments .investment-gain { color: #16856f; }
+.investments .investment-loss { color: #c02546; }
+.investments-totals .investment-gain { text-shadow: 0 0 18px #25be9770; }
+.investments-totals .investment-loss { text-shadow: 0 0 18px #e6375970; }
+.investments-note { margin: 0; line-height: 1.5; }
+.investments-list { position: relative; isolation: isolate; min-width: 0; padding: 8px 0; }
+.investments-list::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: color-mix(in srgb, var(--budget-bg) 24%, transparent);
+  backdrop-filter: blur(7px); mask-image: linear-gradient(transparent, #000 16%, #000 84%, transparent);
+}
+.investment-row {
+  width: 100%; display: grid;
+  gap: 10px; padding: 16px 0; text-align: left; align-items: start;
+  border: 0; border-bottom: 1px solid var(--budget-border);
+  color: inherit; background: transparent; font: inherit; cursor: pointer;
+}
+.investment-watch-row { grid-template-columns: 1.1fr 1fr 1fr; }
+.investment-portfolio-scroll { max-width: 100%; overflow-x: auto; }
+.investment-portfolio-scroll:focus-visible { outline: 2px solid #16856f; outline-offset: 3px; }
+.investment-portfolio-grid { display: grid; grid-template-columns: repeat(8, max-content); column-gap: 14px; justify-content: space-between; width: max-content; min-width: 100%; }
+.investment-portfolio-grid > * { grid-column: 1 / -1; }
+.investment-portfolio-row { grid-template-columns: subgrid; }
+.investment-portfolio-row > span { white-space: nowrap; overflow-wrap: normal; }
+.investment-portfolio-row > span:not(.investment-name) { text-align: center; }
+.investment-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.investment-row:hover .investment-name strong { color: #16856f; }
+.investment-row:focus-visible { outline: 2px solid #16856f; outline-offset: 3px; }
+.investment-row > span { min-width: 0; display: grid; gap: 5px; overflow-wrap: anywhere; }
+.investment-row strong { font-size: .9rem; }
+[data-theme="dark"] .investments .investment-gain { color: #79d8bb; }
+[data-theme="dark"] .investments .investment-loss { color: #ff9aab; }
+@media (max-width: 700px) {
+  .investment-watch-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .investments-find::after { animation: none; }
+}

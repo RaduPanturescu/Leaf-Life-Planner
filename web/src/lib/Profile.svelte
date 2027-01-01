@@ -2,6 +2,13 @@
   import { planner } from './planner.svelte';
   import { size } from './domain';
   import Attachments from './Attachments.svelte';
+  let { flightEnabled, flightSettingLoaded, flightSettingBusy, flightSettingError, flightSetting }: {
+    flightEnabled: boolean;
+    flightSettingLoaded: boolean;
+    flightSettingBusy: boolean;
+    flightSettingError: string;
+    flightSetting: (enabled?: boolean) => Promise<void>;
+  } = $props();
   const p = planner();
   let attachments = $derived(
     p.data.items
@@ -89,6 +96,24 @@
     </form>
   </section>
   <section class="profile-card">
+    <h2>Features</h2>
+    <label class="flight-setting">
+      <input type="checkbox" checked={flightEnabled} disabled={p.data.demo || !flightSettingLoaded || flightSettingBusy}
+        onchange={(event) => {
+          const enabled = event.currentTarget.checked;
+          event.currentTarget.checked = flightEnabled;
+          void flightSetting(enabled);
+        }} />
+      <span>Flight Tracker</span>
+    </label>
+    <p class="muted">Show your private flight journal in the menu.</p>
+    {#if p.data.demo}<p class="muted">Sign in to use Flight Tracker.</p>{/if}
+    {#if flightSettingError}
+      <p class="error" role="alert">{flightSettingError}</p>
+      {#if !flightSettingLoaded}<button type="button" class="secondary" disabled={flightSettingBusy} onclick={() => void flightSetting()}>Retry</button>{/if}
+    {/if}
+  </section>
+  <section class="profile-card">
     <h2>Sign-in and security</h2>
     <p>
       Google manages your password and recovery. Signing out of Access can also sign you out of other
@@ -98,6 +123,11 @@
         Sign out of Access
       </a>{/if}
   </section>
+
+  <style>
+    .flight-setting { display: flex; align-items: center; gap: 9px; font-weight: 700; }
+    .flight-setting input { width: auto; accent-color: #16856f; }
+  </style>
   <section class="profile-card stack">
     <h2>My attachments</h2>
     <p class="muted">Open an entry, remove unneeded files and save to free up space.</p>
