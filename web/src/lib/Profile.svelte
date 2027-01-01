@@ -2,6 +2,9 @@
   import { planner } from './planner.svelte';
   import { size } from './domain';
   import Attachments from './Attachments.svelte';
+  import PushSettings from './PushSettings.svelte';
+  import ProfileFeatures from './ProfileFeatures.svelte';
+  import type { ProfileFeature } from './profile-features';
   let { flightEnabled, flightSettingLoaded, flightSettingBusy, flightSettingError, flightSetting }: {
     flightEnabled: boolean;
     flightSettingLoaded: boolean;
@@ -10,6 +13,18 @@
     flightSetting: (enabled?: boolean) => Promise<void>;
   } = $props();
   const p = planner();
+  const features = $derived<ProfileFeature[]>([{
+    id: 'flights',
+    title: 'Flight Tracker',
+    description: 'Show in the menu',
+    enabled: flightEnabled,
+    disabled: p.data.demo || !flightSettingLoaded || flightSettingBusy,
+    change: flightSetting,
+    help: p.data.demo ? 'Sign in to use Flight Tracker.' : undefined,
+    error: flightSettingError,
+    retry: !flightSettingLoaded ? () => flightSetting() : undefined,
+    retryDisabled: flightSettingBusy
+  }]);
   let attachments = $derived(
     p.data.items
       .filter((i) => i.files.length)
@@ -95,24 +110,8 @@
       <button class="primary" disabled={p.busy}>Save display name</button>
     </form>
   </section>
-  <section class="profile-card">
-    <h2>Features</h2>
-    <label class="flight-setting">
-      <input type="checkbox" checked={flightEnabled} disabled={p.data.demo || !flightSettingLoaded || flightSettingBusy}
-        onchange={(event) => {
-          const enabled = event.currentTarget.checked;
-          event.currentTarget.checked = flightEnabled;
-          void flightSetting(enabled);
-        }} />
-      <span>Flight Tracker</span>
-    </label>
-    <p class="muted">Show your private flight journal in the menu.</p>
-    {#if p.data.demo}<p class="muted">Sign in to use Flight Tracker.</p>{/if}
-    {#if flightSettingError}
-      <p class="error" role="alert">{flightSettingError}</p>
-      {#if !flightSettingLoaded}<button type="button" class="secondary" disabled={flightSettingBusy} onclick={() => void flightSetting()}>Retry</button>{/if}
-    {/if}
-  </section>
+  <ProfileFeatures {features} />
+  <PushSettings account={p.data.user.id} demo={p.data.demo} />
   <section class="profile-card">
     <h2>Sign-in and security</h2>
     <p>
@@ -124,11 +123,7 @@
       </a>{/if}
   </section>
 
-  <style>
-    .flight-setting { display: flex; align-items: center; gap: 9px; font-weight: 700; }
-    .flight-setting input { width: auto; accent-color: #16856f; }
-  </style>
-  <section class="profile-card stack">
+  <section class="profile-card profile-attachments stack">
     <h2>My attachments</h2>
     <p class="muted">Open an entry, remove unneeded files and save to free up space.</p>
     {#each attachments as { item, bytes }}<button class="row line" onclick={() => p.edit(item)}>

@@ -4,7 +4,7 @@ import type { Draft } from '../model';
 import { error, isHttpError } from '@sveltejs/kit';
 import type { Attachment, Command, Member } from '../model';
 import { GB, storageRate, cents } from '../domain';
-import { cardBalance, cardEntry, openingCard } from '../credit';
+import { cardBalance, cardEntry, editedRepaymentBalance, openingCard, repaymentLimitVerified } from '../credit';
 import { checkAttachments, cleanup, cleanupAfterMutation, stage, validateFile } from './storage';
 type Env = App.Platform['env'];
 /** Store a complete draft, retaining only this owner's explicitly selected attachments. */
@@ -240,6 +240,81 @@ async function cardMutation(
     )
   ]);
 }
+type CardRow = Omit<import('../model').Item, 'details' | 'completed' | 'files'> & {
+  details: string; completed: number;
+};
+function cardRow(row: CardRow): import('../model').Item {
+  return { ...row, details: JSON.parse(row.details), completed: !!row.completed, files: [] };
+}
+async function plannerCardItems(db: Env['DB'], owner: string, id: string) {
+  const result = await db.prepare(
+    'SELECT id,kind,title,date,priority,notes,completed,details,created_at,updated_at FROM items WHERE owner=? AND id=?'
+  ).bind(owner, id).all<CardRow>();
+  return result.results;
+}
+async function editCardRepayment(
+  env: Env, user: Member, c: Extract<Command, { op: 'card_repayment_edit' }>
+) {
+  const db = env.DB;
+  const entryRow = (await plannerCardItems(db, user.id, c.id))[0];
+  const entry = entryRow && cardRow(entryRow);
+  if (!entry || entry.updated_at !== c.version || entry.details.budget_type !== 'card_entry' ||
+      entry.details.direction !== 'transfer' || !entry.details.card_id)
+    error(409, 'This repayment changed or is unavailable. Reload before editing.');
+  const cardSnapshot = (await plannerCardItems(db, user.id, entry.details.card_id))[0];
+  const card = cardSnapshot && cardRow(cardSnapshot);
+  if (!card || card.details.budget_type !== 'card')
+    error(409, 'The linked card no longer exists. This repayment cannot be edited.');
+  const revision = await db.prepare(
+    'SELECT CAST(revision AS TEXT) AS revision FROM card_ledger_revisions WHERE owner=? AND card=?'
+  ).bind(user.id, card.id).first<{ revision: string }>();
+  if (!revision) error(409, 'Card history unavailable. Reload before editing.');
+  const later: Pick<import('../model').Item, 'kind' | 'details' | 'created_at'>[] = [];
+  let cursor: { created_at: string; id: string } | undefined;
+  for (;;) {
+    const page = await db.prepare(
+      `SELECT id,created_at,json_extract(details,'$.amount') AS amount,
+       json_extract(details,'$.direction') AS direction FROM items
+       WHERE owner=? AND kind='budget' AND json_extract(details,'$.budget_type')='card_entry'
+       AND json_extract(details,'$.card_id')=? AND created_at>=? AND id!=?
+       AND (? IS NULL OR created_at>? OR (created_at=? AND id>?))
+       ORDER BY created_at,id LIMIT 256`
+    ).bind(user.id, card.id, entry.created_at, entry.id, cursor?.created_at ?? null,
+      cursor?.created_at ?? null, cursor?.created_at ?? null, cursor?.id ?? null)
+      .all<{ id: string; created_at: string; amount: unknown; direction: unknown }>();
+    for (const row of page.results) {
+      if (typeof row.amount !== 'string' || (row.direction !== 'expense' && row.direction !== 'transfer'))
+        error(409, 'Card history is invalid. Repayment cannot be edited.');
+      later.push({ kind: 'budget', created_at: row.created_at, details: {
+        budget_type: 'card_entry', card_id: card.id, amount: row.amount, direction: row.direction
+      } });
+    }
+    if (page.results.length < 256) break;
+    cursor = page.results[page.results.length - 1];
+  }
+  let debt: string;
+  try {
+    debt = editedRepaymentBalance(card, entry, later, c.amount);
+  } catch (e) {
+    error(400, (e as Error).message);
+  }
+  const stamp = new Date(Math.max(Date.now(), (Date.parse(card.updated_at) || 0) + 1,
+    (Date.parse(entry.updated_at) || 0) + 1)).toISOString();
+  const details = { ...entry.details, amount: c.amount };
+  if (repaymentLimitVerified(card, entry, later)) details.repayment_limit_verified = entry.created_at;
+  else delete details.repayment_limit_verified;
+  await db.batch([
+    db.prepare(`INSERT INTO write_guard SELECT 'conflict' WHERE NOT EXISTS (
+      SELECT 1 FROM card_ledger_revisions WHERE owner=? AND card=? AND CAST(revision AS TEXT)=?)`)
+      .bind(user.id, card.id, revision.revision),
+    db.prepare('UPDATE items SET details=?,updated_at=? WHERE owner=? AND id=? AND updated_at=? AND details=?')
+      .bind(JSON.stringify({ ...card.details, debt }), stamp, user.id, card.id, card.updated_at, cardSnapshot.details),
+    db.prepare("INSERT INTO write_guard SELECT 'conflict' WHERE changes()=0"),
+    db.prepare('UPDATE items SET date=?,details=?,updated_at=? WHERE owner=? AND id=? AND updated_at=? AND created_at=? AND date IS ? AND details=?')
+      .bind(c.date, JSON.stringify(details), stamp, user.id, entry.id, c.version, entry.created_at, entryRow.date, entryRow.details),
+    db.prepare("INSERT INTO write_guard SELECT 'conflict' WHERE changes()=0")
+  ]);
+}
 async function profilePicture(
   env: Env,
   user: Member,
@@ -316,6 +391,8 @@ export async function mutate(env: Env, user: Member, c: Command, uploads: File[]
       case 'card_create':
       case 'card_action':
         return await cardMutation(env, user, c);
+      case 'card_repayment_edit':
+        return await editCardRepayment(env, user, c);
       case 'profile_picture':
         return await profilePicture(env, user, c, uploads);
       case 'shopping': {

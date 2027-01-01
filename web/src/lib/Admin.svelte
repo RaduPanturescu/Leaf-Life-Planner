@@ -11,6 +11,9 @@
     email = $state('');
   let paid = $derived(gb > 10 && gb * GB > u.cap);
   let status = $state('');
+  function activityTime(seconds: number) {
+    return new Date(seconds * 1000).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+  }
   async function change() {
     if (await p.act({ op: 'cap', gb, previous: u.cap, rate: u.rate, confirmed })) {
       confirmed = false;
@@ -37,7 +40,7 @@
 </section>
 <section class="admin-section">
   <h2>Accounts</h2>
-  <p>Account access only. Planner contents remain private.</p>
+  <p>Account access only. Planner contents remain private. Last authenticated activity is recorded at most every 5 minutes and does not indicate who is currently online.</p>
   <form
     class="row wrap"
     onsubmit={async (e) => {
@@ -67,6 +70,7 @@
                   ? 'Active'
                   : 'Awaiting first login'} · {size(a.bytes)}
         </small>
+        <small>Last authenticated activity: {admin.activityAvailable === false ? 'Unavailable (migration 0014 required)' : a.lastActivity == null ? 'Never recorded' : activityTime(a.lastActivity)}</small>
       </div>
       {#if a.allowed}
         <button

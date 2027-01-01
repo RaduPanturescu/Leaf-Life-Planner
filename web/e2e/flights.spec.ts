@@ -150,6 +150,12 @@ test('flight journal and wizard fit a narrow screen', async ({ page }) => {
   await page.goto('/');
   await openFlights(page);
   await expect(page.getByRole('heading', { name: 'Flights by year' })).toBeVisible();
+  const blur = await page.locator('.flight-journal').evaluate((element) => {
+    const style = getComputedStyle(element, '::before');
+    return { filter: style.backdropFilter, events: style.pointerEvents };
+  });
+  expect(blur).toEqual({ filter: 'blur(7px)', events: 'none' });
+  await expect(page.locator('.flight-journal .flight-entry').first()).toBeVisible();
   await expect(page.locator('.flight-legend')).toContainText('Unknown airline');
   await expect(page.locator('.flight-legend')).toContainText('50.0%');
   await expect(page.locator('.flight-years')).toContainText('2027');

@@ -390,6 +390,33 @@ test('mobile calendar legend spans the grid and the day panel stays close', asyn
   expect(expandedDayBox.y).toBeGreaterThanOrEqual(monthBox.y + monthBox.height);
 });
 
+test('stacked calendar keeps Today close without a divider and leaves room for clear month', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?preview=1');
+  await page.waitForLoadState('networkidle');
+  const clear = page.locator('#clear-day');
+  const day = page.locator('.day-card');
+  for (const width of [750, 900, 1100]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+      await expect(page.locator('.right-column')).toHaveCSS('border-top-width', '0px');
+      const clearBox = (await clear.boundingBox())!;
+      const dayBox = (await day.boundingBox())!;
+      const gap = dayBox.y - (clearBox.y + clearBox.height);
+      expect(gap).toBeGreaterThanOrEqual(12);
+      expect(gap).toBeLessThanOrEqual(20);
+      await clear.focus();
+      const monthBox = (await page.locator('#clear-month').boundingBox())!;
+      const expandedDayBox = (await day.boundingBox())!;
+      expect(expandedDayBox.y).toBeGreaterThanOrEqual(monthBox.y + monthBox.height);
+      await page.keyboard.press('Escape');
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(page.locator('.right-column')).toHaveCSS('border-left-width', '1px');
+});
+
 test('calendar colours button follows the legend on narrow and desktop screens', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference', colorScheme: 'light' });
   await page.goto('/?preview=1');

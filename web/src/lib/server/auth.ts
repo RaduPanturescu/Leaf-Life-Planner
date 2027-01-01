@@ -82,3 +82,26 @@ export async function authenticate(
       : null
   };
 }
+
+/** D1 may wrap the SQLite diagnostic in an error cause. */
+export function missingActivityColumn(error: unknown): boolean {
+  for (let current = error, depth = 0; current instanceof Error && depth < 5; current = current.cause, depth++) {
+    if (/\bno such column: (?:u\.)?last_activity\b/i.test(current.message)) return true;
+  }
+  return false;
+}
+
+/** At most one persisted activity update per account in each five-minute interval. */
+export async function recordActivity(db: D1Database, user: Member, subject: string, issuedAt: number) {
+  try {
+    const result = await db.prepare(
+      `UPDATE users SET last_activity=unixepoch()
+       WHERE id=? AND subject=? AND active=1 AND allowed=1 AND revoked_at<?
+         AND (last_activity IS NULL OR last_activity<=unixepoch()-300)`
+    ).bind(user.id, subject, issuedAt).run();
+    return result.meta.changes > 0;
+  } catch (error) {
+    if (missingActivityColumn(error)) return false;
+    throw error;
+  }
+}

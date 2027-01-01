@@ -101,6 +101,7 @@ export interface Details {
   category?: string;
   card_id?: string;
   card_name?: string;
+  repayment_limit_verified?: string;
   limit?: string;
   debt?: string;
   /** Original financed amount in euros. Older loans only have this, interest and years. */
@@ -154,6 +155,8 @@ export interface Account {
   active: boolean;
   enrolled: boolean;
   bytes: number;
+  /** UTC Unix seconds; absent in demo/optimistic data, null before first recorded request. */
+  lastActivity?: number | null;
 }
 /** Decimal bytes, UTC monthly operation counts, and the subscription's price in USD/GB-month. */
 export interface Usage {
@@ -166,6 +169,7 @@ export interface Usage {
 }
 export interface AdminData {
   accounts: Account[];
+  activityAvailable?: boolean;
   registration: boolean;
   usage: Usage;
 }
@@ -220,6 +224,7 @@ export type Command =
       amount: string;
       date: string;
     }
+  | { op: 'card_repayment_edit'; id: string; version: string; amount: string; date: string }
   | { op: 'shopping'; list: string; rows: { title: string; quantity: string; category?: string }[] }
   | { op: 'clear'; ids: string[]; list: string }
   | { op: 'profile'; name: string }

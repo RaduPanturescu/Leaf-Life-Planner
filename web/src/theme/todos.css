@@ -1,3 +1,14 @@
+.list-search { display: grid; gap: 6px; max-width: 360px; margin: 0 0 12px; color: var(--sub); font-size: 12px; font-weight: 650; }
+.list-search input { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; }
+.todo-group, .medication-list, .records-list, .birthday-grid { position: relative; isolation: isolate; min-width: 0; }
+.todo-group::before, .medication-list::before, .records-list::before, .birthday-grid::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: color-mix(in srgb, #fff 24%, transparent); backdrop-filter: blur(7px);
+  mask-image: linear-gradient(transparent, #000 16%, #000 84%, transparent);
+}
+[data-theme="dark"] :is(.todo-group, .medication-list, .records-list, .birthday-grid)::before {
+  background: color-mix(in srgb, #171b1c 24%, transparent);
+}
 .todo-group { padding: 14px 0 4px; }
 .todo-group-title { margin: 0 0 8px; font-size: 15px; font-weight: 700; }
 .todo-completed summary { cursor: pointer; }

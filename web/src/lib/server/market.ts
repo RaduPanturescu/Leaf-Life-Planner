@@ -246,6 +246,21 @@ type InvestmentFx = {
   usdEur: number; asOf: string; fetchedAt: string; stale: boolean; retryAfter: number | null;
 };
 
+export async function nyseMarketOpen(db: D1Database, apiKey: string): Promise<boolean> {
+  await reserve(db, 1, Date.now());
+  try {
+    const data = await provider('market_state', { code: 'XNYS' }, apiKey, 65536);
+    if (!Array.isArray(data) || data.length !== 1 || !data[0] ||
+        typeof data[0] !== 'object' || data[0].code !== 'XNYS' ||
+        typeof data[0].is_market_open !== 'boolean')
+      throw new Error('Invalid market state');
+    return data[0].is_market_open;
+  } catch (e) {
+    if (e instanceof MarketRetry) throw e;
+    error(502, 'NYSE market state unavailable.');
+  }
+}
+
 function validFx(value: Fx | undefined, now: number): value is Fx {
   if (!value || typeof value.eurRate !== 'number' || !Number.isFinite(value.eurRate) ||
       value.eurRate <= 0 || value.eurRate > 1e15) return false;

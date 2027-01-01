@@ -220,6 +220,67 @@ test('portfolio value and gain follow the display currency', async ({ page }) =>
   await expect(gain.locator('strong')).toHaveText('+$5.00');
 });
 
+test('currency switch stretches like the budget switch and respects reduced motion', async ({ page }) => {
+  await page.addInitScript(() => {
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (keyframes, options) {
+      if (this.classList.contains('budget-pill-marker') &&
+          (this.parentElement?.classList.contains('investments-currency') ||
+           this.parentElement?.classList.contains('budget-chart-switch'))) {
+        this.parentElement.dataset.pillFrames = JSON.stringify(keyframes);
+        this.parentElement.dataset.pillDuration = String(typeof options === 'object' ? options?.duration : options);
+        this.parentElement.dataset.pillCount = String(Number(this.parentElement.dataset.pillCount || 0) + 1);
+      }
+      return animate.call(this, keyframes, options);
+    };
+  });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await providerFixtures(page);
+  await page.goto('/');
+  await navigate(page, 'Investments');
+  const group = page.getByRole('group', { name: 'Display currency' });
+  const usd = group.getByRole('button', { name: 'USD' });
+  const eur = group.getByRole('button', { name: 'EUR' });
+  await expect(usd).toHaveAttribute('aria-pressed', 'true');
+  await eur.focus();
+  await page.keyboard.press('Enter');
+  await expect(eur).toBeFocused();
+  await expect(eur).toHaveAttribute('aria-pressed', 'true');
+  await expect(group).toHaveAttribute('data-pill-count', '1');
+  await expect(group).toHaveAttribute('data-pill-duration', '360');
+  const frames = JSON.parse((await group.getAttribute('data-pill-frames'))!) as { left: string; width: string; offset: number }[];
+  expect(frames.map((frame) => frame.offset)).toEqual([0, 0.48, 1]);
+  expect(parseFloat(frames[1].width)).toBeGreaterThan(parseFloat(frames[0].width));
+  expect(parseFloat(frames[2].left)).toBeGreaterThan(parseFloat(frames[0].left));
+  await usd.click();
+  await expect(usd).toHaveAttribute('aria-pressed', 'true');
+  await expect(group).toHaveAttribute('data-pill-count', '2');
+  await expect(group.locator('.budget-pill-marker')).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await eur.click();
+  await expect(eur).toHaveAttribute('aria-pressed', 'true');
+  await expect(group).toHaveAttribute('data-pill-count', '2');
+  await expect(group.locator('.budget-pill-marker')).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await group.evaluate((element) => {
+    const buttons = element.querySelectorAll<HTMLButtonElement>('button');
+    buttons[0].click();
+    buttons[1].click();
+    buttons[0].click();
+  });
+  await expect(usd).toHaveAttribute('aria-pressed', 'true');
+  await expect(group.locator('.budget-pill-marker')).toHaveCount(0);
+
+  await navigate(page, 'Budget');
+  const budgetSwitch = page.getByRole('group', { name: 'Budget chart view' });
+  const monthly = budgetSwitch.getByRole('button', { name: 'Monthly flow' });
+  await monthly.click();
+  await expect(monthly).toHaveAttribute('aria-pressed', 'true');
+  await expect(budgetSwitch).toHaveAttribute('data-pill-count', '1');
+  await expect(budgetSwitch).toHaveAttribute('data-pill-duration', '360');
+  await expect(budgetSwitch.locator('.budget-pill-marker')).toHaveCount(0);
+});
+
 test('individual positions show cost, value and coloured gains without inventing missing prices', async ({ page }) => {
   await providerFixtures(page);
   const updatedAt = '2026-12-24T16:00:00.000Z';

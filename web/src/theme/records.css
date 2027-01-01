@@ -1,6 +1,6 @@
 .records-toolbar { display: flex; justify-content: flex-end; padding: 16px 0; }
-.records-card { border: 1px solid #e1e6e7; border-radius: 6px; margin-bottom: 12px; }
-.records-summary { display: flex; align-items: center; gap: 12px; padding: 16px; cursor: pointer; }
+.records-card { border: 0; border-bottom: 1px solid #e1e6e7; }
+.records-summary { display: flex; align-items: center; gap: 12px; padding: 16px 0; cursor: pointer; }
 .records-summary::before { content: "▸"; }
 .records-card[open] > .records-summary::before { content: "▾"; }
 .records-summary strong { flex: 1; overflow-wrap: anywhere; }

@@ -1,6 +1,48 @@
+import { tick } from 'svelte';
+
 /** Motion shared by Svelte views. All browser access happens after mount. */
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const easing = 'cubic-bezier(.2,.8,.2,1)';
+
+export async function slidePill(button: HTMLButtonElement, change: () => void) {
+  const group = button.parentElement!;
+  const old = group.querySelector('button[aria-pressed="true"]');
+  const before = old?.getBoundingClientRect();
+  change();
+  if (old === button || !before || reduced()) return;
+  await tick();
+  if (!button.isConnected || button.getAttribute('aria-pressed') !== 'true') return;
+  const after = button.getBoundingClientRect(),
+    parent = group.getBoundingClientRect();
+  const left = Math.min(before.left, after.left),
+    right = Math.max(before.right, after.right);
+  const marker = document.createElement('span');
+  group.querySelector('.budget-pill-marker')?.remove();
+  marker.setAttribute('aria-hidden', 'true');
+  marker.className = 'budget-pill-marker';
+  marker.style.top = after.top - parent.top + 'px';
+  marker.style.height = after.height + 'px';
+  group.appendChild(marker);
+  group.classList.add('is-pill-moving');
+  const frame = (x: number, width: number, offset: number) => ({
+    left: x - parent.left + 'px',
+    width: width + 'px',
+    offset
+  });
+  const animation = marker.animate(
+    [
+      frame(before.left, before.width, 0),
+      frame(left, right - left, 0.48),
+      frame(after.left, after.width, 1)
+    ],
+    { duration: 360, easing: 'cubic-bezier(.2,.7,.2,1)' }
+  );
+  animation.onfinish = animation.oncancel = () => {
+    if (!marker.isConnected) return;
+    group.classList.remove('is-pill-moving');
+    marker.remove();
+  };
+}
 
 export function animateLogo(button: HTMLButtonElement) {
   const logo = button.querySelector<SVGElement>('.brand-icon')!;

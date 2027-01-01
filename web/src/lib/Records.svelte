@@ -3,8 +3,11 @@
   import { recordNames, recordFacts } from './fields';
   import type { Item } from './model';
   import Odometer from './Odometer.svelte';
+  import { matchesListSearch } from './list-search';
   const p = planner();
   const noun = $derived(recordNames[p.view as keyof typeof recordNames]);
+  let search = $state('');
+  const query = $derived(search.trim().toLocaleLowerCase());
   /** Index links once, including legacy entries without a parent relationship. */
   const records = $derived.by(() => {
     const items = p.data.items.filter((i) => i.kind === p.view);
@@ -35,9 +38,16 @@
             (index + 1)
         }))
       );
-      return { parent, count: children.length, upcoming, past, gallery, facts: recordFacts(parent) };
-    });
-    return { cards, other };
+      const parentMatches = matchesListSearch(parent, query);
+      return {
+        parent, count: children.length,
+        upcoming: parentMatches ? upcoming : upcoming.filter((item) => matchesListSearch(item, query)),
+        past: parentMatches ? past : past.filter((item) => matchesListSearch(item, query)),
+        gallery, facts: recordFacts(parent),
+        matched: parentMatches || children.some((item) => matchesListSearch(item, query))
+      };
+    }).filter((card) => card.matched);
+    return { cards, other: other.filter((item) => matchesListSearch(item, query)), hasItems: items.length > 0 };
   });
   function expand(name: 'expanded' | 'pastExpanded', id: string, open: boolean) {
     if (open && !p[name].includes(id)) p[name].push(id);
@@ -60,15 +70,24 @@
   </div>
 {/snippet}
 
-{#if !records.cards.length && !records.other.length}<p class="empty">No records yet.</p>{/if}
+<label class="list-search">Search {p.view === 'pet' ? 'pets' : p.view + 's'} <input type="search" bind:value={search} placeholder={'Search ' + (p.view === 'pet' ? 'pets' : p.view + 's')} /></label>
+<div class="records-list">
+{#if !records.cards.length && !records.other.length}
+  <p class="empty" role={query ? 'status' : undefined}>{query && records.hasItems ? 'No matching records.' : 'No records yet.'}</p>
+{/if}
 {#each records.cards as { parent, count, upcoming, past, gallery, facts } (parent.id)}
   <details
     class="records-card"
     data-item-id={parent.id}
-    open={p.expanded.includes(parent.id)}
-    ontoggle={(e) => expand('expanded', parent.id, e.currentTarget.open)}
+    open={!!query || p.expanded.includes(parent.id)}
   >
-    <summary class={['records-summary', { 'records-summary-portrait': parent.kind === 'pet' && parent.files[0] }]}>
+    <summary class={['records-summary', { 'records-summary-portrait': parent.kind === 'pet' && parent.files[0] }]}
+      onclick={(e) => {
+        if (!query) {
+          e.preventDefault();
+          expand('expanded', parent.id, !(e.currentTarget.parentElement as HTMLDetailsElement).open);
+        }
+      }}>
       {#if parent.kind === 'pet' && parent.files[0]}
         <img class="records-pet-avatar" src={p.src(parent.files[0].id)} alt="" loading="lazy" />
       {/if}
@@ -102,10 +121,14 @@
         </p>{/each}
       <details
         class="records-past"
-        open={p.pastExpanded.includes(parent.id)}
-        ontoggle={(e) => expand('pastExpanded', parent.id, e.currentTarget.open)}
+        open={!!query || p.pastExpanded.includes(parent.id)}
       >
-        <summary>Past and completed (<Odometer value={past.length} />)</summary>
+        <summary onclick={(e) => {
+          if (!query) {
+            e.preventDefault();
+            expand('pastExpanded', parent.id, !(e.currentTarget.parentElement as HTMLDetailsElement).open);
+          }
+        }}>Past and completed (<Odometer value={past.length} />)</summary>
         {#each past as item (item.id)}{@render activity(item)}{:else}<p class="records-muted">
             No past or completed elements.
           </p>{/each}
@@ -153,3 +176,4 @@
     {/each}
   </section>
 {/if}
+</div>

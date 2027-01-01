@@ -10,8 +10,14 @@
   text-align: left;
 }
 .profile-trigger > div:last-child { min-width: 0; }
-.profile-view { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
-.profile-card { padding: 24px; border: 1px solid #eceeef; border-radius: 6px; min-width: 0; }
+.profile-view { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.profile-card { position: relative; isolation: isolate; min-width: 0; padding: 20px; }
+.profile-card::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: color-mix(in srgb, #fff 24%, transparent); backdrop-filter: blur(7px);
+  mask-image: linear-gradient(transparent, #000 16%, #000 84%, transparent);
+}
+.profile-attachments { grid-column: 1 / -1; }
 .profile-card h2 { margin: 0 0 10px; font-size: 17px; }
 .profile-picture { display: flex; align-items: center; gap: 16px; margin: 20px 0 8px; }
 .profile-picture .pet-photo-control { flex: none; width: 76px; height: 76px; }
@@ -26,9 +32,47 @@
 .profile-email-label { margin: 24px 0 4px; font-weight: 600; }
 .profile-email { margin: 0; overflow-wrap: anywhere; }
 .profile-message { min-height: 1.5em; margin: 0; color: #536978; }
-[data-theme="dark"] .profile-card { border-color: #303638; }
+.profile-settings-hint { margin: 0; color: var(--sub); font-size: 12px; }
+.profile-settings-list { margin-top: 12px; }
+.profile-setting-row { display: flex; align-items: center; gap: 12px; min-height: 52px; }
+.profile-setting-row + .profile-setting-row { border-top: 1px solid var(--line); }
+.profile-features { margin-top: 12px; }
+.profile-feature + .profile-feature, .profile-more-features { border-top: 1px solid var(--line); }
+.profile-more-features summary { padding: 14px 0; color: var(--sub); font-size: 12px; font-weight: 650; }
+.profile-card label.profile-feature-setting { display: flex; justify-content: space-between; gap: 12px; cursor: pointer; }
+.profile-setting-copy { display: grid; gap: 4px; min-width: 0; }
+.profile-setting-copy small { color: var(--sub); font-size: 12px; font-weight: 400; }
+.profile-reminder-row label { flex: 1; min-width: 0; color: inherit; }
+.profile-card .profile-reminder-row input[type="time"] { width: 120px; min-width: 0; margin: 0; padding: 8px; }
+.profile-card input.profile-toggle {
+  appearance: none; position: relative; flex: none; width: 44px; height: 44px; margin: 0; padding: 0;
+  border: 0; border-radius: 22px; background: transparent; cursor: pointer;
+}
+.profile-card input.profile-toggle::before {
+  content: ""; position: absolute; top: 10px; left: 1px; width: 42px; height: 24px;
+  border-radius: 999px; background: #a8b2b3; transition: background-color 160ms ease;
+}
+.profile-card input.profile-toggle::after {
+  content: ""; position: absolute; top: 13px; left: 4px; width: 18px; height: 18px;
+  border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0003; transition: transform 160ms ease;
+}
+.profile-card input.profile-toggle:checked::before { background: #16856f; }
+.profile-card input.profile-toggle:checked::after { transform: translateX(18px); }
+.profile-card input.profile-toggle:disabled { opacity: .5; cursor: not-allowed; }
+.profile-settings-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.profile-settings-status { margin: 0; }
+.profile-settings-status:not(:empty) { margin-top: 12px; }
+[data-theme="dark"] .profile-card::before { background: color-mix(in srgb, #171b1c 24%, transparent); }
 [data-theme="dark"] .profile-message { color: #bccdd6; }
+[data-theme="dark"] .profile-card input.profile-toggle::before { background: #586567; }
+[data-theme="dark"] .profile-card input.profile-toggle:checked::before { background: #16856f; }
 @media (max-width: 800px) {
   .profile-view { grid-template-columns: 1fr; }
-  .profile-card { padding: 20px; }
+}
+@media (max-width: 380px) {
+  .profile-setting-row { gap: 8px; }
+  .profile-card .profile-reminder-row input[type="time"] { width: 104px; padding-inline: 5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .profile-card input.profile-toggle::before, .profile-card input.profile-toggle::after { transition: none; }
 }
