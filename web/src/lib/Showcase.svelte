@@ -5,6 +5,7 @@
   import { showcaseFacts, displayName } from './fields';
   import Hold from './Hold.svelte';
   import Attachments from './Attachments.svelte';
+  import VehicleIcon from './VehicleIcon.svelte';
   /** Read-only side of the shared sliding details/editor shell. */
   let {
     item,
@@ -73,6 +74,9 @@
         {item.kind === 'event' ? 'Event' : labels[item.kind]}{parent ? ' · ' + parent.title : ''}
       </p>
       <div class="showcase-name">
+        {#if item.kind === 'vehicle' && item.details.entity_type === 'record'}
+          <VehicleIcon type={item.details.vehicle_type} />
+        {/if}
         <h2 class="showcase-title" id="showcase-title">{title}</h2>
         {#if pet && changePhoto}
           <Attachments

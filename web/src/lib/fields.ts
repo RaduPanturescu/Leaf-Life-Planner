@@ -59,7 +59,7 @@ export function fields(i: Draft): Field[] {
   }
 }
 
-export const recordNames = { vehicle: 'car', document: 'document', pet: 'pet' } as const;
+export const recordNames = { vehicle: 'vehicle', document: 'document', pet: 'pet' } as const;
 export const petChecks = [
   ['neutered', 'Neutered'],
   ['chipped', 'Chipped']

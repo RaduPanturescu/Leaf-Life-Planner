@@ -4,6 +4,8 @@
 .records-summary::before { content: "▸"; }
 .records-card[open] > .records-summary::before { content: "▾"; }
 .records-summary strong { flex: 1; overflow-wrap: anywhere; }
+.vehicle-icon { display: inline-flex; flex: none; align-items: center; color: currentColor; }
+.vehicle-icon svg { width: 20px; height: 20px; }
 .records-pet-avatar { display: block; flex: none; width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: #e0eae4; }
 .showcase-name { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .showcase-identity:has(.pet-photo-control) { flex: 1; }

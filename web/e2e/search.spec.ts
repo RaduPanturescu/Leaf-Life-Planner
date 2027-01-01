@@ -50,11 +50,12 @@ test('life admin searches displayed facts and linked activities', async ({ page 
   const dialog = page.getByRole('dialog');
   await button('Vehicles').click();
   await button('Add vehicle').click();
+  await dialog.getByRole('radio', { name: 'Car', exact: true }).click();
   await dialog.getByLabel('Vehicle name', { exact: true }).fill('Family car');
   await dialog.getByLabel('Brand').fill('Peugeot');
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   const car = page.locator('.records-card').filter({ hasText: 'Family car' });
-  await car.getByRole('button', { name: 'Add element to car' }).click();
+  await car.getByRole('button', { name: 'Add element to vehicle' }).click();
   await dialog.getByLabel('Element name').fill('Oil service');
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   const vehicleSearch = page.getByRole('searchbox', { name: 'Search vehicles' });
@@ -119,6 +120,7 @@ test('record search restores parent and past expansion after rapid search change
   await button('Vehicles').click();
   for (const name of ['Open car', 'Closed car']) {
     await button('Add vehicle').click();
+    await dialog.getByRole('radio', { name: 'Car', exact: true }).click();
     await dialog.getByLabel('Vehicle name', { exact: true }).fill(name);
     await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   }
